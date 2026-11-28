@@ -22,6 +22,7 @@ const required = [
   'GF3_OperationalCheck_','車両台帳の1台を同期する',
   'GF3_ReadMobileFixtureData','GF3_MobileReadApi_',
   '初期書類を処理する',
+  '車両台帳リンクを更新する_',
 ];
 for (const name of required) {
   if (definitions.get(name)!==1) throw Error('Missing or duplicate validation entrypoint: '+name);

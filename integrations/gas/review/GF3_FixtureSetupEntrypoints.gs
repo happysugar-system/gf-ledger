@@ -19,14 +19,23 @@ function GOLD_FIRST全シートの表示を整える(mode){
 function 車両台帳の表示を整える(mode){
  const book=GF3_DocumentUiOwner_();
  if(mode==='inspect'){
-  const {links}=GF3_CanonicalVehicleScreenLinks_(book,'V900005',GF3_AssignmentFixtureRow_);
+  const links=車両台帳リンクを更新する_(book,'V900005','inspect');
   return {vehicleLink:!!links.vehicle,driverLink:!!links.driver};
  }
  if(!GF3_ReadCanonicalSchemaAudit_(book).ready)throw Error('gf3_setup_schema_invalid');
  const lock=LockService.getScriptLock();
  if(!lock.tryLock(5000))throw Error('gf3_screen_links_busy');
- try{return {links:GF3_UpdateCanonicalVehicleScreenLinks_(book,'V900005')};}
+ try{return {links:車両台帳リンクを更新する_(book,'V900005','apply')};}
  finally{lock.releaseLock();}
+}
+
+/** Existing 35-series entrypoint; the staff display uses only inspection mode. */
+function 車両台帳リンクを更新する_(book,id,mode){
+ GF3_AssertBook_(book);
+ if(!/^V9\d{5}$/.test(id))throw Error('gf3_screen_vehicle_denied');
+ if(mode==='inspect')return GF3_CanonicalVehicleScreenLinks_(book,id,GF3_AssignmentFixtureRow_).links;
+ if(mode!=='apply'||id!=='V900005')throw Error('gf3_screen_write_denied');
+ return GF3_UpdateCanonicalVehicleScreenLinks_(book,id);
 }
 
 function 車両台帳連携トリガーを設定する(mode){
@@ -64,7 +73,7 @@ function GF3_OperationalCheck_(){
    vehicleStatus:vehicle['区分/ステータス']},
   writeSettings:{ledger:props.getProperty('GF3_LEDGER_SYNC_TEST_ENABLED')==='true',
    actual:props.getProperty('GF3_ACTUAL_TEST_ENABLED')==='true',
-   photos:props.getProperty('GF3_PHOTO_TEST_ENABLED')==='true'},
+   photos:props.getProperty('GF3_PHOTO_TEST_ENABLED')==='true',documents:GF3_DocumentWriteEnabled_(book)},
   schedules:{records:schedules.length,existingEvents:schedules.filter(row=>row.calendar_event_id).length}
  };
 }

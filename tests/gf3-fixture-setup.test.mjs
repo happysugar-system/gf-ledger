@@ -56,6 +56,7 @@ test('operational check invokes only inspection modes and reports fixture consis
     ],
     PropertiesService:{getScriptProperties:()=>({getProperty:key=>props[key]})},
     GF3_ReadFixtureSchedules:()=>[{calendar_event_id:'retained-id'}]
+    ,GF3_DocumentWriteEnabled_:()=>false
   });
   vm.runInContext(source('GF3_FixtureSetupEntrypoints'),context);
   for(const key of ['GOLD_FIRST初期セットアップ','GOLD_FIRST全シートの表示を整える','車両台帳連携トリガーを設定する']){
@@ -66,5 +67,22 @@ test('operational check invokes only inspection modes and reports fixture consis
   assert.equal(report.fixture.assignment,'consistent_assigned');
   assert.equal(report.writeSettings.ledger,true);
   assert.equal(report.writeSettings.actual,false);
+  assert.equal(report.writeSettings.documents,false);
   assert.equal(report.schedules.existingEvents,1);
+});
+
+test('existing vehicle detail entrypoint is read-only and limited to validation IDs', () => {
+  const book={};
+  const context=vm.createContext({
+    GF3_DocumentUiOwner_:()=>book,GF3_AssertBook_:target=>assert.equal(target,book),
+    GF3_AssignmentFixtureRow_:()=>{},
+    GF3_CanonicalVehicleScreenLinks_:(target,id)=>{
+      assert.equal(target,book);assert.equal(id,'V900004');return {links:{vehicle:'canonical'}};
+    },
+    GF3_UpdateCanonicalVehicleScreenLinks_:()=>assert.fail('write attempted')
+  });
+  for(const name of ['GF3_FixtureSetupEntrypoints','GF3_FixtureSnapshot'])vm.runInContext(source(name),context);
+  assert.equal(context.GF3_ReadFixtureScreenLinks('V900004').vehicle,'canonical');
+  assert.throws(()=>context.GF3_ReadFixtureScreenLinks('V000001'),/vehicle_denied/);
+  assert.throws(()=>context.車両台帳リンクを更新する_(book,'V900004','apply'),/write_denied/);
 });
