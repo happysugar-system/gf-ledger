@@ -1,6 +1,6 @@
 /** Owner-only GF3 dashboard. Reads fixture rows only, with no legacy or database fallback. */
-function GF3_ReadFixtureSnapshot_(){
- const book=GF3_DocumentUiOwner_();
+function GF3_ReadFixtureSnapshot_(authorizedBook){
+ const book=authorizedBook||GF3_DocumentUiOwner_();
  const specs=[
   ['車両台帳','VehicleID',/^V9[0-9]{5}$/,['VehicleID','車種','区分/ステータス','管理区分','DriverID','現在使用者','納車予定日','引渡し','納車可能日','納車確定日','フォルダ備考']],
   ['名変待ち管理','受付ID',/^[1-9][0-9]{0,3}$/,['受付ID','ステータス','割当VehicleID','DriverID','LINE受付ID','受付識別子']],
@@ -12,8 +12,9 @@ function GF3_ReadFixtureSnapshot_(){
   const cols=GF3_Columns_(sheet,fields);
   const seen=new Set();
   const [head,...data]=sheet.getDataRange().getDisplayValues();
-  const extra=name==='車両台帳'?['車番','管轄','車検満了日','車検予定日',' 12点検予定日','名変予定日',
-    ' 整備予定日',' 板金予定日','返却予定日','代車予定日','代車返却予定日']:[];
+  const extra=name==='車両台帳'?['車番','管轄','更新日時','車検満了日','車検予定日',' 12点検予定日','名変予定日',
+    ' 整備予定日',' 板金予定日','返却予定日','代車予定日','代車返却予定日']:
+    name==='名変待ち管理'?['所属会社名','稼働エリア','希望日','進捗','備考','割当車番']:[];
   extra.forEach(field=>{
    const hits=head.flatMap((header,i)=>header.trim()===field.trim()?[i]:[]);
    if(hits.length===1)cols[field]=hits[0];

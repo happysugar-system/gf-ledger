@@ -3,7 +3,7 @@
 :root{font-family:system-ui,'Noto Sans JP',sans-serif;color:#213047;background:#eef3f7}*{box-sizing:border-box}body{margin:0}.app{max-width:510px;margin:auto;min-height:100dvh;background:#f7f9fc;padding-bottom:94px}.head{background:#173b64;color:white;padding:21px 18px 17px;position:sticky;top:0;z-index:2}.head small{opacity:.75}.head h1{font-size:20px;margin:5px 0 0}.main{padding:16px}.box{background:white;border:1px solid #e2e8ef;border-radius:16px;padding:16px;margin-bottom:13px;box-shadow:0 2px 7px #19334c08}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.stat{text-align:center;padding:13px 5px}.stat strong{font-size:23px;display:block;color:#173b64}.stat small{font-size:11px;color:#718096}.action{width:100%;border:1px solid #dbe3ed;border-radius:13px;background:white;padding:15px;text-align:left;font-weight:750;font-size:15px;margin:7px 0;color:#24364b;cursor:pointer}.action span{display:block;font-weight:400;color:#6b7a8c;font-size:12px;margin-top:4px}.primary{background:#176cbd;color:white;border:0;text-align:center}.secondary{background:#edf5fc;color:#1761a2}.tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(510px,100%);display:grid;grid-template-columns:repeat(4,1fr);background:white;border-top:1px solid #dbe3ed;z-index:4}.tabs button{border:0;background:white;padding:10px 2px;color:#64748b;font-size:11px;cursor:pointer}.tabs button.active{color:#176cbd;font-weight:800;background:#edf5fc}.tabs b{display:block;font-size:22px;margin-bottom:2px}.back{border:0;background:none;color:#176cbd;font-weight:700;font-size:15px;padding:0 0 13px;cursor:pointer}.item{width:100%;background:white;border:1px solid #dbe3ed;border-radius:12px;padding:14px;margin:8px 0;text-align:left;color:#24364b;cursor:pointer}.item strong{display:block;font-size:16px}.item small{color:#718096}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.muted{color:#718096;font-size:13px}.field{margin:12px 0}.field label{display:block;font-size:12px;color:#65748a;margin-bottom:5px}input,select,textarea{width:100%;border:1px solid #ccd7e3;border-radius:10px;padding:12px;font:inherit;background:white;color:#213047}textarea{min-height:75px}.pill{display:inline-block;border-radius:20px;background:#e5f4ec;color:#17663b;padding:5px 11px;font-size:12px;font-weight:700}.detailtabs{display:flex;gap:7px;overflow-x:auto;padding:5px 0 12px}.detailtabs button{border:1px solid #dbe3ed;border-radius:11px;background:#edf5fc;padding:10px;color:#1761a2;white-space:nowrap;cursor:pointer}.detailtabs button.active{background:#176cbd;color:white}.notice{background:#eaf4ff;border-radius:12px;padding:12px;margin:0 0 15px;color:#375c81;font-size:12px}.log{padding:11px 0;border-bottom:1px solid #e8edf3}.locked{padding:10px 0;border-bottom:1px solid #e8edf3}.locked b{display:block;color:#65748a;font-size:12px}.hidden{display:none!important}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}button:disabled{opacity:.5;cursor:not-allowed}
 </style></head><body><div class="app"><header class="head"><small>GOLD FIRST / スタッフ用アプリ</small><h1>🚗 車両・ドライバー管理</h1></header><main class="main"><div class="notice" id="state">スタッフ認証を確認中…</div><div id="content"></div></main><nav class="tabs" id="nav"></nav></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script type="module">
-import {fetchAllVehicles,filterVehicles} from './vehicle-reader.mjs';
+import {fetchAllVehicles,filterVehicles,normalizeFixtureDashboard} from './vehicle-reader.mjs';
 import {VEHICLE_HEADERS} from './vehicle-schema.mjs';
 const gf3Host=document.documentElement.dataset.gf3Host==='true';
 const gasCall=(method,...args)=>new Promise((resolve,reject)=>{
@@ -333,13 +333,11 @@ async function saveFixtureProgress(button){
  }finally{fixtureSaving=false;button.disabled=false;}
 }
 async function readFixture(){
-  const result=await gasCall('GF3_ReadFixtureSnapshot');
-  if(result?.environment!=='gf3')throw Error('検証台帳の応答が不正です');
+  const result=await gasCall('GF3_ReadMobileFixtureData');
+  const dashboard=normalizeFixtureDashboard(result);
   actualWriteEnabled=result.actualWriteEnabled===true;
   monthlyReportUrl=result.monthlyReportUrl||'';
-  cars=result.sheets['車両台帳'];
-  waiting=result.sheets['名変待ち管理'];
-  drivers=result.sheets['ドライバーマスター'];
+  ({cars,waiting,drivers}=dashboard);
 }
 async function saveFixtureField(button,field){
   if(fixtureSaving||carId!=='V900005')return;

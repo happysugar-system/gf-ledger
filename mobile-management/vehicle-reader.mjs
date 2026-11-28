@@ -19,6 +19,24 @@ export function filterVehicles(rows, search) {
   return rows.filter(v => [v['車番'], v.VehicleID, v['現在使用者'], v['車種']]
     .some(x => String(x ?? '').toLocaleLowerCase('ja').includes(q)));
 }
+
+export function normalizeFixtureDashboard(payload) {
+  if (payload?.environment !== 'gf3' ||
+      ![payload.vehicles, payload.waiting, payload.drivers, payload.links].every(Array.isArray))
+    throw new TypeError('Invalid GF3 dashboard');
+  const ids = new Set();
+  const links = new Map(payload.links.map(row => [row.vehicle_id, row.links]));
+  const cars = payload.vehicles.map(row => {
+    const normalized = normalizeVehicle(row);
+    if (!/^V9\d{5}$/.test(normalized.VehicleID) || ids.has(normalized.VehicleID))
+      throw new TypeError('Invalid or duplicate GF3 vehicle');
+    ids.add(normalized.VehicleID);
+    return {...row.vehicle_data,...normalized,
+      ...Object.fromEntries(Object.entries(links.get(normalized.VehicleID)||{})
+        .filter(([field])=>['車両フォルダ','📄 最新車両書類','📁 車両書類フォルダ'].includes(field)))};
+  });
+  return {cars,waiting:payload.waiting,drivers:payload.drivers};
+}
 export async function fetchVehicles({ apiBase, accessToken, publishableKey, fetchImpl = fetch, signal, limit = 100, cursor = null }) {
   if (!/^https:\/\//.test(apiBase)) throw new Error('HTTPS API required');
   if (!accessToken) throw new Error('Login required');

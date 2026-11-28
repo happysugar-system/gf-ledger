@@ -68,5 +68,7 @@ function doGet(e){
  if(view==='mobile')return GF3_MobileManagementDoGet_();
  if(view==='checks')return ContentService.createTextOutput(JSON.stringify(GF3_OperationalCheck_()))
   .setMimeType(ContentService.MimeType.JSON);
+ if(GF3_MOBILE_READ_ROUTES_.includes(view))return ContentService.createTextOutput(JSON.stringify(GF3_MobileReadApi_(view,e.parameter)))
+  .setMimeType(ContentService.MimeType.JSON);
  return GF3_DocumentUiDoGet_();
 }

@@ -20,6 +20,7 @@ const required = [
   'スマホから車両状態写真を登録する','スマホから車両写真登録を取り消す',
   'GOLD_FIRST初期セットアップ','GOLD_FIRST全シートの表示を整える','車両台帳連携トリガーを設定する',
   'GF3_OperationalCheck_','車両台帳の1台を同期する',
+  'GF3_ReadMobileFixtureData','GF3_MobileReadApi_',
 ];
 for (const name of required) {
   if (definitions.get(name)!==1) throw Error('Missing or duplicate validation entrypoint: '+name);
