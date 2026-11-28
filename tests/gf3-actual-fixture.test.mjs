@@ -14,8 +14,9 @@ test('GF3 journals delivery and return, retries an interrupted return, and resto
   const waiting = { '受付ID': '2', DriverID: 'D999902', 'ステータス': '割当済', '割当VehicleID': 'V900005', '割当車番': '5' };
   const driver = { DriverID: 'D999902', '氏名': 'Fixture', '割当VehicleID': 'V900005', '割当車番': '5' };
   const rows = [vehicle, waiting, driver];
-  const links = { '前使用者 車両書類': 'https://example.test/old', '📄 最新車両書類': 'https://example.test/current' };
-  const book = { getId: () => 'fixture' };
+  const book = { getId: () => 'fixture', getUrl:()=> 'https://docs.google.com/spreadsheets/d/fixture/edit' };
+  const links = { '前使用者 車両書類': 'https://example.test/old', '📄 最新車両書類': 'https://example.test/current',
+    '現在使用者':book.getUrl()+'#gid=42&range=B2' };
   const initial = structuredClone({ rows, links });
   const journal = new Map();
   let writes = 0;
@@ -39,6 +40,7 @@ test('GF3 journals delivery and return, retries an interrupted return, and resto
         columns: Object.fromEntries(keys.map((field, i) => [field, i])),
         number: 2,
         sheet: {
+          getParent: () => book,
           getSheetId: () => index,
           getRange(_row, column) {
             const field = keys[column - 1];

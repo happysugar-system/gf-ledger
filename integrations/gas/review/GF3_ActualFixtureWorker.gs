@@ -15,7 +15,9 @@ function GF3_ActualCell_(row,k){
  if(c.getFormula())throw Error('gf3_actual_formula:'+k);
  const rich=c.getRichTextValue(),runs=rich?rich.getRuns():[];
  const links=runs.filter(r=>r.getLinkUrl());
- if(links.length&&(runs.length!==1||!k.includes('書類')))throw Error('gf3_actual_complex_link');
+ if(links.length&&(runs.length!==1||(!k.includes('書類')&&
+   (k!=='現在使用者'||!GF3_TrustedWorkbookLink_(row.sheet.getParent(),links[0].getLinkUrl())))))
+   throw Error('gf3_actual_complex_link');
  const value=c.getValue();
  return {value:value instanceof Date?Utilities.formatDate(value,'Asia/Tokyo','yyyy-MM-dd'):String(value??''),url:links.length?links[0].getLinkUrl():'',date:value instanceof Date};
 }
@@ -69,7 +71,7 @@ function GF3_RunCanonicalActual_(book,operation,date,id,adapter){
  if(!r){
  if(operation==='取消')throw Error('gf3_actual_missing');
  const before=GF3_ActualSnapshot_(rows);
- const plain=before.map(row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k,v.url||v.value])));
+ const plain=before.map(row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k,k.includes('書類')?(v.url||v.value):v.value])));
  const patch=adapter.plan(...plain,operation,date,id);
  if(patch.vehicle['引渡し']&&!/y/i.test(rows[0].sheet
   .getRange(rows[0].number,rows[0].columns['引渡し']+1).getNumberFormat()))

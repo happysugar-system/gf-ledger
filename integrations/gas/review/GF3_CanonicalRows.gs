@@ -1,4 +1,10 @@
 /** Read by immutable key. Environment and caller authorization belong to the entrypoint. */
+function GF3_TrustedWorkbookLink_(book,url){
+ const anchor=url.startsWith('#gid=')?url:
+  url.startsWith(book.getUrl()+'#gid=')?url.slice(book.getUrl().length):'';
+ return /^#gid=\d+&range=[A-Z]+[1-9]\d*$/.test(anchor);
+}
+
 function GF3_CanonicalRow_(sheet,key,id,fields){
  if(!sheet||typeof id!=='string'||!id||id!==id.trim())throw Error('gf3_canonical_identity');
  const [headers,...rows]=sheet.getDataRange().getDisplayValues();

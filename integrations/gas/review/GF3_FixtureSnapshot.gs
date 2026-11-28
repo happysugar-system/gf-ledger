@@ -178,8 +178,11 @@ function GF3_SaveFixtureAssignmentLocked_(receiptId,vehicleId,action){
   const requests=rows.flatMap((row,i)=>Object.entries(changes[i]).map(([field,value])=>{
    const column=row.columns[field];
    const cell=row.sheet.getRange(row.number,column+1);
+   const runs=cell.getRichTextValue()?.getRuns()||[];
+   const hasLink=runs.some(run=>run.getLinkUrl());
+   const safeLink=field==='現在使用者'&&runs.length===1&&hasLink&&GF3_TrustedWorkbookLink_(book,runs[0].getLinkUrl());
    if(cell.getFormula()||cell.getValue()!==current[i][field]||
-      cell.getRichTextValue()?.getRuns().some(run=>run.getLinkUrl()))
+      (hasLink&&!safeLink))
     throw Error('gf3_assignment_cell_changed:'+field);
    return {updateCells:{start:{sheetId:row.sheet.getSheetId(),rowIndex:row.number-1,columnIndex:column},
     rows:[{values:[value===''?{}:{userEnteredValue:{stringValue:value}}]}],fields:'userEnteredValue'}};
