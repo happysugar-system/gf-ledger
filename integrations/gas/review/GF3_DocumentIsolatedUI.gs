@@ -62,3 +62,11 @@ function GF3_DocumentUiCancel_(receiptId){
 function GF3_DocumentUiStatus(){return GF3_DocumentUiStatus_();}
 function GF3_DocumentUiSave(images,receiptId){return GF3_DocumentUiSave_(images,receiptId);}
 function GF3_DocumentUiCancel(receiptId){return GF3_DocumentUiCancel_(receiptId);}
+
+function doGet(e){
+ const view=e?.parameter?.view;
+ if(view==='mobile')return GF3_MobileManagementDoGet_();
+ if(view==='checks')return ContentService.createTextOutput(JSON.stringify(GF3_OperationalCheck_()))
+  .setMimeType(ContentService.MimeType.JSON);
+ return GF3_DocumentUiDoGet_();
+}

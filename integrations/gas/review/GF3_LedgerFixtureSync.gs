@@ -24,6 +24,14 @@ function GF3_OnLedgerFixtureEdit(e){
  return GF3_SyncLedgerFixture_(e.source,range);
 }
 
+/** Existing sync name, scoped to the one authorized ledger row in this project. */
+function 車両台帳の1台を同期する(rowNumber){
+ const book=GF3_DocumentUiOwner_();
+ const row=GF3_AssignmentFixtureRow_(book,'車両台帳','VehicleID','V900005',['VehicleID']);
+ if(!Number.isInteger(rowNumber)||row.number!==rowNumber)throw Error('gf3_ledger_sync_row_denied');
+ return GF3_RefreshFixtureProjections_(book);
+}
+
 /** A committed ledger operation stays committed if a derived view needs retry. */
 function GF3_RefreshFixtureProjections_(book){
  const state={ledger:'disabled',monthly:'not_installed'};

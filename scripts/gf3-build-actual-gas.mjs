@@ -14,4 +14,5 @@ writeFileSync(resolve(destination, 'GF3_ActualValidation.gs'), code);
 writeFileSync(resolve(destination, 'GF3_FixtureSnapshot.gs'), readFileSync(new URL('GF3_FixtureSnapshot.gs', review)));
 writeFileSync(resolve(destination, 'GF3_FixtureProgress.gs'), readFileSync(new URL('GF3_FixtureProgress.gs', review)));
 writeFileSync(resolve(destination, 'GF3_ThreeSheetReadinessAudit.gs'), readFileSync(new URL('GF3_ThreeSheetReadinessAudit.gs', review)));
+writeFileSync(resolve(destination, 'GF3_DocumentIsolatedUI.gs'), readFileSync(new URL('GF3_DocumentIsolatedUI.gs', review)));
 writeFileSync(resolve(destination, 'GF3_MobileManagement.html'), html);

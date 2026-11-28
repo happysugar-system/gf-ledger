@@ -43,3 +43,28 @@ test('canonical link display preserves cells protected by validation', () => {
   const cell={getFormula:()=>'',getDataValidation:()=>({}),setRichTextValue:()=>assert.fail('protected write')};
   assert.equal(context.GF3_UpdateCanonicalCellLink_(cell,{},'https://example.test'),false);
 });
+
+test('operational check invokes only inspection modes and reports fixture consistency', () => {
+  const calls=[];
+  const props={GF3_LEDGER_SYNC_TEST_ENABLED:'true'};
+  const context=vm.createContext({
+    GF3_DocumentUiOwner_:()=>({}),
+    GF3_ActualRows_:()=>[
+      {data:{DriverID:'D999902','区分/ステータス':'空車','現在使用者':'Fixture'}},
+      {data:{DriverID:'D999902','ステータス':'割当済','割当VehicleID':'V900005'}},
+      {data:{DriverID:'D999902','氏名':'Fixture','割当VehicleID':'V900005'}}
+    ],
+    PropertiesService:{getScriptProperties:()=>({getProperty:key=>props[key]})},
+    GF3_ReadFixtureSchedules:()=>[{calendar_event_id:'retained-id'}]
+  });
+  vm.runInContext(source('GF3_FixtureSetupEntrypoints'),context);
+  for(const key of ['GOLD_FIRST初期セットアップ','GOLD_FIRST全シートの表示を整える','車両台帳連携トリガーを設定する']){
+    context[key]=mode=>{assert.equal(mode,'inspect');calls.push(key);return {};};
+  }
+  const report=context.GF3_OperationalCheck_();
+  assert.equal(calls.length,3);
+  assert.equal(report.fixture.assignment,'consistent_assigned');
+  assert.equal(report.writeSettings.ledger,true);
+  assert.equal(report.writeSettings.actual,false);
+  assert.equal(report.schedules.existingEvents,1);
+});
