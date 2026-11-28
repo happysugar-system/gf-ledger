@@ -123,17 +123,51 @@ const mobileHtml=review('GF3_MobileManagement.html');
 const vehicleHeaders=mobileHtml.match(/^const VEHICLE_HEADERS = (\[[\s\S]*?^\]);/m)?.[1];
 if(!vehicleHeaders || !Array.isArray(JSON.parse(vehicleHeaders)))throw Error('Missing Ver.9 vehicle headers');
 files.set('GF3_MobileManagement.html',mobileHtml.replace('data-gf3-host="true"','data-gf3-host="true" data-gf3-read-only="true"'));
-const unavailable=['GF3_SaveActualFixture','GF3_SaveFixtureAssignment','GF3_SaveFixtureProgress','GF3_SaveFixtureModel',
-  'GF3_SaveFixtureFolderNote','GF3_ReadFixtureSchedules','GF3_ReadActualDeliveryMonths'];
+const unavailable=['GF3_ReadFixtureSchedules'];
 for(const name of unavailable)if(definitions.has(name))throw Error('Duplicate integration entry '+name);
 files.set('GF3_IntegratedReadOnly.gs',review('GF3_IntegratedReadOnly.gs')+'\n'+
   `const GF3_INTEGRATED_VEHICLE_HEADERS_=${vehicleHeaders};\n`+
   mobileRead.slice(mobileRead.indexOf('function GF3_MobileVehicleRows_'),mobileRead.indexOf('function GF3_MobileVehicleLinks_'))+
   unavailable.map(name=>`function ${name}(){GF3_IntegratedUnavailable_('${name}','C');}`).join('\n'));
-new vm.Script([...files].filter(([name])=>name.endsWith('.gs')).map(([,code])=>code).join('\n;\n'), { filename: 'gf3-integrated-legacy.gs' });
+const section=(source,start,end)=>{
+  const first=source.indexOf('function '+start+'(');
+  const last=end ? source.indexOf('function '+end+'(',first+1) : source.length;
+  if(first<0||last<=first)throw Error('Unexpected validation source section: '+start);
+  return source.slice(first,last);
+};
+const sourceSnapshot=review('GF3_FixtureSnapshot.gs');
+const sourceStorage=review('GF3_ActualStorageClient.gs');
+const assignment=readFileSync(new URL('../integrations/gas/172_GF138_名変待ち連携.gs',import.meta.url),'utf8');
+const syncHistory=readFileSync(new URL('../integrations/gas/GFA3_SyncHistoryClient.gs',import.meta.url),'utf8');
+const syncValidation=readFileSync(new URL('../integrations/gas/bundles/GF3_SyncValidationBundle.gs',import.meta.url),'utf8');
+if(!syncHistory.includes("ScriptApp.getScriptId() !== '1h5czlOaSO0WeERVDxiGajVipVL4PAVyWPdaIB0kGVZsR11GMU12JwEE-'"))
+  throw Error('Unexpected validation history guard');
+const vehicleFields=section(sourceSnapshot,'GF3_SaveFixtureFolderNote','GF3_MobileManagementDoGet_')
+  .replace(/return (GF3_SaveFixtureVehicleField_\([^;]+\));/g,'return GF3_IntegratedRefreshAfterVehicleEdit_($1);');
+files.set('GF3_IntegratedFixtureWrite.gs',[
+  review('GF3_IntegratedFixtureWrite.gs'),section(syncValidation,'GF3_Columns_','GF3_GF_SyncStorageTest_'),
+  vehicleFields,section(sourceSnapshot,'GF3_CheckFixtureAssignment'),
+  section(assignment,'GFA_割当照合行_','GFA_割当照合シート_'),
+  syncHistory.replace("ScriptApp.getScriptId() !== '1h5czlOaSO0WeERVDxiGajVipVL4PAVyWPdaIB0kGVZsR11GMU12JwEE-'",'!GF3_IntegratedFixtureWritesEnabled_()'),
+  review('GF3_FixtureProgress.gs'),review('GF3_ReturnHistoryPlan.gs'),review('GF3_ActualPlan.gs'),
+  review('GF3_ActualFixtureWorker.gs'),
+  section(sourceStorage,'GF3_AssertActualWriteEnabled_','GF3_ReadFixtureSchedules'),
+  section(sourceStorage,'GF3_ReadActualDeliveryMonths','GF3_ActualHealth'),
+  review('GF3_LedgerFixtureSync.gs').split('function GF3_OnLedgerFixtureEdit')[0],
+  section(review('GF3_LedgerFixtureSync.gs'),'GF3_RefreshFixtureProjections_','GF3_RefreshLedgerFixtureSync'),
+  review('GF3_MonthlyDelivery.gs').split('function GF3_InstallMonthlyDelivery')[0],
+].join('\n'));
+const runtime=[...files].filter(([name])=>name.endsWith('.gs')).map(([,code])=>code).join('\n;\n');
+new vm.Script(runtime, { filename: 'gf3-integrated-legacy.gs' });
+const runtimeFunctions=declarations(runtime);
+const runtimeDuplicates=runtimeFunctions.filter((name,index)=>runtimeFunctions.indexOf(name)!==index);
+const runtimeUnresolved=[...new Set([...runtime.matchAll(/\b(?:GF3|GFA3|GFA)_[\p{L}\p{N}_]+(?=\s*\()/gu)].map(([name])=>name))]
+  .filter(name=>!runtimeFunctions.includes(name));
+if(runtimeDuplicates.length||runtimeUnresolved.length)throw Error(JSON.stringify({runtimeDuplicates,runtimeUnresolved}));
 files.set('appsscript.json',JSON.stringify({timeZone:'Asia/Tokyo',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER',
   webapp:{executeAs:'USER_ACCESSING',access:'MYSELF'},
-  oauthScopes:['https://www.googleapis.com/auth/spreadsheets.readonly','https://www.googleapis.com/auth/userinfo.email'],
+  oauthScopes:['https://www.googleapis.com/auth/spreadsheets','https://www.googleapis.com/auth/userinfo.email',
+    'https://www.googleapis.com/auth/script.external_request'],
   dependencies:{enabledAdvancedServices:[{userSymbol:'Sheets',version:'v4',serviceId:'sheets'}]}},null,2)+'\n');
 mkdirSync(destination);
 for (const [name, code] of files) writeFileSync(join(destination, name), code);

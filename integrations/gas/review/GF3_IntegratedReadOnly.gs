@@ -86,7 +86,12 @@ function GF3_IntegratedWaiting_(){
 
 function GF3_ReadMobileFixtureData(){
   GF3_RequireIntegratedOwner_();
-  return {environment:'gf3',actualWriteEnabled:false,monthlyReportUrl:'',
+  const props=PropertiesService.getScriptProperties();
+  const writes=GF3_IntegratedFixtureWritesEnabled_();
+  const report=writes ? GF3_DocumentUiOwner_().getSheetByName('月別納車管理') : null;
+  const monthlyReportUrl=report?.getDeveloperMetadata().some(item=>item.getKey()==='GF3_MONTHLY_PROJECTION')
+    ?'https://docs.google.com/spreadsheets/d/'+GF3_INTEGRATED_BOOK_+'#gid='+report.getSheetId():'';
+  return {environment:'gf3',actualWriteEnabled:writes&&props.getProperty('GF3_ACTUAL_TEST_ENABLED')==='true',monthlyReportUrl,
     vehicles:GF3_IntegratedVehicles_(),waiting:GF3_IntegratedWaiting_(),
     drivers:GF3_IntegratedRows_('ドライバーマスター','DriverID',/^D9\d{5}$/,
       ['DriverID','氏名','ステータス','割当VehicleID','割当車番']),links:GF3_IntegratedVehicleLinks_().items};
