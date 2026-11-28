@@ -1,5 +1,9 @@
 # GF3検証GASの実績画面
 
+## 検証用の読取API
+
+本人限定の検証Webアプリに `?view=gf3-mobile-vehicles-read`、`?view=gf3-mobile-namechange-read`、`?view=gf3-mobile-vehicle-links-read` がある。検証用Googleアカウントのセッションで開く。車両一覧は `limit` と `cursor` に対応する。検証スタッフ画面は同じ正本の読み取り処理をGAS RPCで利用する。本番Edge FunctionのURLと認証設定は既存のまま利用できる。
+
 1. リポジトリのルートで `node scripts/gf3-build-actual-gas.mjs build/gf3-actual` を実行する。
 2. 専用検証GASの `GF3_MobileManagement.html`、`GF3_FixtureSnapshot.gs`、`GF3_ActualValidation.gs` を生成版に差し替える。既存の `doGet`、検証オーナー制限、Sheets拡張サービス、既存のスクリプトプロパティを引き継ぐ。
 3. エディタから `GF3_ActualHealth` を実行し、`connected: true` を確認する。検証GASの `GF3_ACTUAL_TEST_ENABLED` を `true` にし、既存の検証Webアプリを新バージョンへ更新する。

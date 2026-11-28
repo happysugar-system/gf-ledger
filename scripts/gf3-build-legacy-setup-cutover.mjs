@@ -46,7 +46,22 @@ display=display.replace('4シートの表示設定','3シートの表示設定')
 display=replaceOnce(display,/^    const セル = シート.getRange\(行, 列番号\);/m,
   '    const セル = シート.getRange(行, 列番号);\n    if(セル.getFormula()||セル.getDataValidation())continue;');
 
-const output=new Map([['01_初期構築.gs',initial],['37_各シート表示設定.gs',display],['99_初期セットアップ.gs',setup]]);
+let detail=replaceOnce(read('35_車両台帳表示設定'),/^  const 車両状況 =\s*必須シートを取得する_\(ss, シート名\.車両状況\);/m,'');
+detail=replaceOnce(detail,/^  function 車両台帳リンクを更新する_\([\s\S]*?(?=^  \/\/ =+\n  \/\/ ステータス色分け)/m,
+  '  車両台帳リンクを更新する_(台帳);\n');
+detail=replaceOnce(detail,/^function 車両台帳リンクを更新する_\([\s\S]*?(?=^  \/\/ =+\n  \/\/ メールリンク)/m,
+  `function 車両台帳リンクを更新する_(台帳){
+  const 最終行=台帳.getLastRow();
+  if(最終行<2)return;
+  const key=列番号を取得する_(台帳,'VehicleID');
+  const book=台帳.getParent();
+  for(const id of 台帳.getRange(2,key,最終行-1,1).getDisplayValues().flat().filter(Boolean))
+    GF3_UpdateCanonicalVehicleScreenLinks_(book,id);
+`);
+detail=replaceOnce(detail,/^      const email =\n/m,
+  "      const cell=台帳.getRange(row,列);\n      if(cell.getFormula()||cell.getDataValidation())continue;\n      const email =\n");
+
+const output=new Map([['01_初期構築.gs',initial],['35_車両台帳表示設定.gs',detail],['37_各シート表示設定.gs',display],['99_初期セットアップ.gs',setup]]);
 mkdirSync(destination,{recursive:true});
 for(const [name,code] of output){
   if(/シート名\.(?:車両状況|利用者管理)|getSheetByName\(\s*['"](?:車両状況|利用者管理)['"]/.test(code))
