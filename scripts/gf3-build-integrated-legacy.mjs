@@ -1,0 +1,103 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import vm from 'node:vm';
+
+const [source, destination] = process.argv.slice(2).map(path => resolve(path));
+if (!source || !destination) throw Error('Usage: node scripts/gf3-build-integrated-legacy.mjs SOURCE NEW_OUTPUT');
+
+const files = new Map();
+for (const name of readdirSync(source)) {
+  if (/\.(js|html)$/.test(name)) files.set(name.replace(/\.js$/, '.gs'), readFileSync(join(source, name), 'utf8'));
+}
+
+const settingsFile = '00_共通設定.gs';
+const settings = files.get(settingsFile).replace(/\r\n/g, '\n');
+const originalContract = /function 契約情報を取得する_\(ClientID\) \{[\s\S]*?(?=^function 現在の契約情報を取得する_)/m;
+if (!originalContract.test(settings)) throw Error(`Unexpected contract source shape in ${settingsFile}`);
+files.set(settingsFile, settings
+  .replace(/^  契約ライセンススプレッドシートID:.*\n/m, '')
+  .replace(/^  (?:利用者管理|車両状況):.*\n/gm, '')
+  .replace(/^const (?:利用者管理|車両状況)の列 = \[[\s\S]*?^\];\n/gm, '')
+  .replace(originalContract, `function 契約情報を取得する_(ClientID) {
+  const properties = PropertiesService.getScriptProperties();
+  const bookId = properties.getProperty('GF3_APPROVED_BOOK_ID');
+  const folderId = properties.getProperty('GF3_INTEGRATED_VALIDATION_DRIVE_ROOT');
+  const owner = properties.getProperty('GF3_DOCUMENT_UI_OWNER_EMAIL');
+  if (properties.getProperty('GF3_VALIDATION_ENABLED') !== 'true' ||
+      properties.getProperty('GF3_EXPECTED_SCRIPT_ID') !== ScriptApp.getScriptId() ||
+      bookId !== '1WvKxm91E98FoCpge1d_iwmb9RDRhATrSgxR2K7rjAn0' ||
+      folderId !== '1WMPFMkP292gilphGsqbTV8God81x7AiM' || !owner ||
+      Session.getEffectiveUser().getEmail() !== owner ||
+      Session.getActiveUser().getEmail() !== owner || ClientID !== システム設定.ClientID) {
+    throw Error('gf3_integrated_validation_contract_denied');
+  }
+  return {ClientID, 会社名:'GOLD FIRST 検証専用', ステータス:'ACTIVE',
+    対象スプレッドシートID:bookId, Drive親フォルダID:folderId};
+}
+
+`));
+
+const replacements = new Set();
+for (const kind of ['setup', 'sync', 'media', 'document']) {
+  const stage = mkdtempSync(join(tmpdir(), `gf3-integrated-${kind}-`));
+  const builder = new URL(`./gf3-build-legacy-${kind}-cutover.mjs`, import.meta.url);
+  execFileSync(process.execPath, [resolve(import.meta.dirname, basename(builder.pathname)), source, stage], { stdio: 'inherit' });
+  for (const name of readdirSync(stage)) {
+    if (replacements.has(name)) throw Error(`Conflicting replacement ${name}`);
+    replacements.add(name);
+    files.set(name, readFileSync(join(stage, name), 'utf8'));
+  }
+}
+
+const review = name => readFileSync(new URL(`../integrations/gas/review/${name}`, import.meta.url), 'utf8');
+const required = new Set();
+for (const code of files.values()) {
+  for (const [name] of code.matchAll(/\bGF3_[A-Za-z0-9_]+(?=\s*\()/g)) required.add(name);
+}
+const modules = readdirSync(new URL('../integrations/gas/review/', import.meta.url)).filter(name => name.endsWith('.gs'));
+const localFunctions = new Set();
+const declarations = code => Array.from(code.matchAll(/^function\s+([^\s(]+)\s*\(/gm), match => match[1]);
+for (const code of files.values()) for (const name of declarations(code)) localFunctions.add(name);
+
+// Attach uniquely identifiable dependencies only. Report ambiguities for review.
+for (const name of required) {
+  if (localFunctions.has(name)) continue;
+  const candidates = modules.filter(module => declarations(review(module)).includes(name));
+  if (candidates.length !== 1) continue;
+  const module = candidates[0];
+  const code = review(module);
+  if (declarations(code).some(entry => localFunctions.has(entry))) continue;
+  files.set(module, code);
+  for (const entry of declarations(code)) localFunctions.add(entry);
+  for (const [call] of code.matchAll(/\bGF3_[A-Za-z0-9_]+(?=\s*\()/g)) required.add(call);
+}
+
+const definitions = new Map();
+const legacy = [];
+const externalAccess = [];
+const scripts = [];
+for (const [file, code] of files) {
+  if (!file.endsWith('.gs')) continue;
+  scripts.push(code);
+  for (const name of declarations(code)) {
+    if (!definitions.has(name)) definitions.set(name, []);
+    definitions.get(name).push(file);
+  }
+  code.split(/\r?\n/).forEach((line, index) => {
+    const location = { file, line: index + 1 };
+    if (/シート名\s*\.\s*(?:車両状況|利用者管理)|(?:getSheetByName|必須シートを取得する_)\([^)]*['"](?:車両状況|利用者管理)['"]/.test(line)) legacy.push(location);
+    if (/\b(?:openById|getFolderById|getCalendarById|newTrigger)\s*\(|\bUrlFetchApp\s*\./.test(line)) externalAccess.push(location);
+  });
+}
+new vm.Script(scripts.join('\n;\n'), { filename: 'gf3-integrated-legacy.gs' });
+const duplicates = Object.fromEntries([...definitions].filter(([, hits]) => hits.length > 1));
+const unresolved = [...required].filter(name => !definitions.has(name)).sort();
+mkdirSync(destination);
+for (const [name, code] of files) writeFileSync(join(destination, name), code);
+// Do not copy the legacy manifest or clasp binding, which target a different security context.
+const report = { scripts: scripts.length, files: files.size, duplicates, unresolved, legacy, externalAccess };
+writeFileSync(join(destination, 'integration-audit.json'), JSON.stringify(report, null, 2) + '\n');
+console.log(JSON.stringify(report));
+if (Object.keys(duplicates).length || unresolved.length || legacy.length || externalAccess.length) process.exitCode = 1;
