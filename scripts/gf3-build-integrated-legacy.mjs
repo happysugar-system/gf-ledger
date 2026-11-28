@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import vm from 'node:vm';
+import { boundaries, staffReads } from './gf3-readonly-boundaries.mjs';
 
 const [source, destination] = process.argv.slice(2).map(path => resolve(path));
 if (!source || !destination) throw Error('Usage: node scripts/gf3-build-integrated-legacy.mjs SOURCE NEW_OUTPUT');
@@ -85,19 +86,49 @@ for (const [file, code] of files) {
     if (!definitions.has(name)) definitions.set(name, []);
     definitions.get(name).push(file);
   }
+  let entry;
   code.split(/\r?\n/).forEach((line, index) => {
+    entry = declarations(line)[0] || entry;
     const location = { file, line: index + 1 };
     if (/シート名\s*\.\s*(?:車両状況|利用者管理)|(?:getSheetByName|必須シートを取得する_)\([^)]*['"](?:車両状況|利用者管理)['"]/.test(line)) legacy.push(location);
-    if (/\b(?:openById|getFolderById|getCalendarById|newTrigger)\s*\(|\bUrlFetchApp\s*\./.test(line)) externalAccess.push(location);
+    if (/\b(?:openById|getFolderById|getCalendarById|newTrigger)\s*\(|\bUrlFetchApp\s*\./.test(line)) externalAccess.push({...location, entry});
   });
 }
-new vm.Script(scripts.join('\n;\n'), { filename: 'gf3-integrated-legacy.gs' });
 const duplicates = Object.fromEntries([...definitions].filter(([, hits]) => hits.length > 1));
 const unresolved = [...required].filter(name => !definitions.has(name)).sort();
+for (const item of externalAccess) {
+  const boundary=boundaries[item.entry];
+  if (!boundary) throw Error(`Unclassified external access: ${item.file}:${item.line}`);
+  [item.category,,item.effect]=boundary;
+}
+for (const [entry,[,count]] of Object.entries(boundaries)) {
+  if (externalAccess.filter(item=>item.entry===entry).length!==count) throw Error(`Unexpected external call count: ${entry}`);
+}
+externalAccess.unshift({file:settingsFile,entry:'契約情報を取得する_',category:'B',effect:'本番契約台帳参照を削除。検証台帳への接続に置換'});
+if (Object.keys(duplicates).length || unresolved.length || legacy.length) throw Error(JSON.stringify({duplicates,unresolved,legacy}));
+
+for (const [file,code] of files) {
+  if (!file.endsWith('.gs')) continue;
+  files.set(file,code.replace(/^function\s+([^\s(]+)\s*\(([^)]*)\)\s*\{/gm,(declaration,name,args)=>{
+    if (name==='doGet') return 'function doGet(e){return GF3_IntegratedGet_(e);}\nfunction GF3_LegacyStaffPage_(){';
+    if (name==='対象スプレッドシートを開く_') return declaration+'\n  return GF3_IntegratedReadBook_();\n}\nfunction GF3_LegacyUnusedWorkbook_(){';
+    if (staffReads.has(name)) return declaration+'\n  GF3_RequireIntegratedOwner_();';
+    const category=boundaries[name]?.[0];
+    if (!category && name.endsWith('_')) return declaration;
+    return declaration+`\n  GF3_IntegratedUnavailable_(${JSON.stringify(name)},${JSON.stringify(category||'C')});`;
+  }));
+}
+const mobileRead=review('GF3_MobileReadApi.gs');
+files.set('GF3_IntegratedReadOnly.gs',review('GF3_IntegratedReadOnly.gs')+'\n'+
+  mobileRead.slice(mobileRead.indexOf('function GF3_MobileVehicleRows_'),mobileRead.indexOf('function GF3_MobileVehicleLinks_')));
+new vm.Script([...files].filter(([name])=>name.endsWith('.gs')).map(([,code])=>code).join('\n;\n'), { filename: 'gf3-integrated-legacy.gs' });
+files.set('appsscript.json',JSON.stringify({timeZone:'Asia/Tokyo',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER',
+  webapp:{executeAs:'USER_ACCESSING',access:'MYSELF'},
+  oauthScopes:['https://www.googleapis.com/auth/spreadsheets.readonly','https://www.googleapis.com/auth/userinfo.email'],
+  dependencies:{enabledAdvancedServices:[{userSymbol:'Sheets',version:'v4',serviceId:'sheets'}]}},null,2)+'\n');
 mkdirSync(destination);
 for (const [name, code] of files) writeFileSync(join(destination, name), code);
-// Do not copy the legacy manifest or clasp binding, which target a different security context.
+// The legacy manifest and clasp binding never enter the build.
 const report = { scripts: scripts.length, files: files.size, duplicates, unresolved, legacy, externalAccess };
 writeFileSync(join(destination, 'integration-audit.json'), JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify(report));
-if (Object.keys(duplicates).length || unresolved.length || legacy.length || externalAccess.length) process.exitCode = 1;
