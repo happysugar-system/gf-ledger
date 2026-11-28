@@ -181,9 +181,11 @@ const section={action:[45,46,47,48,49,52,53,54],schedule:[37,38,39,40,41,42,43,5
 const locked=new Set(['VehicleID','DriverID','車番','車体番号','現在使用者','区分/ステータス','管理区分','更新日時','引渡し','代車開始日','代車返却日','返却/12点検','予定反映状況']);
 let drivers=[],fixtureSaving=false,waiting=[],waitingError='',waitingSyncedAt=null,carView='vehicles',selectedAssignments={},cars=[],page='home',carId=null,detailTab='basic',ledgerSection=0,query='',filter='すべて',draft=null,ready=false,planDrafts=[];
 const car=()=>cars.find(x=>x.VehicleID===carId);
-const documentValidationUrl=gf3Host||new URLSearchParams(location.search).get('validation')==='gf3'
-  ? 'https://script.google.com/macros/s/AKfycbxrRj75HIxUGPCXBODJFDkEP-YLtvKyH73wQdvgQmFUNQdWSgq-wmrGI9FLcpc5YRH2sA/exec'
-  : '';
+const documentValidationUrl=gf3Host
+  ? 'https://script.google.com/macros/s/AKfycbwc1EJN9HgvesoK0ajAywqggLnylQh1rnnXJuZUu2Nae_u2MPj5eGPkxJrrYvwf3DV3WQ/exec'
+  : new URLSearchParams(location.search).get('validation')==='gf3'
+    ? 'https://script.google.com/macros/s/AKfycbxrRj75HIxUGPCXBODJFDkEP-YLtvKyH73wQdvgQmFUNQdWSgq-wmrGI9FLcpc5YRH2sA/exec'
+    : '';
 function documentValidationLink(){
   if(!documentValidationUrl)return '';
   return '<div class="box"><h3>V900005 の書類保存・取消</h3><p class="muted">検証台帳のダミー車両専用です。許可されたGoogleアカウントで開いてください。</p><a href="'+safe(documentValidationUrl)+'" target="_blank" rel="noopener noreferrer">書類登録・PDF・Driveを開く ↗</a></div>';
