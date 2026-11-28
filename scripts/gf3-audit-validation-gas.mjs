@@ -21,6 +21,7 @@ const required = [
   'GOLD_FIRST初期セットアップ','GOLD_FIRST全シートの表示を整える','車両台帳連携トリガーを設定する',
   'GF3_OperationalCheck_','車両台帳の1台を同期する',
   'GF3_ReadMobileFixtureData','GF3_MobileReadApi_',
+  '初期書類を処理する',
 ];
 for (const name of required) {
   if (definitions.get(name)!==1) throw Error('Missing or duplicate validation entrypoint: '+name);

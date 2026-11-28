@@ -60,8 +60,13 @@ function GF3_DocumentUiCancel_(receiptId){
  * invoke server functions that end in "_". Each bridge enforces owner auth
  * in the underlying handler. */
 function GF3_DocumentUiStatus(){return GF3_DocumentUiStatus_();}
-function GF3_DocumentUiSave(images,receiptId){return GF3_DocumentUiSave_(images,receiptId);}
+function GF3_DocumentUiSave(images,receiptId){return 初期書類を処理する(images,receiptId);}
 function GF3_DocumentUiCancel(receiptId){return GF3_DocumentUiCancel_(receiptId);}
+
+/** Validation import accepts only a selected dummy packet through the existing PDF UI. */
+function 初期書類を処理する(images,receiptId){
+ return GF3_DocumentUiSave_(images,receiptId);
+}
 
 function doGet(e){
  const view=e?.parameter?.view;
