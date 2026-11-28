@@ -119,8 +119,17 @@ for (const [file,code] of files) {
   }));
 }
 const mobileRead=review('GF3_MobileReadApi.gs');
+const mobileHtml=review('GF3_MobileManagement.html');
+const vehicleHeaders=mobileHtml.match(/^const VEHICLE_HEADERS = (\[[\s\S]*?^\]);/m)?.[1];
+if(!vehicleHeaders || !Array.isArray(JSON.parse(vehicleHeaders)))throw Error('Missing Ver.9 vehicle headers');
+files.set('GF3_MobileManagement.html',mobileHtml.replace('data-gf3-host="true"','data-gf3-host="true" data-gf3-read-only="true"'));
+const unavailable=['GF3_SaveActualFixture','GF3_SaveFixtureAssignment','GF3_SaveFixtureProgress','GF3_SaveFixtureModel',
+  'GF3_SaveFixtureFolderNote','GF3_ReadFixtureSchedules','GF3_ReadActualDeliveryMonths'];
+for(const name of unavailable)if(definitions.has(name))throw Error('Duplicate integration entry '+name);
 files.set('GF3_IntegratedReadOnly.gs',review('GF3_IntegratedReadOnly.gs')+'\n'+
-  mobileRead.slice(mobileRead.indexOf('function GF3_MobileVehicleRows_'),mobileRead.indexOf('function GF3_MobileVehicleLinks_')));
+  `const GF3_INTEGRATED_VEHICLE_HEADERS_=${vehicleHeaders};\n`+
+  mobileRead.slice(mobileRead.indexOf('function GF3_MobileVehicleRows_'),mobileRead.indexOf('function GF3_MobileVehicleLinks_'))+
+  unavailable.map(name=>`function ${name}(){GF3_IntegratedUnavailable_('${name}','C');}`).join('\n'));
 new vm.Script([...files].filter(([name])=>name.endsWith('.gs')).map(([,code])=>code).join('\n;\n'), { filename: 'gf3-integrated-legacy.gs' });
 files.set('appsscript.json',JSON.stringify({timeZone:'Asia/Tokyo',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER',
   webapp:{executeAs:'USER_ACCESSING',access:'MYSELF'},
