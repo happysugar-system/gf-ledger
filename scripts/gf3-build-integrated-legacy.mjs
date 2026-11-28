@@ -123,12 +123,9 @@ const mobileHtml=review('GF3_MobileManagement.html');
 const vehicleHeaders=mobileHtml.match(/^const VEHICLE_HEADERS = (\[[\s\S]*?^\]);/m)?.[1];
 if(!vehicleHeaders || !Array.isArray(JSON.parse(vehicleHeaders)))throw Error('Missing Ver.9 vehicle headers');
 files.set('GF3_MobileManagement.html',mobileHtml.replace('data-gf3-host="true"','data-gf3-host="true" data-gf3-read-only="true"'));
-const unavailable=['GF3_ReadFixtureSchedules'];
-for(const name of unavailable)if(definitions.has(name))throw Error('Duplicate integration entry '+name);
 files.set('GF3_IntegratedReadOnly.gs',review('GF3_IntegratedReadOnly.gs')+'\n'+
   `const GF3_INTEGRATED_VEHICLE_HEADERS_=${vehicleHeaders};\n`+
-  mobileRead.slice(mobileRead.indexOf('function GF3_MobileVehicleRows_'),mobileRead.indexOf('function GF3_MobileVehicleLinks_'))+
-  unavailable.map(name=>`function ${name}(){GF3_IntegratedUnavailable_('${name}','C');}`).join('\n'));
+  mobileRead.slice(mobileRead.indexOf('function GF3_MobileVehicleRows_'),mobileRead.indexOf('function GF3_MobileVehicleLinks_')));
 const section=(source,start,end)=>{
   const first=source.indexOf('function '+start+'(');
   const last=end ? source.indexOf('function '+end+'(',first+1) : source.length;
@@ -151,8 +148,12 @@ files.set('GF3_IntegratedFixtureWrite.gs',[
   syncHistory.replace("ScriptApp.getScriptId() !== '1h5czlOaSO0WeERVDxiGajVipVL4PAVyWPdaIB0kGVZsR11GMU12JwEE-'",'!GF3_IntegratedFixtureWritesEnabled_()'),
   review('GF3_FixtureProgress.gs'),review('GF3_ReturnHistoryPlan.gs'),review('GF3_ActualPlan.gs'),
   review('GF3_ActualFixtureWorker.gs'),
-  section(sourceStorage,'GF3_AssertActualWriteEnabled_','GF3_ReadFixtureSchedules'),
-  section(sourceStorage,'GF3_ReadActualDeliveryMonths','GF3_ActualHealth'),
+  section(sourceStorage,'GF3_AssertActualWriteEnabled_','スマホ用車両予定一覧を取得する')
+    .replace("if(props.getProperty('GF3_VALIDATION_ENABLED')", "if(!GF3_IntegratedFixtureWritesEnabled_()||props.getProperty('GF3_VALIDATION_ENABLED')")
+    .replace("if(action==='ledger-sync'&&props.getProperty('GF3_LEDGER_SYNC_TEST_ENABLED')!=='true')", "if(action==='ledger-sync'&&!GF3_IntegratedFixtureWritesEnabled_())")
+    .replace('const book=GF3_DocumentUiOwner_();','const book=GF3_OpenIntegratedFixtureBook_();'),
+  section(sourceStorage,'GF3_ReadActualDeliveryMonths','GF3_ActualHealth')
+    .replace('GF3_ActualDeliveryMonths_(GF3_DocumentUiOwner_())','GF3_ActualDeliveryMonths_(GF3_OpenIntegratedFixtureBook_())'),
   review('GF3_LedgerFixtureSync.gs').split('function GF3_OnLedgerFixtureEdit')[0],
   section(review('GF3_LedgerFixtureSync.gs'),'GF3_RefreshFixtureProjections_','GF3_RefreshLedgerFixtureSync'),
   review('GF3_MonthlyDelivery.gs').split('function GF3_InstallMonthlyDelivery')[0],

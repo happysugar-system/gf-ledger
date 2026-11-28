@@ -31,3 +31,17 @@ test('integrated save opens only the approved book after the new deployment is f
   assert.equal(open().getId(),approved);
   assert.throws(()=>run("GF3_AssertSheet_({getName:()=> '車両状況'})"),/sheet_denied/);
 });
+
+test('assignment handoff rejects conflicting ledger, IDs and extra writable keys',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(readFileSync(new URL('../integrations/gas/review/GF3_IntegratedFixtureWrite.gs',import.meta.url),'utf8'),ctx);
+  const validate=vm.runInContext('GF3_ValidateAssignmentHandoff_',ctx);
+  const before=[{'管理区分':'通常管理',DriverID:'','現在使用者':''},
+    {'ステータス':'名変待ち','割当VehicleID':'','割当車番':''},{'割当VehicleID':'','割当車番':''}];
+  const assigned=[{'管理区分':'車両準備中',DriverID:'D999902','現在使用者':'Dummy'},
+    {'ステータス':'割当済','割当VehicleID':'V900005','割当車番':'TEST-005'},{'割当VehicleID':'V900005','割当車番':'TEST-005'}];
+  assert.equal(JSON.stringify(validate({before,assigned},assigned,assigned)),JSON.stringify({before,assigned}));
+  assert.throws(()=>validate({before,assigned},assigned,[before[0],...assigned.slice(1)]),/handoff_state/);
+  assert.throws(()=>validate({before:[{...before[0],'車種':'extra'},...before.slice(1)],assigned},assigned,assigned),/handoff_state/);
+  assert.throws(()=>validate({before,assigned:[{...assigned[0],DriverID:'D999903'},...assigned.slice(1)]},assigned,assigned),/handoff_identity/);
+});
