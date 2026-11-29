@@ -79,6 +79,14 @@ async function reviewPendingStatus(){
  if(response.data.state==='completed'){
    const dashboard=response.data.result?.reviewDashboard;
    if(dashboard){reviewSaveReadback=dashboard;await readFixture();render();}
+   const actual=JSON.parse(sessionStorage.getItem('gf3-actual-pending')||'null');
+   const receipt=response.data.result;
+   if(actual?.id&&receipt?.receiptId===actual.id&&receipt.state===(actual.operation==='取消'?'取消済':'完了')){
+     sessionStorage.removeItem('gf3-actual-pending');
+     if(actual.operation!=='取消')sessionStorage.setItem('gf3-actual-last',actual.id);
+     else if(sessionStorage.getItem('gf3-actual-last')===actual.id)sessionStorage.removeItem('gf3-actual-last');
+     render();
+   }
    sessionStorage.removeItem(pendingReviewSave);
    $('state').textContent='前回の保存処理が完了しました。';
  }else if(response.data.state==='failed'){
@@ -370,8 +378,9 @@ async function saveFixtureAssignment(button,action){
    const result=await gasCall('GF3_SaveFixtureAssignment','2','V900005',action);
    await readFixture();
    const receipt=waiting.find(row=>row['受付ID']==='2');
-   const expected=action==='assign'?'V900005':'';
-   if(result?.state!==(action==='assign'?'assigned':'cancelled')||receipt?.['割当VehicleID']!==expected)
+   const driver=drivers.find(row=>row.DriverID==='D999902');
+   const vehicle=cars.find(row=>row.VehicleID==='V900005');
+   if(!assignmentReadbackMatches(result?.state,action,receipt,driver,vehicle))
      throw Error('再読み込みした割当状態が一致しません');
    selectedAssignments={};
    $('state').textContent=(action==='assign'?'受付2の割当を3シートで確認しました。':'受付2の取消と復元を3シートで確認しました。')+projectionNotice(result);
@@ -382,6 +391,13 @@ async function saveFixtureAssignment(button,action){
    assignmentSaving=false;
    button.disabled=false;
  }
+}
+
+function assignmentReadbackMatches(state,action,receipt,driver,vehicle){
+ const assigned=action==='assign';
+ const expected=assigned?'V900005':'';
+ return state===(assigned?'assigned':'cancelled')&&receipt?.['割当VehicleID']===expected&&
+  driver?.['割当VehicleID']===expected&&vehicle?.DriverID===(assigned?'D999902':'');
 }
 async function saveFixtureProgress(button){
  if(fixtureSaving||carId!=='V900005')return;

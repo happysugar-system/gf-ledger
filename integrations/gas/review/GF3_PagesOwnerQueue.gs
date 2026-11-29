@@ -57,6 +57,24 @@ function GF3_CollectPagesSnapshot_(){
     return {observedAt,result};
   }finally{GF3_PagesVerifiedRequest_=false;}
 }
+
+function GF3_PagesReconcileLedger_(snapshot){
+  if(!GF3_IntegratedFixtureWritesEnabled_())return;
+  const vehicle=snapshot.vehicles.find(row=>row.vehicle_id==='V900005');
+  if(!vehicle)return;
+  const data=vehicle.vehicle_data;
+  const fingerprint=Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    JSON.stringify(GF3_LEDGER_FIXTURE_FIELDS_.map(field=>data[field]||''))));
+  const properties=PropertiesService.getScriptProperties();
+  const key='GF3_PAGES_LEDGER_PROJECTION_DIGEST';
+  if(properties.getProperty(key)===fingerprint)return;
+  const prior=GF3_PagesVerifiedRequest_;
+  GF3_PagesVerifiedRequest_=true;
+  try{
+    const status=GF3_RefreshFixtureProjections_(GF3_OpenIntegratedFixtureBook_());
+    if(status.ledger==='updated'&&status.monthly!=='pending')properties.setProperty(key,fingerprint);
+  }finally{GF3_PagesVerifiedRequest_=prior;}
+}
 function GF3_PagesQueueSync(){
   const p=PropertiesService.getScriptProperties();
   // Installable time triggers can have an empty active-user email.
@@ -84,6 +102,8 @@ function GF3_PagesQueueSync(){
         if(job.operation==='GF3_ReadMobileFixtureData'){
           const snapshot=GF3_CollectPagesSnapshot_();
           result={...snapshot.result,reviewObservedAt:snapshot.observedAt};
+          try{GF3_PagesReconcileLedger_(snapshot.result);}
+          catch(_){console.warn('gf3_pages_ledger_reconcile_pending');}
         }else result=GF3_PagesQueueHandler_(job.operation,job.args);
       }finally{GF3_PagesVerifiedRequest_=false;}
       if(result===undefined)result={ok:true};
