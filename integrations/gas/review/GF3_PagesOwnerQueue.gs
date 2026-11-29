@@ -39,6 +39,24 @@ function GF3_PagesQueueHandler_(operation,args){
   if(!Array.isArray(args)||args.length>3)throw Error('gf3_queue_args_denied');
   return actions[operation].apply(null,args);
 }
+
+function GF3_CollectPagesSnapshot_(){
+  const observedAt=new Date().toISOString();
+  GF3_PagesVerifiedRequest_=true;
+  try{
+    const result=GF3_ReadMobileFixtureData();
+    for(const vehicle of result.vehicles){
+      vehicle.vehicle_data=Object.fromEntries(Object.entries(vehicle.vehicle_data).filter(([,value])=>value!==''));
+    }
+    const screenLinks={};
+    for(const vehicle of result.vehicles){
+      try{screenLinks[vehicle.vehicle_id]=GF3_ReadFixtureScreenLinks(vehicle.vehicle_id);}
+      catch(_){continue;}
+    }
+    result.screenLinks=screenLinks;
+    return {observedAt,result};
+  }finally{GF3_PagesVerifiedRequest_=false;}
+}
 function GF3_PagesQueueSync(){
   const p=PropertiesService.getScriptProperties();
   // Installable time triggers can have an empty active-user email.
@@ -63,13 +81,24 @@ function GF3_PagesQueueSync(){
     try {
       try {
         GF3_PagesVerifiedRequest_=true;
-        result=GF3_PagesQueueHandler_(job.operation,job.args);
+        if(job.operation==='GF3_ReadMobileFixtureData'){
+          const snapshot=GF3_CollectPagesSnapshot_();
+          result={...snapshot.result,reviewObservedAt:snapshot.observedAt};
+        }else result=GF3_PagesQueueHandler_(job.operation,job.args);
       }finally{GF3_PagesVerifiedRequest_=false;}
       if(result===undefined)result={ok:true};
     }catch(error){
       state='failed';
       const message=String(error&&error.message||'');
       error_code=/^gf3_[a-z0-9_]{1,100}$/.test(message)?message:'gf3_queue_operation_failed';
+    }
+    if(state==='completed'&&job.operation.startsWith('GF3_Save')){
+      try{
+        const snapshot=GF3_CollectPagesSnapshot_();
+        const withSnapshot={...result,reviewDashboard:snapshot.result,reviewObservedAt:snapshot.observedAt};
+        if(JSON.stringify(withSnapshot).length<=4700)result=withSnapshot;
+      }
+      catch(_){console.warn('gf3_pages_save_snapshot_pending');}
     }
     // A failed ACK leaves the job marked running, not silently re-executed.
     GF3_PagesQueueRequest_({action:'ack',id:job.id,state,result,error_code});

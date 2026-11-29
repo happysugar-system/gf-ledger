@@ -75,7 +75,7 @@ function GF3_IntegratedGet_(e) {
 
 function GF3_IntegratedVehicles_() {
   const rows=GF3_IntegratedRows_('車両台帳','VehicleID',/^V9\d{5}$/,
-    [...new Set(GF3_INTEGRATED_VEHICLE_HEADERS_.map(field=>field.trim()))]);
+    [...new Set([...GF3_INTEGRATED_VEHICLE_HEADERS_.map(field=>field.trim()),'納車可能日','納車確定日'])]);
   return GF3_MobileVehicleRows_(rows);
 }
 

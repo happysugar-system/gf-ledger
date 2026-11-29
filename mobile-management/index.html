@@ -12,25 +12,78 @@ const gasCall=(method,...args)=>pagesReview?callReviewBridge(method,args):new Pr
 });
 const project='https://tgxrnrqxafytyqfwwsag.supabase.co',key='sb_publishable_Xu-kPNJqnHFGoGb9rI5SVg_h1B2f-dW';
 const client=window.supabase?.createClient(project,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:pagesReview}});
-async function callReviewBridge(operation,args){
+const pendingReviewSave='gf3-review-pending-save';
+let reviewSnapshot=null,reviewSaveReadback=null,reviewNeedsCanonicalRead=false,reviewSnapshotAt='';
+async function reviewRequest(body){
  const {data:{session},error}=await client.auth.getSession();
  if(error||!session?.access_token)throw Error('スタッフログインが必要です');
- const endpoint=project+'/functions/v1/gf3-owner-queue-review';
+ const endpoint=project+'/functions/v1/gf3-staff-fast-review';
  const headers={Authorization:'Bearer '+session.access_token,apikey:key,'Content-Type':'application/json'};
- const submit=await fetch(endpoint,{method:'POST',cache:'no-store',headers,
-   body:JSON.stringify({action:'enqueue',operation,args})});
- const receipt=await submit.json();
+ const response=await fetch(endpoint,{method:'POST',cache:'no-store',headers,body:JSON.stringify(body)});
+ return {status:response.status,ok:response.ok,data:await response.json()};
+}
+async function callReviewBridge(operation,args){
+ const saving=operation.startsWith('GF3_Save');
+ if(operation==='GF3_ReadMobileFixtureData'){
+   if(reviewSaveReadback){const latest=reviewSaveReadback;reviewSaveReadback=null;return latest;}
+   if(!reviewNeedsCanonicalRead){
+     const fast=await reviewRequest({action:'snapshot'});
+     if(fast.ok){reviewSnapshotAt=fast.data.observedAt;return fast.data.result;}
+     if(![404,503].includes(fast.status))throw Error(fast.data.error||'検証台帳を確認できません');
+   }
+ }
+ if(operation==='GF3_ReadFixtureScreenLinks'&&reviewSnapshot)return reviewSnapshot.screenLinks?.[args[0]]||{};
+ if(operation==='GF3_ReadFixtureMedia'&&reviewSnapshot){
+   const row=reviewSnapshot.links.find(item=>item.vehicle_id===args[0]);
+   return {links:row?.links||{},recent:[],photoWriteEnabled:false};
+ }
+ let requestId;
+ if(saving){
+   if(sessionStorage.getItem(pendingReviewSave))throw Error('前回の保存受付が未確認です。再読み込みして受付状況を確認してください');
+   requestId=crypto.randomUUID();
+   sessionStorage.setItem(pendingReviewSave,requestId);
+ }
+ const submit=await reviewRequest({action:'enqueue',operation,args,requestId});
+ const receipt=submit.data;
+ if(saving&&[400,401,403,429].includes(submit.status))sessionStorage.removeItem(pendingReviewSave);
  if(submit.status!==202||!receipt.id)throw Error(receipt.error||'受付に失敗しました');
+ if(saving)$('state').textContent='保存を受け付けました。台帳への反映待ちです。';
  for(let i=0;i<45;i++){
    await new Promise(resolve=>setTimeout(resolve,2000));
-   const status=await fetch(endpoint,{method:'POST',cache:'no-store',headers,
-     body:JSON.stringify({action:'status',id:receipt.id})});
-   const result=await status.json();
+   const status=await reviewRequest({action:'status',id:receipt.id});
+   const result=status.data;
    if(!status.ok)throw Error(result.error||'処理状況を確認できません');
-   if(result.state==='completed')return result.result;
-   if(result.state==='failed')throw Error(result.error_code||'保存処理を確認できません');
+   if(result.state==='completed'){
+     if(saving){
+       sessionStorage.removeItem(pendingReviewSave);
+       reviewSaveReadback=result.result?.reviewDashboard||null;
+       reviewNeedsCanonicalRead=!reviewSaveReadback;
+       reviewSnapshotAt='';
+     }else if(operation==='GF3_ReadMobileFixtureData'){reviewNeedsCanonicalRead=false;reviewSnapshotAt='';}
+     return result.result;
+   }
+   if(result.state==='failed'){
+     if(saving){sessionStorage.removeItem(pendingReviewSave);reviewNeedsCanonicalRead=true;}
+     throw Error(result.error_code||'保存処理を確認できません');
+   }
  }
  throw Error('受付済みですが確認が間に合いません。操作を繰り返さず再読み込みしてください。');
+}
+
+async function reviewPendingStatus(){
+ const id=sessionStorage.getItem(pendingReviewSave);
+ if(!id)return;
+ const response=await reviewRequest({action:'status',id});
+ if(!response.ok){$('state').textContent='前回の保存受付は未確認です。重ねて保存せず台帳と受付状況を照合してください。';return;}
+ if(response.data.state==='completed'){
+   const dashboard=response.data.result?.reviewDashboard;
+   if(dashboard){reviewSaveReadback=dashboard;await readFixture();render();}
+   sessionStorage.removeItem(pendingReviewSave);
+   $('state').textContent='前回の保存処理が完了しました。';
+ }else if(response.data.state==='failed'){
+   sessionStorage.removeItem(pendingReviewSave);
+   $('state').textContent='前回の保存は要確認です。台帳を照合してください：'+(response.data.error_code||'');
+ }else $('state').textContent='前回の保存を受け付け済みです。台帳への反映待ちです。';
 }
 
 const $=id=>document.getElementById(id),safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -359,6 +412,7 @@ async function saveFixtureProgress(button){
 async function readFixture(){
   const result=await gasCall('GF3_ReadMobileFixtureData');
   const dashboard=normalizeFixtureDashboard(result);
+  if(pagesReview){reviewSnapshot=result;fixtureScreenLinks.clear();fixtureMedia.clear();}
   actualWriteEnabled=result.actualWriteEnabled===true;
   monthlyReportUrl=result.monthlyReportUrl||'';
   ({cars,waiting,drivers}=dashboard);
@@ -389,46 +443,23 @@ async function saveFixtureField(button,field){
 }
 async function init(){try{
 if(pagesReview){
- const {data:{session}}=await client.auth.getSession();
+ if(!client)throw Error('認証ライブラリを読み込めません');
+ const {data:{session}}=await Promise.race([client.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(Error('認証確認がタイムアウトしました')),15000))]);
  if(!session){
-   $('state').textContent='検証スタッフ画面｜ログインが必要です';
-   $('content').innerHTML='<div class="box"><h2>スタッフログイン</h2>'
-    +'<form id="gf3-review-login"><div class="field"><label>メールアドレス</label>'
-    +'<input id="gf3-review-email" type="email" required autocomplete="username"></div>'
-    +'<div class="field"><label>パスワード（設定済みの場合）</label>'
-    +'<input id="gf3-review-password" type="password" autocomplete="current-password"></div>'
-    +'<button class="action primary" type="submit">ログイン</button>'
-    +'<button class="action secondary" type="button" id="gf3-review-otp">メールでログインリンクを送る</button>'
-    +'<button class="action secondary" type="button" id="gf3-review-google">Googleでログイン</button></form></div>';
-   const email=()=>$('gf3-review-email').value.trim();
-   $('gf3-review-login').addEventListener('submit',async event=>{
-     event.preventDefault();
-     const {error}=await client.auth.signInWithPassword({email:email(),password:$('gf3-review-password').value});
-     if(error){$('state').textContent='ログインできません：'+error.message;return;}await init();
-   });
-   $('gf3-review-otp').onclick=async()=>{
-     const {error}=await client.auth.signInWithOtp({email:email(),options:{emailRedirectTo:location.href}});
-     $('state').textContent=error?'送信できません：'+error.message:'メールのログインリンクを確認してください';
-   };
-   $('gf3-review-google').onclick=async()=>{
-     const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href}});
-     if(error)$('state').textContent='ログインできません：'+error.message;
-   };
+   $('state').textContent='GFトップ画面でスタッフ認証を行ってください';
+   $('content').innerHTML='<div class="box"><h2>スタッフ認証が必要です</h2><a class="action primary" href="../gf-ledger/portal/">GFのスタッフログインへ</a><p>認証後、この検証画面を開き直してください。</p></div>';
    return;
  }
 }
 if(gf3Host){
-  if(pagesReview){
-    if(!client)throw Error('認証ライブラリを読み込めません');
-    const {data:{user},error:userError}=await client.auth.getUser();
-    if(userError||!user)throw Error('スタッフログインが必要です');
-    const {data:access,error:accessError}=await client.rpc('gf_staff_access_self');
-    if(accessError||!Array.isArray(access)||access[0]?.access_granted!==true)throw Error('スタッフ権限がありません');
-  }
+  const started=performance.now();
   await readFixture();
+  if(pagesReview)performance.measure('gf3-review-data',{start:started,end:performance.now()});
   ready=true;
-  $('state').textContent='GF3検証台帳｜車両 '+cars.length+'件・名変待ち '+waiting.length+'件・ドライバー '+drivers.length+'件';
+  $('state').textContent='GF3検証台帳｜車両 '+cars.length+'件・名変待ち '+waiting.length+'件・ドライバー '+drivers.length+'件'
+    +(reviewSnapshotAt?'｜台帳参照 '+new Date(reviewSnapshotAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'}):'');
   render();
+  if(pagesReview)reviewPendingStatus().catch(()=>{$('state').textContent='前回の保存受付は未確認です。';});
   return;
 }
 if(!client)throw Error('認証ライブラリを読み込めません');const {data:{user},error:ue}=await client.auth.getUser();if(ue||!user)throw Error('スタッフログインが必要です');const {data:access,error:ae}=await client.rpc('gf_staff_access_self');if(ae||!Array.isArray(access)||access[0]?.access_granted!==true)throw Error('スタッフ権限がありません');$('state').textContent='読込み専用テスト版・ログイン確認済み。車両を取得中…';const {data:{session}}=await client.auth.getSession();if(!session?.access_token)throw Error('ログインセッションがありません');cars=await fetchAllVehicles({apiBase:project+'/functions/v1/gf-mobile-vehicles-read',accessToken:session.access_token,publishableKey:key,limit:100});try{const res=await fetch(project+'/functions/v1/gf-mobile-namechange-read',{headers:{Authorization:'Bearer '+session.access_token,apikey:key,Accept:'application/json'},cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);const payload=await res.json();if(!Array.isArray(payload.items))throw Error('不正な応答');waiting=payload.items;waitingSyncedAt=payload.syncedAt;}catch(e){waitingError=e.message;}try{const lr=await fetch(project+'/functions/v1/gf-mobile-vehicle-links-read',{headers:{Authorization:'Bearer '+session.access_token,apikey:key,Accept:'application/json'},cache:'no-store'});if(!lr.ok)throw Error('HTTP '+lr.status);const lp=await lr.json();if(!Array.isArray(lp.items))throw Error('不正な応答');const map=new Map(lp.items.map(v=>[v.vehicle_id,v.links]));cars=cars.map(v=>({...v,...Object.fromEntries(Object.entries(map.get(v.VehicleID)||{}).filter(([k,value])=>value&&['車両フォルダ','📄 最新車両書類','📁 車両書類フォルダ'].includes(k)))}));}catch(e){console.warn('Driveリンクの取得に失敗',e);}ready=true;$('state').textContent='✓ 車両'+cars.length+'件取得済み｜編集・貸出・返却の保存は無効';render();}catch(e){$('state').textContent='取得できません：'+e.message+'　スタッフログイン画面に戻ってください';$('content').innerHTML=gf3Host?'<p>検証台帳の取得に失敗しました。</p>':'<a href="../portal/">スタッフログイン画面へ</a>';}}
