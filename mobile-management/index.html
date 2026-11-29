@@ -11,7 +11,7 @@ const gasCall=(method,...args)=>pagesReview?callReviewBridge(method,args):new Pr
   window.google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args);
 });
 const project='https://tgxrnrqxafytyqfwwsag.supabase.co',key='sb_publishable_Xu-kPNJqnHFGoGb9rI5SVg_h1B2f-dW';
-const client=window.supabase?.createClient(project,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+const client=window.supabase?.createClient(project,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:pagesReview}});
 async function callReviewBridge(operation,args){
  const {data:{session},error}=await client.auth.getSession();
  if(error||!session?.access_token)throw Error('スタッフログインが必要です');
