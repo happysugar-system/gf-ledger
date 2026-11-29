@@ -15,12 +15,24 @@ const client=window.supabase?.createClient(project,key,{auth:{persistSession:tru
 async function callReviewBridge(operation,args){
  const {data:{session},error}=await client.auth.getSession();
  if(error||!session?.access_token)throw Error('スタッフログインが必要です');
- const response=await fetch(project+'/functions/v1/gf3-mobile-management-review',{method:'POST',cache:'no-store',redirect:'error',
-   headers:{Authorization:'Bearer '+session.access_token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify({operation,args})});
- const payload=await response.json();
- if(!response.ok||!Object.hasOwn(payload,'result'))throw Error(payload.error||'検証GASへの接続に失敗しました');
- return payload.result;
+ const endpoint=project+'/functions/v1/gf3-owner-queue-review';
+ const headers={Authorization:'Bearer '+session.access_token,apikey:key,'Content-Type':'application/json'};
+ const submit=await fetch(endpoint,{method:'POST',cache:'no-store',headers,
+   body:JSON.stringify({action:'enqueue',operation,args})});
+ const receipt=await submit.json();
+ if(submit.status!==202||!receipt.id)throw Error(receipt.error||'受付に失敗しました');
+ for(let i=0;i<45;i++){
+   await new Promise(resolve=>setTimeout(resolve,2000));
+   const status=await fetch(endpoint,{method:'POST',cache:'no-store',headers,
+     body:JSON.stringify({action:'status',id:receipt.id})});
+   const result=await status.json();
+   if(!status.ok)throw Error(result.error||'処理状況を確認できません');
+   if(result.state==='completed')return result.result;
+   if(result.state==='failed')throw Error(result.error_code||'保存処理を確認できません');
+ }
+ throw Error('受付済みですが確認が間に合いません。操作を繰り返さず再読み込みしてください。');
 }
+
 const $=id=>document.getElementById(id),safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const groups=[['基本・車両情報',[0,1,2,3,4,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,56]],['使用者・契約情報',[5,6,7,8,9,10,11,12,13,14,15,16,17,18]]];
 const section={action:[45,46,47,48,49,52,53,54],schedule:[37,38,39,40,41,42,43,50,51,55],files:[57,58,59,61,62],history:[60,44]};
@@ -376,6 +388,35 @@ async function saveFixtureField(button,field){
   }
 }
 async function init(){try{
+if(pagesReview){
+ const {data:{session}}=await client.auth.getSession();
+ if(!session){
+   $('state').textContent='検証スタッフ画面｜ログインが必要です';
+   $('content').innerHTML='<div class="box"><h2>スタッフログイン</h2>'
+    +'<form id="gf3-review-login"><div class="field"><label>メールアドレス</label>'
+    +'<input id="gf3-review-email" type="email" required autocomplete="username"></div>'
+    +'<div class="field"><label>パスワード（設定済みの場合）</label>'
+    +'<input id="gf3-review-password" type="password" autocomplete="current-password"></div>'
+    +'<button class="action primary" type="submit">ログイン</button>'
+    +'<button class="action secondary" type="button" id="gf3-review-otp">メールでログインリンクを送る</button>'
+    +'<button class="action secondary" type="button" id="gf3-review-google">Googleでログイン</button></form></div>';
+   const email=()=>$('gf3-review-email').value.trim();
+   $('gf3-review-login').addEventListener('submit',async event=>{
+     event.preventDefault();
+     const {error}=await client.auth.signInWithPassword({email:email(),password:$('gf3-review-password').value});
+     if(error){$('state').textContent='ログインできません：'+error.message;return;}await init();
+   });
+   $('gf3-review-otp').onclick=async()=>{
+     const {error}=await client.auth.signInWithOtp({email:email(),options:{emailRedirectTo:location.href}});
+     $('state').textContent=error?'送信できません：'+error.message:'メールのログインリンクを確認してください';
+   };
+   $('gf3-review-google').onclick=async()=>{
+     const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href}});
+     if(error)$('state').textContent='ログインできません：'+error.message;
+   };
+   return;
+ }
+}
 if(gf3Host){
   if(pagesReview){
     if(!client)throw Error('認証ライブラリを読み込めません');
