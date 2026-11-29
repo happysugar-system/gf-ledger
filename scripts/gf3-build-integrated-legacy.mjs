@@ -160,6 +160,7 @@ files.set('GF3_IntegratedFixtureWrite.gs',[
   review('GF3_MonthlyDelivery.gs').split('function GF3_InstallMonthlyDelivery')[0],
 ].join('\n'));
 files.set('GF3_PagesBridge.gs',review('GF3_PagesBridge.gs'));
+files.set('GF3_PagesOwnerQueue.gs',review('GF3_PagesOwnerQueue.gs'));
 const runtime=[...files].filter(([name])=>name.endsWith('.gs')).map(([,code])=>code).join('\n;\n');
 new vm.Script(runtime, { filename: 'gf3-integrated-legacy.gs' });
 const runtimeFunctions=declarations(runtime);
