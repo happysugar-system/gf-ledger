@@ -40,8 +40,13 @@ function GF3_PagesQueueHandler_(operation,args){
   return actions[operation].apply(null,args);
 }
 function GF3_PagesQueueSync(){
-  GF3_RequireIntegratedOwner_();
   const p=PropertiesService.getScriptProperties();
+  // Installable time triggers can have an empty active-user email.
+  // The effective identity must still be the explicitly configured script owner.
+  const owner=p.getProperty('GF3_DOCUMENT_UI_OWNER_EMAIL');
+  if(!owner||Session.getEffectiveUser().getEmail()!==owner||
+     p.getProperty('GF3_EXPECTED_SCRIPT_ID')!==ScriptApp.getScriptId())
+    throw Error('gf3_queue_owner_denied');
   if(ScriptApp.getScriptId()!=='1OmhFeAR4zOEi9kIwLOWdUE-LVcu427SaP-5iilecQbLIt0F8YfZQpyud'||
      p.getProperty('GF3_PAGES_QUEUE_ENABLED')!=='true'||
      p.getProperty('GF3_VALIDATION_ENABLED')!=='true'||
@@ -52,7 +57,10 @@ function GF3_PagesQueueSync(){
   if(!job)return {claimed:0};
   let state='completed',result=null,error_code=null;
   try {
-    result=GF3_PagesQueueHandler_(job.operation,job.args);
+    try {
+      GF3_PagesVerifiedRequest_=true;
+      result=GF3_PagesQueueHandler_(job.operation,job.args);
+    }finally{GF3_PagesVerifiedRequest_=false;}
     if(result===undefined)result={ok:true};
   }catch(error){
     state='failed';
