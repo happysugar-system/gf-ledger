@@ -44,12 +44,12 @@ async function staffAllowed(token:string){
  const anon=Deno.env.get('SUPABASE_ANON_KEY')||'';
  if(!service||!anon)return null;
  const db=createClient(project,service,{auth:{persistSession:false,autoRefreshToken:false}});
- const {data:{user},error}=await db.auth.getUser(token);
- if(error||!user?.id||user.is_anonymous)return null;
- const response=await fetch(project+'/rest/v1/rpc/gf_staff_access_self',{
+ const [identity,response]=await Promise.all([db.auth.getUser(token),fetch(project+'/rest/v1/rpc/gf_staff_access_self',{
    method:'POST',headers:{authorization:'Bearer '+token,apikey:anon,'content-type':'application/json'},
    body:'{}',redirect:'error',signal:AbortSignal.timeout(8000)
- });
+ })]);
+ const {data:{user},error}=identity;
+ if(error||!user?.id||user.is_anonymous)return null;
  if(!response.ok)return null;
  const access=await response.json();
  if(!Array.isArray(access)||access.length!==1||access[0]?.access_granted!==true)return null;
@@ -86,6 +86,24 @@ Deno.serve(async req=>{
     const op=body.operation;
     if(typeof op!=='string'||(!readOps.has(op)&&!writeOps.has(op))||!checkArgs(op,body.args))
       return reply(400,{error:'fixture_operation_denied'});
+    if(op==='GF3_ReadFixtureSchedules'||op==='スマホ用車両予定一覧を取得する'){
+      const query=db.from('gf3_schedule_test').select('schedule_id,vehicle_id,schedule_type,schedule_date,state,calendar_event_id')
+        .like('vehicle_id','V9_____').order('schedule_id').limit(1000);
+      if(op==='スマホ用車両予定一覧を取得する')query.eq('vehicle_id',body.args[0]).in('state',['予定','進行中']);
+      const {data,error}=await query;
+      if(error||!data||data.length===1000)return reply(503,{error:'schedule_unavailable'});
+      const result=op==='GF3_ReadFixtureSchedules'?data:data.map(row=>({予定ID:row.schedule_id,VehicleID:row.vehicle_id,
+        予定種類名:row.schedule_type,予定日:row.schedule_date,状態:row.state,CalendarEventID:row.calendar_event_id||''}));
+      return reply(200,{result});
+    }
+    if(op==='GF3_ReadActualDeliveryMonths'){
+      const {data,error}=await db.from('gf3_actual_receipts_test').select('actual_date').eq('vehicle_id','V900005')
+        .eq('driver_id','D999902').eq('application_id','2').eq('kind','納車完了').eq('state','完了').limit(1000);
+      if(error||!data||data.length===1000)return reply(503,{error:'delivery_months_unavailable'});
+      const counts=new Map<string,number>();
+      for(const row of data){const month=row.actual_date.slice(0,7);counts.set(month,(counts.get(month)||0)+1);}
+      return reply(200,{result:[...counts].map(([month,delivered])=>({month,delivered}))});
+    }
     const requestId=body.requestId;
     if(requestId!==undefined&&(!writeOps.has(op)||!isUuid(requestId)))return reply(400,{error:'request_id'});
     const previous=async()=>{

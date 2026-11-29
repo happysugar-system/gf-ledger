@@ -45,6 +45,7 @@ async function callReviewBridge(operation,args){
  }
  const submit=await reviewRequest({action:'enqueue',operation,args,requestId});
  const receipt=submit.data;
+ if(!saving&&submit.status===200&&Object.hasOwn(receipt,'result'))return receipt.result;
  if(saving&&[400,401,403,429].includes(submit.status))sessionStorage.removeItem(pendingReviewSave);
  if(submit.status!==202||!receipt.id)throw Error(receipt.error||'受付に失敗しました');
  if(saving)$('state').textContent='保存を受け付けました。台帳への反映待ちです。';
