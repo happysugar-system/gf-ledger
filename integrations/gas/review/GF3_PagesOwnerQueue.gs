@@ -1,0 +1,74 @@
+/** GF3 isolated review: owner-installed queue worker. No public GAS deployment.
+ * Install in NEW integrated GAS only; never in v20 or production.
+ * A worker claim is never automatically retried after starting a save.
+ */
+const GF3_PAGES_QUEUE_ENDPOINT_='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf3-owner-queue-review';
+function GF3_PagesQueueRequest_(body) {
+  const p=PropertiesService.getScriptProperties();
+  const token=p.getProperty('GF3_SYNC_TEST_TOKEN')||'';
+  if(token.length<32)throw Error('gf3_queue_token_missing');
+  const response=UrlFetchApp.fetch(GF3_PAGES_QUEUE_ENDPOINT_,{
+    method:'post',contentType:'application/json',headers:{'x-gf3-sync-token':token},
+    payload:JSON.stringify(body),muteHttpExceptions:true
+  });
+  if(response.getResponseCode()!==200)throw Error('gf3_queue_transport_'+response.getResponseCode());
+  const data=JSON.parse(response.getContentText());
+  if(!data||data.ok!==true)throw Error('gf3_queue_invalid_response');
+  return data;
+}
+function GF3_PagesQueueHandler_(operation,args){
+  const actions={
+    GF3_ReadMobileFixtureData:GF3_ReadMobileFixtureData,
+    GF3_ReadFixtureMedia:GF3_ReadFixtureMedia,
+    GF3_ReadFixtureScreenLinks:GF3_ReadFixtureScreenLinks,
+    GF3_ReadFixtureSchedules:GF3_ReadFixtureSchedules,
+    GF3_ReadActualDeliveryMonths:GF3_ReadActualDeliveryMonths,
+    GF3_SaveFixtureFolderNote:GF3_SaveFixtureFolderNote,
+    GF3_SaveFixtureModel:GF3_SaveFixtureModel,
+    GF3_SaveFixtureProgress:GF3_SaveFixtureProgress,
+    GF3_SaveFixtureAssignment:GF3_SaveFixtureAssignment,
+    GF3_SaveActualFixture:GF3_SaveActualFixture,
+    'スマホ用車両予定一覧を取得する':function(id){
+      if(!/^V9\d{5}$/.test(id))throw Error('gf3_queue_vehicle_denied');
+      return GF3_ReadFixtureSchedules().filter(row=>row.vehicle_id===id&&['予定','進行中'].includes(row.state))
+        .map(row=>({予定ID:row.schedule_id,VehicleID:row.vehicle_id,
+          予定種類名:row.schedule_type,予定日:row.schedule_date,状態:row.state}));
+    }
+  };
+  if(!Object.prototype.hasOwnProperty.call(actions,operation))throw Error('gf3_queue_operation_denied');
+  if(!Array.isArray(args)||args.length>3)throw Error('gf3_queue_args_denied');
+  return actions[operation].apply(null,args);
+}
+function GF3_PagesQueueSync(){
+  GF3_RequireIntegratedOwner_();
+  const p=PropertiesService.getScriptProperties();
+  if(ScriptApp.getScriptId()!=='1OmhFeAR4zOEi9kIwLOWdUE-LVcu427SaP-5iilecQbLIt0F8YfZQpyud'||
+     p.getProperty('GF3_PAGES_QUEUE_ENABLED')!=='true'||
+     p.getProperty('GF3_VALIDATION_ENABLED')!=='true'||
+     p.getProperty('GF3_APPROVED_BOOK_ID')!=='1WvKxm91E98FoCpge1d_iwmb9RDRhATrSgxR2K7rjAn0'||
+     p.getProperty('GF3_DOCUMENT_TEST_ENABLED')==='true'||
+     p.getProperty('GF3_PHOTO_TEST_ENABLED')==='true')throw Error('gf3_queue_boundary_disabled');
+  const job=GF3_PagesQueueRequest_({action:'claim'}).job;
+  if(!job)return {claimed:0};
+  let state='completed',result=null,error_code=null;
+  try {
+    result=GF3_PagesQueueHandler_(job.operation,job.args);
+    if(result===undefined)result={ok:true};
+  }catch(error){
+    state='failed';
+    const message=String(error&&error.message||'');
+    error_code=/^gf3_[a-z0-9_]{1,100}$/.test(message)?message:'gf3_queue_operation_failed';
+  }
+  // Failure to ACK keeps job running, never silently replays an uncertain mutation.
+  GF3_PagesQueueRequest_({action:'ack',id:job.id,state,result,error_code});
+  return {claimed:1,id:job.id,state};
+}
+function GF3_InstallPagesQueueSync(){
+  GF3_RequireIntegratedOwner_();
+  if(PropertiesService.getScriptProperties().getProperty('GF3_PAGES_QUEUE_ENABLED')!=='true')
+    throw Error('gf3_queue_boundary_disabled');
+  const existing=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='GF3_PagesQueueSync');
+  if(existing.length===0)ScriptApp.newTrigger('GF3_PagesQueueSync').timeBased().everyMinutes(1).create();
+  if(existing.length>1)throw Error('gf3_queue_duplicate_triggers');
+  return {installed:true};
+}
