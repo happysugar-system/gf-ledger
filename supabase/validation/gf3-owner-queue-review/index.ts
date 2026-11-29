@@ -72,7 +72,8 @@ Deno.serve(async req=>{
     }
     if(url.pathname.endsWith('/gf3-owner-queue-review')||url.pathname.endsWith('/gf3-owner-queue-review/')){
       const original=await Deno.readTextFile(new URL('./mobile-management.html',import.meta.url));
-      const page=original.replace('<html lang="ja">','<html lang="ja" data-gf3-pages-review="true">');
+      const page=original.replace('<html lang="ja">','<html lang="ja" data-gf3-pages-review="true">')
+        .replace('<head>','<head><base href="/functions/v1/gf3-owner-queue-review/">');
       return new Response(page,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"frame-ancestors 'none'"}});
     }
     return reply(404,{error:'unknown_page'});
