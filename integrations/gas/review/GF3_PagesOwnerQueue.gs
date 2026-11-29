@@ -53,23 +53,29 @@ function GF3_PagesQueueSync(){
      p.getProperty('GF3_APPROVED_BOOK_ID')!=='1WvKxm91E98FoCpge1d_iwmb9RDRhATrSgxR2K7rjAn0'||
      p.getProperty('GF3_DOCUMENT_TEST_ENABLED')==='true'||
      p.getProperty('GF3_PHOTO_TEST_ENABLED')==='true')throw Error('gf3_queue_boundary_disabled');
-  const job=GF3_PagesQueueRequest_({action:'claim'}).job;
-  if(!job)return {claimed:0};
-  let state='completed',result=null,error_code=null;
-  try {
+  const started=Date.now(), processed=[];
+  // Process a small bounded batch so list/detail requests do not wait for
+  // several separate one-minute trigger intervals.
+  for(let i=0;i<6&&Date.now()-started<45000;i++){
+    const job=GF3_PagesQueueRequest_({action:'claim'}).job;
+    if(!job)break;
+    let state='completed',result=null,error_code=null;
     try {
-      GF3_PagesVerifiedRequest_=true;
-      result=GF3_PagesQueueHandler_(job.operation,job.args);
-    }finally{GF3_PagesVerifiedRequest_=false;}
-    if(result===undefined)result={ok:true};
-  }catch(error){
-    state='failed';
-    const message=String(error&&error.message||'');
-    error_code=/^gf3_[a-z0-9_]{1,100}$/.test(message)?message:'gf3_queue_operation_failed';
+      try {
+        GF3_PagesVerifiedRequest_=true;
+        result=GF3_PagesQueueHandler_(job.operation,job.args);
+      }finally{GF3_PagesVerifiedRequest_=false;}
+      if(result===undefined)result={ok:true};
+    }catch(error){
+      state='failed';
+      const message=String(error&&error.message||'');
+      error_code=/^gf3_[a-z0-9_]{1,100}$/.test(message)?message:'gf3_queue_operation_failed';
+    }
+    // A failed ACK leaves the job marked running, not silently re-executed.
+    GF3_PagesQueueRequest_({action:'ack',id:job.id,state,result,error_code});
+    processed.push({id:job.id,state});
   }
-  // Failure to ACK keeps job running, never silently replays an uncertain mutation.
-  GF3_PagesQueueRequest_({action:'ack',id:job.id,state,result,error_code});
-  return {claimed:1,id:job.id,state};
+  return {claimed:processed.length,items:processed};
 }
 function GF3_InstallPagesQueueSync(){
   GF3_RequireIntegratedOwner_();
