@@ -120,7 +120,7 @@ Deno.serve(async req=>{
     if(typeof op!=='string'||(!readOps.has(op)&&!writeOps.has(op))||!checkArgs(op,body.args))
       return reply(400,{error:'fixture_operation_denied'});
     const {data:pending,error:pe}=await db.from('gf3_pages_queue_review')
-      .select('id').eq('actor',actor).in('state',['queued','running']).limit(5);
+      .select('id').eq('actor',actor).in('state',['queued','running']).gte('created_at',new Date(Date.now()-600000).toISOString()).limit(5);
     if(pe||!pending)return reply(503,{error:'queue_check_failed'});
     if(pending.length>=5)return reply(429,{error:'queue_busy'});
     const {data,error}=await db.from('gf3_pages_queue_review')
@@ -134,6 +134,8 @@ Deno.serve(async req=>{
       .select('state,result,error_code,created_at').eq('id',body.id).eq('actor',actor).maybeSingle();
     if(error)return reply(503,{error:'queue_read_failed'});
     if(!data)return reply(404,{error:'not_found'});
+    if(data.state==='queued'&&Date.now()-Date.parse(data.created_at)>600000)
+      return reply(200,{state:'failed',error_code:'gf3_queue_expired'});
     return reply(200,data);
   }
   return reply(400,{error:'action'});
