@@ -9,7 +9,7 @@ function GF3_RequireIntegratedOwner_() {
   if (!owner || scriptId === GF3_V20_SCRIPT_ || props.getProperty('GF3_EXPECTED_SCRIPT_ID') !== scriptId ||
       props.getProperty('GF3_APPROVED_BOOK_ID') !== GF3_INTEGRATED_BOOK_ ||
       props.getProperty('GF3_DOCUMENT_TEST_ENABLED') === 'true' ||
-      Session.getActiveUser().getEmail() !== owner || Session.getEffectiveUser().getEmail() !== owner) {
+      (Session.getActiveUser().getEmail() !== owner && !GF3_PagesVerifiedRequest_) || Session.getEffectiveUser().getEmail() !== owner) {
     throw Error('gf3_integrated_read_access_denied');
   }
 }

@@ -111,6 +111,7 @@ for (const [file,code] of files) {
   if (!file.endsWith('.gs')) continue;
   files.set(file,code.replace(/^function\s+([^\s(]+)\s*\(([^)]*)\)\s*\{/gm,(declaration,name,args)=>{
     if (name==='doGet') return 'function doGet(e){return GF3_IntegratedGet_(e);}\nfunction GF3_LegacyStaffPage_(){';
+    if (name==='doPost') return 'function doPost(e){return GF3_PagesPost_(e);}\nfunction GF3_LegacyWebhookDisabled_(){GF3_IntegratedUnavailable_("LINE","C");';
     if (name==='対象スプレッドシートを開く_') return declaration+'\n  return GF3_IntegratedReadBook_();\n}\nfunction GF3_LegacyUnusedWorkbook_(){';
     if (staffReads.has(name)) return declaration+'\n  GF3_RequireIntegratedOwner_();';
     const category=boundaries[name]?.[0];
@@ -158,6 +159,7 @@ files.set('GF3_IntegratedFixtureWrite.gs',[
   section(review('GF3_LedgerFixtureSync.gs'),'GF3_RefreshFixtureProjections_','GF3_RefreshLedgerFixtureSync'),
   review('GF3_MonthlyDelivery.gs').split('function GF3_InstallMonthlyDelivery')[0],
 ].join('\n'));
+files.set('GF3_PagesBridge.gs',review('GF3_PagesBridge.gs'));
 const runtime=[...files].filter(([name])=>name.endsWith('.gs')).map(([,code])=>code).join('\n;\n');
 new vm.Script(runtime, { filename: 'gf3-integrated-legacy.gs' });
 const runtimeFunctions=declarations(runtime);
@@ -166,7 +168,7 @@ const runtimeUnresolved=[...new Set([...runtime.matchAll(/\b(?:GF3|GFA3|GFA)_[\p
   .filter(name=>!runtimeFunctions.includes(name));
 if(runtimeDuplicates.length||runtimeUnresolved.length)throw Error(JSON.stringify({runtimeDuplicates,runtimeUnresolved}));
 files.set('appsscript.json',JSON.stringify({timeZone:'Asia/Tokyo',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER',
-  webapp:{executeAs:'USER_ACCESSING',access:'MYSELF'},
+  webapp:process.argv[4]==='--pages-bridge'?{executeAs:'USER_DEPLOYING',access:'ANYONE_ANONYMOUS'}:{executeAs:'USER_ACCESSING',access:'MYSELF'},
   oauthScopes:['https://www.googleapis.com/auth/spreadsheets','https://www.googleapis.com/auth/userinfo.email',
     'https://www.googleapis.com/auth/script.external_request'],
   dependencies:{enabledAdvancedServices:[{userSymbol:'Sheets',version:'v4',serviceId:'sheets'}]}},null,2)+'\n');

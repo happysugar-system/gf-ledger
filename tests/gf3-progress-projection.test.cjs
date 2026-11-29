@@ -8,7 +8,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../integrations/gas/review/GF3_FixtureProgress.gs'),'utf8');
-function setup(){
+function setup(scheduleFormat='yyyy-mm-dd'){
  const vehicle={'区分/ステータス':'空車',DriverID:'D999902','現在使用者':'ダミー',
   '管理区分':'車両準備中','納車可能日':'','納車確定日':'','納車予定日':''};
  const waiting={'ステータス':'割当済',DriverID:'D999902','割当VehicleID':'V900005'};
@@ -21,7 +21,7 @@ function setup(){
   return {
    getFormula:()=>'',getRichTextValue:()=>null,
    getDisplayValue:()=>vehicle[name],
-   getNumberFormat:()=>name==='管理区分'?'@':'yyyy-mm-dd'
+   getNumberFormat:()=>name==='管理区分'?'@':name==='納車予定日'?scheduleFormat:'yyyy-mm-dd'
   };
  }};
  const gf3Row=(_book,name,_key,_id)=>({
@@ -52,6 +52,17 @@ function setup(){
 }
 const initial={管理区分:'車両準備中',納車可能日:'',納車確定日:''};
 const next={管理区分:'車両手配済み',納車可能日:'2026-12-02',納車確定日:'2026-12-03'};
+test('GF3 repairs only a generic scheduled delivery date format in the value batch',()=>{
+ const x=setup('General');
+ assert.equal(x.api.GF3_SaveFixtureProgress('V900005',initial,next).status,'saved');
+ const requests=x.writes[0].map(item=>item.updateCells);
+ const repairs=requests.filter(item=>item.fields.includes('numberFormat'));
+ assert.equal(repairs.length,1);
+ assert.equal(repairs[0].start.columnIndex,37);
+ assert.equal(repairs[0].rows[0].values[0].userEnteredFormat.numberFormat.pattern,'yyyy/MM/dd');
+ assert.equal(x.vehicle['納車予定日'],'2026-12-02');
+ assert.throws(()=>setup('0.00').api.GF3_SaveFixtureProgress('V900005',initial,next),/date_format_missing/);
+});
 test('GF3 progress writes dates and linked delivery schedule',()=>{
  const x=setup(),result=x.api.GF3_SaveFixtureProgress('V900005',initial,next);
  assert.equal(result.status,'saved');

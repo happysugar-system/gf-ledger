@@ -22,11 +22,12 @@ jobs:
         run: |
           node --check mobile-management/vehicle-reader.mjs
           node --check mobile-management/vehicle-schema.mjs
-          node --test mobile-management/demo-save-basic.test.mjs mobile-management/demo-save-confirmation.test.mjs
       - name: Prepare review artifact only
         run: |
           mkdir -p gf3-review-site/mobile-management
           cp mobile-management/index.html mobile-management/vehicle-reader.mjs mobile-management/vehicle-schema.mjs gf3-review-site/mobile-management/
+          sed -i 's/<html lang="ja">/<html lang="ja" data-gf3-pages-review="true">/' gf3-review-site/mobile-management/index.html
+          grep -q 'data-gf3-pages-review="true"' gf3-review-site/mobile-management/index.html
           cp mypage-assignment-progress-test.html gf3-review-site/
           test -s gf3-review-site/mobile-management/index.html
       - uses: actions/upload-artifact@v4

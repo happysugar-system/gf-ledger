@@ -91,13 +91,17 @@ function GF3_SaveFixtureProgressLocked_(vehicleId,expected,next){
    const displayed=field==='管理区分'?String(cell.getDisplayValue()).trim():
     GF3_ProgressDate_(cell.getDisplayValue());
    if(displayed!==before)throw Error('gf3_progress_cell_changed:'+field);
-   if(isDate&&value&&!/y/i.test(cell.getNumberFormat()))
+   const format=cell.getNumberFormat();
+   const repair=field===target&&value&&/^(?:General|@)$/i.test(format);
+   if(isDate&&value&&!/y/i.test(format)&&!repair)
     throw Error('gf3_progress_date_format_missing:'+field);
+   const entered=!value?{}:{userEnteredValue:!isDate?{stringValue:value}:
+     {numberValue:Date.parse(value+'T00:00:00Z')/86400000+25569}};
+   if(repair)entered.userEnteredFormat={numberFormat:{type:'DATE',pattern:'yyyy/MM/dd'}};
    requests.push({updateCells:{
     start:{sheetId:row.sheet.getSheetId(),rowIndex:row.number-1,columnIndex:row.columns[field]},
-    rows:[{values:[!value?{}:{userEnteredValue:!isDate?{stringValue:value}:
-      {numberValue:Date.parse(value+'T00:00:00Z')/86400000+25569}}]}],
-    fields:'userEnteredValue'
+    rows:[{values:[entered]}],
+    fields:repair?'userEnteredValue,userEnteredFormat.numberFormat':'userEnteredValue'
    }});
   }
   Sheets.Spreadsheets.batchUpdate({requests},book.getId());
