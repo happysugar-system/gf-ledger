@@ -27,4 +27,13 @@ jobs:
           grep -q 'normalizeFixtureDashboard' /tmp/gf3-vehicle-reader.mjs
           curl --retry 2 --fail-with-body -sSL --max-time 20 "$root/vehicle-schema.mjs" -o /tmp/gf3-vehicle-schema.mjs
           grep -q 'VEHICLE_HEADERS' /tmp/gf3-vehicle-schema.mjs
-          echo 'GF3 isolated review assets reachable. No authenticated operation executed.'
+          unauth_status=$(curl -sS -o /tmp/gf3-anon.txt -w '%{http_code}' --max-time 20 \
+            -X POST -H 'Origin: https://tgxrnrqxafytyqfwwsag.supabase.co' \
+            -H 'Content-Type: application/json' \
+            --data '{"action":"enqueue","operation":"GF3_ReadMobileFixtureData","args":[]}' "$root")
+          test "$unauth_status" = 401
+          worker_status=$(curl -sS -o /tmp/gf3-worker.txt -w '%{http_code}' --max-time 20 \
+            -X POST -H 'Content-Type: application/json' \
+            --data '{"action":"claim"}' "$root")
+          test "$worker_status" = 401
+          echo 'GF3 review GET succeeds and anonymous requests are refused. No authenticated operation executed.'
