@@ -1,0 +1,30 @@
+name: GF3 isolated owner queue public-asset smoke
+on:
+  push:
+    branches:
+      - review/form-progress-adapter-20261126
+    paths:
+      - 'mobile-management/**'
+      - 'supabase/validation/gf3-owner-queue-review/**'
+      - '.github/workflows/gf3-owner-queue-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check hosted Ver.9 and JavaScript assets (GET only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          root='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf3-owner-queue-review'
+          curl --retry 2 --fail-with-body -sSL --max-time 20 "$root/" -o /tmp/gf3-review.html
+          grep -q 'data-gf3-pages-review="true"' /tmp/gf3-review.html
+          grep -q 'gf3-owner-queue-review/' /tmp/gf3-review.html
+          curl --retry 2 --fail-with-body -sSL --max-time 20 "$root/vehicle-reader.mjs" -o /tmp/gf3-vehicle-reader.mjs
+          grep -q 'normalizeFixtureDashboard' /tmp/gf3-vehicle-reader.mjs
+          curl --retry 2 --fail-with-body -sSL --max-time 20 "$root/vehicle-schema.mjs" -o /tmp/gf3-vehicle-schema.mjs
+          grep -q 'VEHICLE_HEADERS' /tmp/gf3-vehicle-schema.mjs
+          echo 'GF3 isolated review assets reachable. No authenticated operation executed.'
