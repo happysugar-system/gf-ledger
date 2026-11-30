@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 async function requestKeyHash(requestId: string): Promise<string> {
   if (!/^[a-f0-9]{64}$/i.test(requestId)) throw new Error("invalid_request_id");
-  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(requestId.toLowerCase()))));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(requestId.toLowerCase()));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 const bucket = "gf-vehicle-intake-prod";
 const encoder = new TextEncoder();
@@ -35,7 +36,7 @@ Deno.serve(async (req) => {
     return json(400, { error: "parameters" });
   }
   if (!/^[a-f0-9]{64}$/i.test(requestId) || !/^GF-[0-9]{14}-[A-F0-9]{12}$/i.test(receipt) ||
-      !["read", "cleanup"].includes(action)) return json(400, { error: "parameters" });
+      !["read", "cleanup", "status"].includes(action)) return json(400, { error: "parameters" });
   const db = createClient(url, key, { auth: { persistSession: false } });
   const { data: session, error } = await db.from("gf_fast_upload_sessions_prod")
     .select("id,resident_method").eq("request_key_hash", await requestKeyHash(requestId))
@@ -50,6 +51,7 @@ Deno.serve(async (req) => {
   const files = required.map((type) => docs.find((doc) =>
     doc.document_type === type && doc.object_path === "fast-prod/" + session.id + "/" + type));
   if (files.some((file) => !file)) return json(409, { error: "incomplete" });
+  if (action === "status") return json(200, {ok: true, residentMethod: session.resident_method});
   const storage = db.storage.from(bucket);
   if (action === "cleanup") {
     const { error: removeError } = await storage.remove(files.map((file) => file!.object_path));
