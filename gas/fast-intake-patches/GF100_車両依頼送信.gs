@@ -13,7 +13,7 @@ function GF_車両テスト送信_(e) {
     const userId = cache.get((fast ? 'GF_FAST_TEST_ENTRY_' : 'GF_VEHICLE_ENTRY_') + token);
     if (!/^U[0-9a-f]{32}$/i.test(String(userId || ''))) throw new Error('LINK_EXPIRED');
     const props = PropertiesService.getScriptProperties();
-    const receiver = String(props.getProperty('GF_VEHICLE_TEST_RECEIVER_URL') || '');
+    const receiver = String(props.getProperty(fast ? 'GF_FAST_RECEIVER_URL' : 'GF_VEHICLE_TEST_RECEIVER_URL') || '');
     const secret = String(props.getProperty('GF_VEHICLE_BRIDGE_SECRET') || '');
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(receiver) || secret.length < 40)
       throw new Error('SERVER_NOT_CONFIGURED');
@@ -34,7 +34,13 @@ function GF_車両テスト送信_(e) {
       });
       try { data = JSON.parse(response.getContentText()); }
       catch (_) { throw new Error('BRIDGE_RESPONSE_INVALID'); }
-      if (!data || data.ok !== true) throw new Error('SAVE_FAILED');
+      if (!data || data.ok !== true) {
+        if (fast) {
+          const raw = String((data && data.error) || '');
+          console.warn(JSON.stringify({event:'gf_fast_bridge_diagnostic',http:response.getResponseCode(),code:/^FAST_[A-Z0-9_]{1,60}$/.test(raw)?raw:'UNKNOWN'}));
+        }
+        throw new Error('SAVE_FAILED');
+      }
       GF115_車両依頼受付へ反映_(p,userId,data,token,fast);
     }
     if (fast) {
@@ -78,6 +84,6 @@ return HtmlService.createHtmlOutput(
 function GF_FAST_架空受付トークン発行() {
   const token = (Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'').toLowerCase();
   const user = 'U'+Utilities.getUuid().replace(/-/g,'').toLowerCase();
-  CacheService.getScriptCache().put('GF_FAST_TEST_ENTRY_'+token,user,600);
+  CacheService.getScriptCache().put('GF_FAST_TEST_ENTRY_'+token,user,3600);
   console.log('検証トークン: '+token);
 }
