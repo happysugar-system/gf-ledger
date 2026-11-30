@@ -1,0 +1,53 @@
+# GOLD FIRST 本番車両依頼の高速受付
+
+Supabase `tgxrnrqxafytyqfwwsag` に非公開バケット `gf-vehicle-intake-prod`、本番用テーブル、`gf-fast-upload-prod` と `gf-fast-drive-worker-prod` を配置済み。フォームの入力項目とフォーム側の送信内容はそのまま使用する。
+
+## 1. 車両管理GAS
+
+[【開発版】GOLD FIRST 整理](https://script.google.com/home/projects/1GvQrhJprz68HbZKIfNnsOflZoz7xxjbIOOQ0_7EbITPU92tmrK-bg_z4/edit)。このプロジェクトの既存GF138が本番ドライバーマスターを照合していることを、本文の台帳IDの照合でも確認する。
+
+- [138_LINE車両依頼_ドライバー自動登録.gs](138_LINE車両依頼_ドライバー自動登録.gs) を同名ファイルに**全置換**する。
+- `100_LINEお問い合わせFAQ.gs` の既存 `doPost(e)` の先頭に以下だけ**追加**する。
+
+```javascript
+  if (e && e.parameter && e.parameter.action === 'gf_fast_driver_sync_prod_v1') {
+    return GF_FAST_PROD_ドライバー受付_(e);
+  }
+```
+
+- スクリプトプロパティの `GF_FAST_PROD_DRIVER_SECRET` に48文字以上のランダム値を設定する。
+- LINE受付トリガーの実行ユーザーから呼べる既存Webアプリの版を更新し、その `/exec` URLを控える。既存のアクセス権を維持する。手動実行する関数はない。
+
+## 2. LINE受付GAS
+
+[GOLDFIRST LINE受付システム](https://script.google.com/home/projects/1PgNqXboq2gTw7DogYbJTuRsllaj6CeD0YQKGeid_ZEs2NxOdGoTUMd96/edit)。
+
+- [GF_FAST_本番車両依頼.gs](GF_FAST_本番車両依頼.gs) を**新規追加**する。
+- `100_LINEお問い合わせFAQ.gs` の既存 `doPost(e)` の先頭に以下だけ**追加**する。
+
+```javascript
+  if (e && e.parameter && e.parameter.action === 'gf_vehicle_submit_test' &&
+      LINE_動作環境 === 'GF' && GF_FAST_PROD_設定_('GF_FAST_PROD_ENABLED') === 'YES') {
+    return GF_FAST_PROD_車両依頼送信_(e);
+  }
+```
+
+| スクリプトプロパティ | 値 |
+|---|---|
+| `GF_FAST_PROD_DRIVER_SECRET` | 手順1と同じ鍵 |
+| `GF_FAST_PROD_DRIVER_URL` | 手順1の既存車両管理Webアプリの `/exec` |
+| `GF216_PROD_FOLDER_ID` | 既存の本番書類保存先の親フォルダID |
+| `GF_FAST_PROD_INTAKE_SECRET` | 48文字以上の本番専用ランダム値。同じ値を [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/tgxrnrqxafytyqfwwsag/functions/secrets) に同じ名前で設定 |
+| `GF_FAST_PROD_ENABLED` | 以下の接続先確認後に `YES` |
+
+公開フォームの候補は [vehicle-request.html](https://happysugar-system.github.io/gf-ledger/vehicle-request.html)。リポジトリ上の送信先は以下の既存Webアプリ。LINEリッチメニューから発行される実際の案内URLと一致し、現行本番として使っているデプロイかを確認する。
+
+[フォームの既存送信先](https://script.google.com/macros/s/AKfycbx90uDpmZUquizH10Uq93g9rt5GGT5UDAEjKtcbIEYg05uWdOzATyLAe-D5POfsrmGO_A/exec)
+
+2026-11-30確認時、LINE受付GASの編集画面は `LINE_動作環境='DEMO'`、フォームURLの `GF` 欄は空だった。既存のデモ・他のLINE受付に影響する一括切替を避けるため、本番のチャンネル・フォーム・デプロイの対応が確認できるまで `GF_FAST_PROD_ENABLED` を設定しない。本番設定を確認してコードが `GF` モードで動く対象にのみ適用する。
+
+本番設定確認後、`GF_FAST_PROD_後処理を有効化` を1回実行し、フォームが使う既存のWebアプリデプロイを新しい版へ更新する。LINE認証GASへの貼付や再デプロイは不要。受付トークンはLINE受付GASの既存仕組みを使用し、書類転送はLINE受付GASのトリガーが実施する。
+
+## 最終確認
+
+本番LINEの車両依頼から送信し、受付完了と初回マイページ案内、同じ受付番号で受付2シートとDriverID反映、Drive URL反映を確認する。同じ受付トークンの再送は受付番号を再利用する。既存ドライバーの一意な氏名・電話・メール一致は自動で紐付け、判断がつかない候補は既存の要確認に回す。Drive転送・PDF・ドライバー連携に一時失敗した場合は定期処理が再試行する。
