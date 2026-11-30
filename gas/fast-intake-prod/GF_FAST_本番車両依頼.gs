@@ -7,6 +7,11 @@ function GF_FAST_PROD_設定_(key) {
   return String(PropertiesService.getScriptProperties().getProperty(key) || '').trim();
 }
 
+function GF_FAST_PROD_入口許可_() {
+  return LINE_動作環境 === 'GF' ||
+    (LINE_動作環境 === 'DEMO' && GF_FAST_PROD_設定_('GF_FAST_PROD_DEMO_ENTRY') === 'YES');
+}
+
 function GF_FAST_PROD_HTTP_(response) {
   const status = response.getResponseCode();
   if (status < 200 || status >= 300) throw Error('FAST_PROD_HTTP_' + status);
@@ -76,7 +81,7 @@ function GF_FAST_PROD_受付済_(job) {
 
 function GF_FAST_PROD_車両依頼送信_(e) {
   try {
-    if (LINE_動作環境!=='GF' || GF_FAST_PROD_設定_('GF_FAST_PROD_ENABLED')!=='YES') {
+    if (!GF_FAST_PROD_入口許可_() || GF_FAST_PROD_設定_('GF_FAST_PROD_ENABLED')!=='YES') {
       throw Error('FAST_PROD_DISABLED');
     }
     const started=Date.now();
@@ -219,7 +224,7 @@ function GF_FAST_PROD_後処理() {
 }
 
 function GF_FAST_PROD_後処理を有効化() {
-  if (LINE_動作環境!=='GF') throw Error('FAST_PROD_LINE_MODE');
+  if (!GF_FAST_PROD_入口許可_()) throw Error('FAST_PROD_LINE_MODE');
   GF_FAST_PROD_STORE_シート検査_();
   const folderId=GF_FAST_PROD_設定_('GF216_PROD_FOLDER_ID');
   if (!folderId || ['GF146_TEST_FOLDER_ID','GF_FAST_RECEIVER_TEST_FOLDER_ID'].some(k=>GF_FAST_PROD_設定_(k)===folderId) ||
@@ -248,7 +253,7 @@ const GF_FAST_PROD_STORE_LINE_HEADERS = Object.freeze([
 ]);
 
 function GF_FAST_PROD_STORE_シート検査_() {
-  const ss = 対象スプレッドシートを開く_();
+  const ss = SpreadsheetApp.openById(GF_FAST_PROD_STORE_BOOK_ID);
   if (ss.getId() !== GF_FAST_PROD_STORE_BOOK_ID) throw new Error('FAST_PROD_BOOK');
   const req = ss.getSheetByName('車両依頼受付');
   const line = ss.getSheetByName('LINE受付管理');
