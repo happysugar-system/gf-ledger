@@ -41,6 +41,22 @@ function GF_FAST_LINE受付一括検証() {
   } finally {cache.remove(key);}
 }
 function GF_FAST_DIAG_PNG_(){
-  // Fixed synthetic 1x1 PNG, no external data.
-  return 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=';
+  const original = Utilities.base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ' +
+    'AAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg=='
+  ).map(b=>b&255);
+  const comment = Utilities.newBlob(
+    'GOLD FIRST TEST IMAGE - NO PERSONAL DATA - ' +
+    'DUMMY DOCUMENT FOR UPLOAD TEST ONLY'
+  ).getBytes().map(b=>b&255);
+  const data=[67,111,109,109,101,110,116,0].concat(comment);
+  const chunk=[116,69,88,116].concat(data);
+  const bytes=n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255];
+  let crc=0xffffffff;
+  chunk.forEach(b=>{crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);});
+  const at=original.length-12;
+  const result=original.slice(0,at).concat(bytes(data.length),chunk,bytes((crc^0xffffffff)>>>0),original.slice(at));
+  if(result.length!==168)throw Error('FAST_DIAG_PNG_SIZE');
+  console.log('ダミー画像サイズ: '+result.length+' バイト');
+  return Utilities.base64Encode(result.map(b=>b>127?b-256:b));
 }
