@@ -76,6 +76,9 @@ function GF_FAST_PROD_受付済_(job) {
 
 function GF_FAST_PROD_車両依頼送信_(e) {
   try {
+    if (LINE_動作環境!=='GF' || GF_FAST_PROD_設定_('GF_FAST_PROD_ENABLED')!=='YES') {
+      throw Error('FAST_PROD_DISABLED');
+    }
     const started=Date.now();
     const p=e.parameter || {};
     const token=String(p.gf_entry||'');
@@ -216,12 +219,16 @@ function GF_FAST_PROD_後処理() {
 }
 
 function GF_FAST_PROD_後処理を有効化() {
+  if (LINE_動作環境!=='GF') throw Error('FAST_PROD_LINE_MODE');
   GF_FAST_PROD_STORE_シート検査_();
   const folderId=GF_FAST_PROD_設定_('GF216_PROD_FOLDER_ID');
   if (!folderId || ['GF146_TEST_FOLDER_ID','GF_FAST_RECEIVER_TEST_FOLDER_ID'].some(k=>GF_FAST_PROD_設定_(k)===folderId) ||
       DriveApp.getFolderById(folderId).isTrashed() ||
       GF_FAST_PROD_設定_('GF_FAST_PROD_INTAKE_SECRET').length<48 ||
-      GF_FAST_PROD_設定_('GF_FAST_PROD_DRIVER_SECRET').length<48) throw Error('FAST_PROD_CONFIG');
+      GF_FAST_PROD_設定_('GF_FAST_PROD_DRIVER_SECRET').length<48 ||
+      !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(GF_FAST_PROD_設定_('GF_FAST_PROD_DRIVER_URL'))) {
+    throw Error('FAST_PROD_CONFIG');
+  }
   if (!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='GF_FAST_PROD_後処理')) {
     ScriptApp.newTrigger('GF_FAST_PROD_後処理').timeBased().everyMinutes(1).create();
   }
