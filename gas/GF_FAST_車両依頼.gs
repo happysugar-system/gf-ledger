@@ -72,7 +72,7 @@ function GF_FAST_receiver_(e) {
     ]);
     const raw = String(error && error.message || '');
     const code = safeCodes.has(raw) ? raw : 'FAST_RECEIVER_INTERNAL';
-    console.warn(JSON.stringify({event:'gf_fast_receiver_error', code, stage:String(p.demo_action || '').slice(0,50), ms:Date.now()-started}));
+    console.warn(JSON.stringify({event:'gf_fast_receiver_error', code, stage:['gf_fast_stage_v1','gf_fast_transfer_v1','gf_fast_cleanup_v1'].includes(p.demo_action)?p.demo_action:'unknown', ms:Date.now()-started}));
     return GF_FAST_json_({ok:false,error:code});
   }
 }
@@ -183,7 +183,7 @@ function GF_FAST_verifyDrive_(sh,row) {
 }
 
 function GF_FAST_bridgeCall_(payload) {
-  const receiver = GF_FAST_property_('GF_VEHICLE_TEST_RECEIVER_URL');
+  const receiver = GF_FAST_property_('GF_FAST_RECEIVER_URL');
   const secret = GF_FAST_property_('GF_VEHICLE_BRIDGE_SECRET');
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(receiver) ||
       secret.length < 40) throw Error('FAST_BRIDGE_CONFIGURATION');
