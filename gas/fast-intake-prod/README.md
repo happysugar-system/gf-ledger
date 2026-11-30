@@ -40,11 +40,13 @@ Supabase `tgxrnrqxafytyqfwwsag` に非公開バケット `gf-vehicle-intake-prod
 | `GF_FAST_PROD_INTAKE_SECRET` | 48文字以上の本番専用ランダム値。同じ値を [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/tgxrnrqxafytyqfwwsag/functions/secrets) に同じ名前で設定 |
 | `GF_FAST_PROD_ENABLED` | 以下の接続先確認後に `YES` |
 
-公開フォームの候補は [vehicle-request.html](https://happysugar-system.github.io/gf-ledger/vehicle-request.html)。リポジトリ上の送信先は以下の既存Webアプリ。LINEリッチメニューから発行される実際の案内URLと一致し、現行本番として使っているデプロイかを確認する。
+[vehicle-request.html](https://happysugar-system.github.io/gf-ledger/vehicle-request.html) の送信先は、過去に本番LINE @845afabb と区別して使用していたデモ受付の `/exec` と一致する。以下は既存フォームが現在参照するデモ送信先。本番LINEの案内に対応する `/exec` を特定し、GASのルーターとフォーム送信先の両方を同一の本番受付にそろえてから有効化する。
 
-[フォームの既存送信先](https://script.google.com/macros/s/AKfycbx90uDpmZUquizH10Uq93g9rt5GGT5UDAEjKtcbIEYg05uWdOzATyLAe-D5POfsrmGO_A/exec)
+[既存フォームのデモ送信先](https://script.google.com/macros/s/AKfycbx90uDpmZUquizH10Uq93g9rt5GGT5UDAEjKtcbIEYg05uWdOzATyLAe-D5POfsrmGO_A/exec)
 
 2026-11-30確認時、LINE受付GASの編集画面は `LINE_動作環境='DEMO'`、フォームURLの `GF` 欄は空だった。既存のデモ・他のLINE受付に影響する一括切替を避けるため、本番のチャンネル・フォーム・デプロイの対応が確認できるまで `GF_FAST_PROD_ENABLED` を設定しない。本番設定を確認してコードが `GF` モードで動く対象にのみ適用する。
+
+フォームの送信先にデモ用 `/exec` が残っている場合は、GASだけを更新しても本番経路にはつながらない。本番LINEのWebhookとフォームPOSTが同じ本番LINE受付GASに到達し、LINEの受付トークンを共有することを確認する。
 
 本番設定確認後、`GF_FAST_PROD_後処理を有効化` を1回実行し、フォームが使う既存のWebアプリデプロイを新しい版へ更新する。LINE認証GASへの貼付や再デプロイは不要。受付トークンはLINE受付GASの既存仕組みを使用し、書類転送はLINE受付GASのトリガーが実施する。
 
