@@ -6,6 +6,8 @@ function GF115_車両依頼受付へ反映_(p,lineUserId,result,requestId,fastMo
   if(!lock.tryLock(20000))throw Error('受付同期が混み合っています');
   try {
     const fast = fastMode === true;
+    // Production staging remains fail-closed until a dedicated live receiver is installed.
+    if (!fast && typeof GF_FAST_PENDING !== 'undefined' && result.documentStatus === GF_FAST_PENDING) throw Error('FAST_LIVE_STAGING_NOT_CONFIGURED');
     if (fast && (typeof GF_FAST_property_ !== 'function' || GF_FAST_property_('GF_FAST_ISOLATED_TEST_ENABLED') !== 'true')) throw Error('FAST_TEST_DISABLED');
     const ss=fast ? GF_FAST_lineTestBook_() : 対象スプレッドシートを開く_();
     const detail=GF115_詳細シート_(ss);
