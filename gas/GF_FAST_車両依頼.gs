@@ -127,7 +127,7 @@ function GF_FAST_transfer_(p,user,request,receipt,sh,row) {
   const started = Date.now();
   let verified = GF_FAST_verifyDrive_(sh,row);
   if (verified.ok) return verified;
-  const state = sh.getRange(row,21).getDisplayValue();
+  let state = sh.getRange(row,21).getDisplayValue();
   // Recover a stranded conversion claim after its original execution can no longer be active.
   if (state === 'PDF変換中') {
     const key = 'GF_FAST_PDF_' + receipt;
@@ -136,6 +136,7 @@ function GF_FAST_transfer_(p,user,request,receipt,sh,row) {
     if (!since) props.setProperty(key,String(Date.now()));
     if (!since || Date.now()-since < 7*60*1000) return {ok:true,pending:true};
     sh.getRange(row,21).setValue('PDF変換待ち');
+    state = 'PDF変換待ち';
     props.deleteProperty(key);
   }
   if (!['PDF変換待ち','PDF変換中'].includes(state)) {
@@ -189,7 +190,10 @@ function GF_FAST_bridgeCall_(payload) {
       secret.length < 40) throw Error('FAST_BRIDGE_CONFIGURATION');
   const response = GF_FAST_http_(receiver,{payload:Object.assign({},payload,{bridge_secret:secret})});
   const result = JSON.parse(response.getContentText());
-  if (result.ok !== true) throw Error('FAST_BRIDGE_FAILED');
+  if (result.ok !== true) {
+    const code = String(result.error || '');
+    throw Error(/^FAST_[A-Z0-9_]{1,60}$/.test(code) ? code : 'FAST_BRIDGE_FAILED');
+  }
   return result;
 }
 
@@ -283,7 +287,8 @@ function GF_FAST_runWorker() {
       } catch (error) {
         const attempt = Math.min((retry.attempt || 0)+1,10);
         props.setProperty(key,JSON.stringify({attempt,next:Date.now()+Math.min(3600000,60000*2**(attempt-1))}));
-        console.warn(JSON.stringify({event:'gf_fast_retry',attempt}));
+        const code = String(error && error.message || '');
+        console.warn(JSON.stringify({event:'gf_fast_retry',attempt,code:/^FAST_[A-Z0-9_]{1,60}$/.test(code)?code:'FAST_WORKER_INTERNAL'}));
       }
     }
   } finally { lock.releaseLock(); }
