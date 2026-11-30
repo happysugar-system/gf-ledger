@@ -94,7 +94,16 @@ function GF3_PagesQueueSync(){
   // several separate one-minute trigger intervals.
   for(let i=0;i<6&&Date.now()-started<45000;i++){
     const job=GF3_PagesQueueRequest_({action:'claim'}).job;
-    if(!job)break;
+    if(!job){
+      // An idle trigger tick must also reconcile direct ledger edits.
+      if(i===0){
+        try{
+          if(GF3_IntegratedFixtureWritesEnabled_())
+            GF3_PagesReconcileLedger_(GF3_CollectPagesSnapshot_().result);
+        }catch(_){console.warn('gf3_pages_ledger_reconcile_pending');}
+      }
+      break;
+    }
     let state='completed',result=null,error_code=null;
     try {
       try {
