@@ -41,7 +41,7 @@ function GF_FAST_PROD_受付番号_(requestId) {
   return receipt;
 }
 
-function GF_FAST_PROD_仮保存_(user, requestId, receipt, method, files) {
+function GF_FAST_PROD_仮保存_(user, requestId, receipt, method, files, intake) {
   const secret = GF_FAST_PROD_設定_('GF_FAST_PROD_INTAKE_SECRET');
   const timestamp = Math.floor(Date.now()/1000);
   const nonce = Utilities.getUuid();
@@ -62,6 +62,8 @@ function GF_FAST_PROD_仮保存_(user, requestId, receipt, method, files) {
     const data=JSON.parse(GF_FAST_PROD_HTTP_(response).getContentText());
     if (data.verified!==true || data.document_type!==files[i][0]) throw Error('FAST_PROD_VERIFY');
   });
+  const accepted=JSON.parse(GF_FAST_PROD_API_('gf-fast-upload-prod?action=accept',intake,issued.upload_token).getContentText());
+  if (accepted.accepted!==true || accepted.receipt!==receipt) throw Error('FAST_PROD_INTAKE_ACCEPT');
 }
 
 function GF_FAST_PROD_転送API_(action, job, kind) {
@@ -78,6 +80,23 @@ function GF_FAST_PROD_受付行_(job) {
   const lineRow=lineId && GF115_受付行_(line,1,lineId);
   if (!lineRow) throw Error('FAST_PROD_RECEIPT');
   return {req,line,row,lineRow};
+}
+
+function GF_FAST_PROD_シート受付確保_(job) {
+  try { return GF_FAST_PROD_受付行_(job); }
+  catch (_) {
+    const queued=JSON.parse(GF_FAST_PROD_転送API_('payload',job).getContentText());
+    if (queued.ok!==true) throw Error('FAST_PROD_INTAKE_PAYLOAD');
+    const payload=Object.assign({},queued.payload,{
+      bridge_request_id:job.requestId,bridge_receipt:job.receipt
+    });
+    const saved=GF_FAST_PROD_STORE_本番受付保存_(queued.lineUserId,payload);
+    if (saved.receipt!==job.receipt) throw Error('FAST_PROD_RECEIPT_MISMATCH');
+    const rows=GF_FAST_PROD_シート受付確保_(job);
+    GF_FAST_PROD_受付済_(job);
+    GF_FAST_PROD_転送API_('sheet_ack',job,'');
+    return rows;
+  }
 }
 
 function GF_FAST_PROD_受付済_(job) {
@@ -121,12 +140,11 @@ function GF_FAST_PROD_車両依頼送信_(e) {
     const key=GF_FAST_PROD_QUEUE+receipt;
     if (!props.getProperty(key)) props.setProperty(key,JSON.stringify(job));
     GF_FAST_PROD_仮保存_(user,requestId,receipt,method,files);
-    // Supabase private storage is now the durable first write. Only now touch Sheets.
-    const saved=GF_FAST_PROD_STORE_本番受付保存_(user,Object.assign({},p,{
-      bridge_request_id:requestId,bridge_receipt:receipt
-    }));
-    if (saved.receipt!==receipt) throw Error('FAST_PROD_RECEIPT_MISMATCH');
-    GF_FAST_PROD_受付済_(job);
+    GF_FAST_PROD_仮保存_(user,requestId,receipt,method,files,{
+      name:p.name,kana:p.kana,phone:p.phone,referrer:p.referrer,company:p.company,area:p.area,
+      email:p.email,guarantorName:p.guarantorName,guarantorPhone:p.guarantorPhone,
+      guarantorEmail:p.guarantorEmail,deliveryWish:p.deliveryWish,startWish:p.startWish
+    });
     console.log(JSON.stringify({event:'gf_fast_prod_accepted',ms:Date.now()-started}));
     return HtmlService.createHtmlOutput('<!doctype html><html lang="ja"><meta charset="utf-8">'+
       '<meta name="viewport" content="width=device-width,initial-scale=1"><title>受付完了</title>'+
