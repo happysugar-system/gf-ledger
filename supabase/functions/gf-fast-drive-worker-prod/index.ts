@@ -58,7 +58,6 @@ Deno.serve(async (req) => {
       return json(400, { error: "sheet_status" });
     const { error: ackError } = await db.from("gf_vehicle_fast_intake_jobs").update({
       sheet_status: sheetStatus,
-      sheet_attempt_count: sheetStatus === "failed" ? undefined : undefined,
       sheet_last_error: sheetStatus === "failed" ? (errorCode || "sheet_sync_failed") : null,
       updated_at: new Date().toISOString()
     }).eq("request_key_hash", await requestKeyHash(requestId)).eq("receipt_id", receipt);
