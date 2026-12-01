@@ -152,8 +152,8 @@ Deno.serve(async req=>{
    for(const field of ["name","phone","email","guarantorName","guarantorPhone","guarantorEmail"]){
      if(!payload[field])return json(400,{error:"required_"+field});
    }
-   if(!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(payload.email)||
-      !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(payload.guarantorEmail)||
+   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(payload.email)||
+      !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(payload.guarantorEmail)||
       !/^[0-9+()\\- ]{9,20}$/.test(payload.phone)||
       !/^[0-9+()\\- ]{9,20}$/.test(payload.guarantorPhone))return json(400,{error:"invalid_contact"});
    const {data:docs,error:de}=await db.from("gf_fast_upload_documents_prod")
