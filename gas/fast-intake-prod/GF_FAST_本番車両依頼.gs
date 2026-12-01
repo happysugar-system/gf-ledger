@@ -213,7 +213,7 @@ function GF_FAST_PROD_後処理() {
       const job=JSON.parse(value);
       if (job.next>Date.now()) continue;
       try {
-        const rows=GF_FAST_PROD_受付行_(job);
+        const rows=GF_FAST_PROD_シート受付確保_(job);
         const user=rows.line.getRange(rows.lineRow,4).getDisplayValue();
         const state=rows.req.getRange(rows.row,20).getDisplayValue();
         if (state==='未提出') {
