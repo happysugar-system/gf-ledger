@@ -68,7 +68,8 @@ function GF_FAST_PROD_仮保存_(user, requestId, receipt, method, files, intake
 
 function GF_FAST_PROD_転送API_(action, job, kind) {
   return GF_FAST_PROD_API_('gf-fast-drive-worker-prod',{
-    action,requestId:job.requestId,receipt:job.receipt,kind:kind||''
+    action,requestId:job.requestId,receipt:job.receipt,kind:kind||'',
+    sheetStatus:action==='sheet_ack'?'synced':''
   },GF_FAST_PROD_設定_('GF_FAST_PROD_INTAKE_SECRET'));
 }
 
