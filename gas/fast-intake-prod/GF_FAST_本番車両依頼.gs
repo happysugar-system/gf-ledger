@@ -27,6 +27,20 @@ function GF_FAST_PROD_API_(path, body, bearer) {
   return GF_FAST_PROD_HTTP_(UrlFetchApp.fetch(GF_FAST_PROD_API+path,options));
 }
 
+function GF_FAST_PROD_受付番号_(requestId) {
+  if (!/^[a-f0-9]{64}$/i.test(String(requestId||''))) throw Error('FAST_PROD_ENTRY');
+  const props=PropertiesService.getScriptProperties();
+  const key='GF_FAST_PROD_RECEIPT_'+requestId.toLowerCase();
+  const existing=String(props.getProperty(key)||'').trim();
+  if (/^GF-\\d{14}-[A-F0-9]{12}$/.test(existing)) return existing;
+  const stamp=Utilities.formatDate(new Date(),'Asia/Tokyo','yyyyMMddHHmmss');
+  const digest=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,requestId.toLowerCase())
+    .slice(0,6).map(b=>(b&255).toString(16).padStart(2,'0')).join('').toUpperCase();
+  const receipt='GF-'+stamp+'-'+digest;
+  props.setProperty(key,receipt);
+  return receipt;
+}
+
 function GF_FAST_PROD_仮保存_(user, requestId, receipt, method, files) {
   const secret = GF_FAST_PROD_設定_('GF_FAST_PROD_INTAKE_SECRET');
   const timestamp = Math.floor(Date.now()/1000);
@@ -99,17 +113,20 @@ function GF_FAST_PROD_車両依頼送信_(e) {
       ['license_back',GF_FAST_PROD_DOCS_画像Blob_(p.back,'免許証・裏')]
     ];
     if (method==='upload') files.push(['resident_pdf',GF_FAST_PROD_DOCS_PDFBlob_(p.resident)]);
-    const saved=GF_FAST_PROD_STORE_本番受付保存_(user,Object.assign({},p,{bridge_request_id:requestId}));
-    const job={requestId,receipt:saved.receipt,method};
-    const {req,row}=GF_FAST_PROD_受付行_(job);
-    if (req.getRange(row,20).getDisplayValue()==='未提出') {
-      const props=PropertiesService.getScriptProperties();
-      const key=GF_FAST_PROD_QUEUE+saved.receipt;
-      // Store the recovery reference before uploading so a lost response can be processed.
-      if (!props.getProperty(key)) props.setProperty(key,JSON.stringify(job));
-      GF_FAST_PROD_仮保存_(user,requestId,saved.receipt,method,files);
-      GF_FAST_PROD_受付済_(job);
-    }
+    // Reserve a stable receipt before upload. The requestId is reused by the form on retry.
+    // No spreadsheet or Drive operation is performed until every required file is verified in Supabase.
+    const receipt=GF_FAST_PROD_受付番号_(requestId);
+    const job={requestId,receipt,method};
+    const props=PropertiesService.getScriptProperties();
+    const key=GF_FAST_PROD_QUEUE+receipt;
+    if (!props.getProperty(key)) props.setProperty(key,JSON.stringify(job));
+    GF_FAST_PROD_仮保存_(user,requestId,receipt,method,files);
+    // Supabase private storage is now the durable first write. Only now touch Sheets.
+    const saved=GF_FAST_PROD_STORE_本番受付保存_(user,Object.assign({},p,{
+      bridge_request_id:requestId,bridge_receipt:receipt
+    }));
+    if (saved.receipt!==receipt) throw Error('FAST_PROD_RECEIPT_MISMATCH');
+    GF_FAST_PROD_受付済_(job);
     console.log(JSON.stringify({event:'gf_fast_prod_accepted',ms:Date.now()-started}));
     return HtmlService.createHtmlOutput('<!doctype html><html lang="ja"><meta charset="utf-8">'+
       '<meta name="viewport" content="width=device-width,initial-scale=1"><title>受付完了</title>'+
@@ -338,8 +355,10 @@ function GF_FAST_PROD_STORE_本番受付保存_(lineUserId, p) {
     const now = new Date();
     const suffix = Utilities.getUuid().replace(/-/g,'').slice(0,12).toUpperCase();
     const stamp = Utilities.formatDate(now,'Asia/Tokyo','yyyyMMddHHmmss');
-    const receipt = 'GF-' + stamp + '-' + suffix;
-    const lineReceipt = 'GFL-' + stamp + '-' + suffix;
+    const suppliedReceipt=String(p.bridge_receipt||'').trim();
+    const receipt = suppliedReceipt || ('GF-' + stamp + '-' + suffix);
+    if (!/^GF-\\d{14}-[A-F0-9]{12}$/.test(receipt)) throw new Error('受付番号の形式が不正です');
+    const lineReceipt = 'GFL-' + receipt.slice(3);
     if (GF_FAST_PROD_STORE_一致行_(req,1,receipt).length || GF_FAST_PROD_STORE_一致行_(line,1,lineReceipt).length) {
       throw new Error('受付番号が重複しました。再試行してください');
     }
