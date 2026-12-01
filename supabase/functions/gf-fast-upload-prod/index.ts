@@ -116,18 +116,22 @@ Deno.serve(async req=>{
       line_user_id:b.lineUserId,resident_method:b.residentMethod,
       expires_at:new Date(Date.now()+10*60*1000).toISOString()
    }).select("id").single();
-   if(!error)return json(201,{session_id:data.id,upload_token:token,expires_in_seconds:600});
+   if(!error)return json(201,{session_id:data.id,receipt:b.receipt,upload_token:token,expires_in_seconds:600});
    if(error.code!=="23505")return json(503,{error:"issue_failed"});
    const {data:existing,error:lookupError}=await db.from("gf_fast_upload_sessions_prod")
      .select("id,nonce,gas_receipt,line_user_id,resident_method").eq("request_key_hash",hash).maybeSingle();
-   if(lookupError||!existing||existing.gas_receipt!==b.receipt||(existing.line_user_id&&existing.line_user_id!==b.lineUserId)||existing.resident_method!==b.residentMethod)
+   if(lookupError||!existing||(existing.line_user_id&&existing.line_user_id!==b.lineUserId)||existing.resident_method!==b.residentMethod)
      return json(409,{error:"session_identity_conflict"});
    const {data:renewed,error:renewError}=await db.from("gf_fast_upload_sessions_prod")
      .update({nonce:b.nonce,token_hash:tokenHash,line_user_id:b.lineUserId,expires_at:new Date(Date.now()+10*60*1000).toISOString()})
      .eq("id",existing.id).eq("nonce",existing.nonce).select("id").maybeSingle();
    if(renewError)return json(503,{error:"resume_failed"});
    if(!renewed)return json(409,{error:"concurrent_resume_retry"});
-   return json(200,{session_id:renewed.id,upload_token:token,expires_in_seconds:600,resumed:true});
+   const {data:accepted,error:ae}=await db.from("gf_vehicle_fast_intake_jobs")
+     .select("driver_id").eq("request_key_hash",hash).maybeSingle();
+   if(ae)return json(503,{error:"intake_lookup_failed"});
+   return json(200,{session_id:renewed.id,receipt:existing.gas_receipt,upload_token:token,expires_in_seconds:600,
+     resumed:true,documents_already_accepted:!!accepted?.driver_id});
  }
  if(action==="accept"){
    const token=(req.headers.get("authorization")||"").replace(/^Bearer /,"");
@@ -142,7 +146,7 @@ Deno.serve(async req=>{
    let input:unknown;try{input=JSON.parse(new TextDecoder().decode(raw))}catch{return json(400,{error:"bad_json"})}
    if(!input||typeof input!=="object")return json(400,{error:"bad_intake_payload"});
    const src=input as Record<string,unknown>;
-   const limits:Record<string,number>={name:200,kana:200,phone:30,referrer:200,company:200,area:200,email:254,guarantorName:200,guarantorPhone:30,guarantorEmail:254,deliveryWish:100,startWish:100};
+   const limits:Record<string,number>={name:80,kana:80,phone:30,referrer:100,company:100,area:200,email:254,guarantorName:80,guarantorPhone:30,guarantorEmail:254,deliveryWish:100,startWish:100};
    const payload:Record<string,string>={};
    for(const [field,max] of Object.entries(limits)){
      const value=src[field]===undefined||src[field]===null?"":String(src[field]).trim();
@@ -154,27 +158,17 @@ Deno.serve(async req=>{
    }
    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(payload.email)||
       !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(payload.guarantorEmail)||
-      !/^[0-9+() -]{9,20}$/.test(payload.phone)||
-      !/^[0-9+() -]{9,20}$/.test(payload.guarantorPhone))return json(400,{error:"invalid_contact"});
-   const {data:docs,error:de}=await db.from("gf_fast_upload_documents_prod")
-     .select("document_type").eq("session_id",session.id);
-   if(de)return json(503,{error:"document_lookup_failed"});
-   const required=session.resident_method==="upload"?["license_front","license_back","resident_pdf"]:["license_front","license_back"];
-   const present=new Set((docs||[]).map(d=>d.document_type));
-   if(!required.every(k=>present.has(k)))return json(409,{error:"required_documents_not_verified"});
-   const {data:existing,error:ee}=await db.from("gf_vehicle_fast_intake_jobs")
-     .select("receipt_id").eq("request_key_hash",session.request_key_hash).maybeSingle();
-   if(ee)return json(503,{error:"intake_lookup_failed"});
-   if(existing?.receipt_id&&existing.receipt_id!==session.gas_receipt)return json(409,{error:"receipt_conflict"});
-   const {data:job,error:je}=await db.from("gf_vehicle_fast_intake_jobs").upsert({
-     request_key_hash:session.request_key_hash,receipt_id:session.gas_receipt,
-     intake_status:"accepted",drive_status:"queued",resident_method:session.resident_method,
-     required_document_count:required.length,verified_document_count:required.length,
-     accepted_at:new Date().toISOString(),updated_at:new Date().toISOString(),
-     line_user_id:session.line_user_id,intake_payload:payload,sheet_status:"pending"
-   },{onConflict:"request_key_hash"}).select("receipt_id,intake_status,sheet_status").single();
-   if(je||!job)return json(503,{error:"intake_save_failed"});
-   return json(200,{ok:true,accepted:true,receipt:job.receipt_id,sheet_status:job.sheet_status});
+      !/^0[0-9]{9,10}$/.test(payload.phone.replace(/[() -]/g,""))||
+      !/^0[0-9]{9,10}$/.test(payload.guarantorPhone.replace(/[() -]/g,"")))return json(400,{error:"invalid_contact"});
+   const {data:job,error}=await db.rpc("gf_fast_accept_vehicle_intake",{
+     p_session:session.id,p_token_hash:tokenHash,p_payload:payload
+   }).single();
+   if(error){
+     const conflict=["intake_payload_conflict","intake_documents_pending","intake_driver_review"].includes(error.message);
+     return json(conflict?409:503,{error:conflict?error.message:"intake_save_failed"});
+   }
+   if(!job)return json(503,{error:"intake_save_failed"});
+   return json(200,{ok:true,accepted:true,...(job as {receipt:string;driver_id:string;sheet_status:string})});
  }
  if(action==="upload"){
    const token=(req.headers.get("authorization")||"").replace(/^Bearer /,"");

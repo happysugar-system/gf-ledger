@@ -14,6 +14,12 @@ function GF_FAST_PROD_入口許可_() {
 
 function GF_FAST_PROD_HTTP_(response) {
   const status = response.getResponseCode();
+  if (status === 409) {
+    let code;
+    try { code=JSON.parse(response.getContentText()).error; } catch (_) {}
+    if (code==='intake_driver_review') throw Error('FAST_PROD_DRIVER_REVIEW');
+    if (code==='intake_payload_conflict') throw Error('FAST_PROD_PAYLOAD_CONFLICT');
+  }
   if (status < 200 || status >= 300) throw Error('FAST_PROD_HTTP_' + status);
   return response;
 }
@@ -55,25 +61,37 @@ function GF_FAST_PROD_仮保存_(user, requestId, receipt, method, files, intake
   const issued = JSON.parse(GF_FAST_PROD_API_('gf-fast-upload-prod?action=issue',{
     timestamp,nonce,signature,requestId,receipt,lineUserId:user,residentMethod:method
   }).getContentText());
-  if (!/^[a-f0-9]{64}$/.test(issued.upload_token || '')) throw Error('FAST_PROD_SESSION');
-  const responses = UrlFetchApp.fetchAll(files.map(([kind,blob])=>({
-    url: GF_FAST_PROD_API+'gf-fast-upload-prod?action=upload',
-    method:'post',contentType:blob.getContentType(),payload:blob.getBytes(),
-    muteHttpExceptions:true,
-    headers:{Authorization:'Bearer '+issued.upload_token,'x-document-type':kind}
-  })));
-  responses.forEach((response,i)=>{
-    const data=JSON.parse(GF_FAST_PROD_HTTP_(response).getContentText());
-    if (data.verified!==true || data.document_type!==files[i][0]) throw Error('FAST_PROD_VERIFY');
-  });
+  if (!/^[a-f0-9]{64}$/.test(issued.upload_token||'') || !/^GF-\d{14}-[A-F0-9]{12}$/.test(issued.receipt||'')) {
+    throw Error('FAST_PROD_SESSION');
+  }
+  receipt=issued.receipt;
+  const props=PropertiesService.getScriptProperties();
+  const jobKey=GF_FAST_PROD_QUEUE+receipt;
+  if (!props.getProperty(jobKey)) {
+    props.setProperty(jobKey,JSON.stringify({requestId,receipt,method,queuedAt:Date.now()}));
+  }
+  props.deleteProperty('GF_FAST_PROD_RECEIPT_'+requestId);
+  if (!issued.documents_already_accepted) {
+    const responses = UrlFetchApp.fetchAll(files.map(([kind,blob])=>({
+      url: GF_FAST_PROD_API+'gf-fast-upload-prod?action=upload',
+      method:'post',contentType:blob.getContentType(),payload:blob.getBytes(),
+      muteHttpExceptions:true,
+      headers:{Authorization:'Bearer '+issued.upload_token,'x-document-type':kind}
+    })));
+    responses.forEach((response,i)=>{
+      const data=JSON.parse(GF_FAST_PROD_HTTP_(response).getContentText());
+      if (data.verified!==true || data.document_type!==files[i][0]) throw Error('FAST_PROD_VERIFY');
+    });
+  }
   const accepted=JSON.parse(GF_FAST_PROD_API_('gf-fast-upload-prod?action=accept',intake,issued.upload_token).getContentText());
-  if (accepted.accepted!==true || accepted.receipt!==receipt) throw Error('FAST_PROD_INTAKE_ACCEPT');
+  if (accepted.accepted!==true || accepted.receipt!==receipt || !/^D\d{6}$/.test(accepted.driver_id||'')) throw Error('FAST_PROD_INTAKE_ACCEPT');
+  return accepted;
 }
 
-function GF_FAST_PROD_転送API_(action, job, kind) {
+function GF_FAST_PROD_転送API_(action, job, kind, driveFolderUrl) {
   return GF_FAST_PROD_API_('gf-fast-drive-worker-prod',{
     action,requestId:job.requestId,receipt:job.receipt,kind:kind||'',
-    sheetStatus:action==='sheet_ack'?'synced':''
+    sheetStatus:action==='sheet_ack'?'synced':'',driveFolderUrl:driveFolderUrl||''
   },GF_FAST_PROD_設定_('GF_FAST_PROD_INTAKE_SECRET'));
 }
 
@@ -88,11 +106,14 @@ function GF_FAST_PROD_受付行_(job) {
 }
 
 function GF_FAST_PROD_シート受付確保_(job) {
+  const queued=JSON.parse(GF_FAST_PROD_転送API_('payload',job).getContentText());
+  if (queued.ok!==true || !queued.payload || !queued.lineUserId || !/^D\d{6}$/.test(queued.driverId||'')) {
+    throw Error('FAST_PROD_INTAKE_PAYLOAD');
+  }
+  job.driverId=queued.driverId;
   let rows=null;
   try { rows=GF_FAST_PROD_受付行_(job); }
   catch (_) {
-    const queued=JSON.parse(GF_FAST_PROD_転送API_('payload',job).getContentText());
-    if (queued.ok!==true || !queued.payload || !queued.lineUserId) throw Error('FAST_PROD_INTAKE_PAYLOAD');
     const payload=Object.assign({},queued.payload,{
       bridge_request_id:job.requestId,bridge_receipt:job.receipt
     });
@@ -139,30 +160,116 @@ function GF_FAST_PROD_車両依頼送信_(e) {
     if (method==='upload') files.push(['resident_pdf',GF_FAST_PROD_DOCS_PDFBlob_(p.resident)]);
     // Reserve a stable receipt before upload. The requestId is reused by the form on retry.
     // No spreadsheet or Drive operation is performed until every required file is verified in Supabase.
-    const receipt=GF_FAST_PROD_受付番号_(requestId);
-    const job={requestId,receipt,method};
-    const props=PropertiesService.getScriptProperties();
-    const key=GF_FAST_PROD_QUEUE+receipt;
-    if (!props.getProperty(key)) props.setProperty(key,JSON.stringify(job));
-    GF_FAST_PROD_仮保存_(user,requestId,receipt,method,files,{
+    const proposedReceipt=GF_FAST_PROD_受付番号_(requestId);
+    const {receipt}=GF_FAST_PROD_仮保存_(user,requestId,proposedReceipt,method,files,{
       name:p.name,kana:p.kana,phone:p.phone,referrer:p.referrer,company:p.company,area:p.area,
       email:p.email,guarantorName:p.guarantorName,guarantorPhone:p.guarantorPhone,
       guarantorEmail:p.guarantorEmail,deliveryWish:p.deliveryWish,startWish:p.startWish
     });
     console.log(JSON.stringify({event:'gf_fast_prod_accepted',ms:Date.now()-started}));
-    return HtmlService.createHtmlOutput('<!doctype html><html lang="ja"><meta charset="utf-8">'+
-      '<meta name="viewport" content="width=device-width,initial-scale=1"><title>受付完了</title>'+
-      '<main style="font:16px system-ui;padding:24px;max-width:460px;margin:auto">'+
-      '<h1>受付が完了しました</h1><p>受付番号：'+receipt+'</p>'+
-      '<p>車両のご依頼ありがとうございます。担当者からのご案内をお待ちください。</p>'+
-      '<h2>ドライバーマイページの初回登録</h2>'+
-      '<p>LINE認証後、マイページの「新規の方はこちら」から登録してください。</p>'+
-      '<p><a href="https://liff.line.me/2012058414-v4n3pGAf" target="_top" rel="noopener noreferrer">マイページの初回登録へ進む</a></p></main></html>');
+    return HtmlService.createHtmlOutput(`
+      <!doctype html>
+      <html lang="ja">
+      <head>
+        <meta charset="utf-8">
+        <title>受付完了</title>
+        <style>
+          * { box-sizing: border-box; }
+          body {
+            margin: 0;
+            padding: 24px 16px;
+            background: #f3f5f7;
+            color: #172333;
+            font-family: sans-serif;
+            font-size: 17px;
+            line-height: 1.8;
+          }
+          main {
+            width: 100%;
+            max-width: 540px;
+            margin: 20px auto;
+            padding: 24px 20px;
+            background: white;
+            border-radius: 16px;
+          }
+          .brand {
+            text-align: center;
+            letter-spacing: 3px;
+            font-size: 14px;
+          }
+          .check {
+            text-align: center;
+            color: #16834b;
+            font-size: 54px;
+          }
+          h1 {
+            font-size: 25px;
+            text-align: center;
+          }
+          h2 { font-size: 20px; }
+          .receipt {
+            font-size: 13px;
+            color: #64748b;
+            overflow-wrap: anywhere;
+          }
+          .guide {
+            background: #eff6ff;
+            padding: 16px;
+            border-radius: 12px;
+            margin: 24px 0;
+          }
+          .button {
+            display: block;
+            width: 100%;
+            padding: 18px 8px;
+            background: #1765a5;
+            color: white;
+            border-radius: 10px;
+            text-align: center;
+            text-decoration: none;
+            font-size: 17px;
+            font-weight: bold;
+          }
+        </style>
+      </head>
+      <body>
+        <main>
+          <div class="brand">GOLD FIRST</div>
+          <div class="check">✓</div>
+          <h1>受付が完了しました</h1>
+          <p>車両のご依頼ありがとうございます。担当者からのご案内をお待ちください。</p>
+          <p class="receipt">受付番号：${receipt}</p>
+
+          <div class="guide">
+            <h2>次はマイページの初回登録へ</h2>
+            <p>お申し込み状況や車両情報は、専用マイページから確認できます。</p>
+            <p>LINE認証後、初回登録へお進みください。</p>
+          </div>
+
+          <a class="button"
+             href="https://liff.line.me/2012058414-v4n3pGAf?register=driver"
+             target="_top"
+             rel="noopener noreferrer">
+             マイページの初回登録へ進む
+          </a>
+
+
+        </main>
+      </body>
+      </html>
+    `)
+    .addMetaTag('viewport',
+      'width=device-width, initial-scale=1')
+    .setTitle('GOLD FIRST 受付完了');
   } catch(error) {
     const code=String(error && error.message || '');
     console.warn(/^FAST_PROD_[A-Z0-9_]+$/.test(code)?code:'FAST_PROD_ACCEPTANCE_RETRY');
-    return HtmlService.createHtmlOutput('<meta charset="utf-8"><h1>受付完了を確認できませんでした</h1>'+
-      '<p>元のフォームに戻り、同じ内容と書類で再送してください。</p>');
+    const messages={
+      FAST_PROD_DRIVER_REVIEW:'既存のドライバー情報の確認が必要です。GOLD FIRSTの公式LINEへお問い合わせください。',
+      FAST_PROD_PAYLOAD_CONFLICT:'同じ受付番号で別の内容が保存されています。GOLD FIRSTの公式LINEへお問い合わせください。'
+    };
+    const message=messages[code]||'元のフォームに戻り、同じ内容と書類で再送してください。';
+    return HtmlService.createHtmlOutput('<meta charset="utf-8"><h1>受付完了を確認できませんでした</h1><p>'+message+'</p>').addMetaTag('viewport','width=device-width, initial-scale=1');
   }
 }
 
@@ -174,9 +281,10 @@ function GF_FAST_PROD_ドライバー連携_(job) {
   }
   const response=GF_FAST_PROD_HTTP_(UrlFetchApp.fetch(url,{
     method:'post',muteHttpExceptions:true,headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},
-    payload:{action:'gf_fast_driver_sync_prod_v1',request:job.requestId,secret}
+    payload:{action:'gf_fast_driver_sync_prod_v1',request:job.requestId,driverId:job.driverId,secret}
   }));
-  if (JSON.parse(response.getContentText()).ok!==true) throw Error('FAST_PROD_DRIVER_RETRY');
+  const result=JSON.parse(response.getContentText());
+  if (result.ok!==true || result.driverId!==job.driverId) throw Error('FAST_PROD_DRIVER_RETRY');
 }
 
 function GF_FAST_PROD_Drive確認_(job, rows) {
@@ -244,7 +352,10 @@ function GF_FAST_PROD_後処理() {
             });
             if (!GF_FAST_PROD_Drive確認_(job,rows)) throw Error('FAST_PROD_DRIVE_PENDING');
           }
-          GF_FAST_PROD_転送API_('cleanup',job);
+          const folderUrl=rows.req.getRange(rows.row,19).getDisplayValue();
+          const canonicalFolder=folderUrl.match(/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+/);
+          if (!canonicalFolder) throw Error('FAST_PROD_DRIVE_LINKS');
+          GF_FAST_PROD_転送API_('cleanup',job,'',canonicalFolder[0]);
           job.driveDone=true;
           props.setProperty(key,JSON.stringify(job));
         }
@@ -252,10 +363,15 @@ function GF_FAST_PROD_後処理() {
         GF_FAST_PROD_ドライバー連携_(job);
         props.deleteProperty(key);
       } catch(error) {
+        const code=String(error && error.message || '');
+        if (code==='FAST_PROD_HTTP_404' && job.queuedAt && Date.now()-job.queuedAt>86400000 &&
+            !job.driverId) {
+          props.deleteProperty(key);
+          continue;
+        }
         job.attempt=Math.min((job.attempt||0)+1,10);
         job.next=Date.now()+Math.min(3600000,60000*2**(job.attempt-1));
         props.setProperty(key,JSON.stringify(job));
-        const code=String(error && error.message || '');
         console.warn(/^FAST_PROD_[A-Z0-9_]+$/.test(code)?code:'FAST_PROD_WORKER_RETRY');
       }
     }
@@ -386,7 +502,7 @@ function GF_FAST_PROD_STORE_本番受付保存_(lineUserId, p) {
     }
     const requestRow = [receipt,now].concat(keys.map(function (key) {return GF_FAST_PROD_STORE_セル安全_(d[key]);}),[
       GF_FAST_PROD_STORE_セル安全_(d.deliveryWish),GF_FAST_PROD_STORE_セル安全_(d.startWish),
-      '未照合（管理者確認）','受付・書類未提出','','','','未提出',lineReceipt,requestId
+      'Supabase DriverID確定済','受付・書類未提出','','','','未提出',lineReceipt,requestId
     ]);
     if (requestRow.length !== 22) throw new Error('受付列の組み立てに失敗しました');
     const lineRow = [lineReceipt,now,'車両依頼',lineUserId,'',GF_FAST_PROD_STORE_セル安全_(d.name),
@@ -543,7 +659,7 @@ function GF_FAST_PROD_STORE_孤立LINE受付を復旧_(req,line,lineUserId,reque
   const now=old[1] instanceof Date ? old[1] : new Date();
   const row=[receipt,now].concat(keys.map(k=>GF_FAST_PROD_STORE_セル安全_(d[k])),[
     GF_FAST_PROD_STORE_セル安全_(d.deliveryWish),GF_FAST_PROD_STORE_セル安全_(d.startWish),
-    '未照合（管理者確認）','受付・書類未提出','','','','未提出',lineReceipt,requestId
+    'Supabase DriverID確定済','受付・書類未提出','','','','未提出',lineReceipt,requestId
   ]);
   if (row.length!==22) throw new Error('復旧行の列数が不正です');
   const idx=req.getLastRow()+1;

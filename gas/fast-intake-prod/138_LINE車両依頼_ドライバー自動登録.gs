@@ -36,13 +36,13 @@ function GF138_車両依頼を同期() {
 }
 }
 
-function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
+function GF138_車両依頼を同期_本体_(onlyRequest, testMode, reservedId) {
   const fast = testMode === true;
   const props = PropertiesService.getScriptProperties();
   const testVehicle = props.getProperty('GF_FAST_VEHICLE_TEST_BOOK_ID');
   const testLine = props.getProperty('GF_FAST_LINE_TEST_BOOK_ID');
   const productionFast = !fast && !!onlyRequest;
-  if (productionFast && !/^[a-f0-9]{64}$/.test(onlyRequest)) throw new Error('GF138: invalid receipt key');
+  if (productionFast && (!/^[a-f0-9]{64}$/.test(onlyRequest) || !/^D\d{6}$/.test(reservedId||''))) throw new Error('GF138: invalid receipt key');
   if (fast && (props.getProperty('GF_FAST_DRIVER_ENABLED') !== 'true' ||
       !/^[a-f0-9]{64}$/i.test(onlyRequest || '') || !testVehicle || !testLine ||
       testVehicle === testLine || [testVehicle,testLine].some(id =>
@@ -87,7 +87,7 @@ function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
       '契約者メールアドレス','緊急連絡先氏名',
 '緊急連絡先電話番号',
 '緊急連絡先メールアドレス',
-      'LINE受付ID','受付識別子','書類状態'
+      'LINE受付ID','受付識別子','書類状態','既存候補判定'
     ]);
 
     const lh = GF138_headers_(lineMaster, [
@@ -153,6 +153,9 @@ function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
       const name = get('氏名');
 
       if (!requestKey && !receipt && !name) continue;
+      const isSupabaseIntake = get('既存候補判定') === 'Supabase DriverID確定済';
+      if (isSupabaseIntake !== productionFast && !fast) continue;
+
 
       if (!/^[a-f0-9]{64}$/i.test(requestKey)) {
         console.warn('保留: 受付識別子不正 行=' + row);
@@ -190,7 +193,7 @@ function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
 
       if (!receipt || !name ||
           !get('LINE受付ID') ||
-          !(get('書類状態') === '保存完了' || (fast && ['一時保存完了・Drive転送待ち','Drive保存完了・一時ファイル削除待ち'].includes(get('書類状態'))) || (productionFast && /^GF-\d{14}-[A-F0-9]{12}$/.test(receipt) && ['一時保存完了・Drive転送待ち','保存中','住民票郵送待ち'].includes(get('書類状態'))))) {
+          !(get('書類状態') === '保存完了' || (fast && ['一時保存完了・Drive転送待ち','Drive保存完了・一時ファイル削除待ち'].includes(get('書類状態'))) || (!fast && /^GF-\d{14}-[A-F0-9]{12}$/.test(receipt) && ['一時保存完了・Drive転送待ち','Drive保存完了・一時ファイル削除待ち','保存中','住民票郵送待ち'].includes(get('書類状態'))))) {
         console.log('受付未完了: 行=' + row);
         continue;
       }
@@ -219,7 +222,7 @@ function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
         matches[0].v[lh['DriverID']] || ''
       ).trim();
 
-      if (alreadyLinked) {
+      if (alreadyLinked && (!productionFast || alreadyLinked !== reservedId)) {
         console.log('既存DriverIDあり。確認対象: 行=' + row);
         if (GF138_WRITE_ENABLED) {
           GF138_log_(
@@ -252,7 +255,7 @@ function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
           prior[0][dh['DriverID']] || ''
         ).trim();
 
-        if (!id) throw new Error('登録済DriverIDが空欄です');
+        if (!id || (productionFast && id !== reservedId)) throw new Error('登録済DriverIDが一致しません');
 
         if (GF138_WRITE_ENABLED) {
           GF138_linkAndLog_(
@@ -285,17 +288,25 @@ function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
   email(get('契約者メールアドレス')))
       );
 
-      if (productionFast && candidates.length === 1) {
-        const candidate = candidates[0];
-        const id = String(candidate[dh['DriverID']] || '').trim();
-        const emailValue = email(get('契約者メールアドレス'));
-        const phoneValue = phone(get('電話番号'));
-        if (id && emailValue && phoneValue && norm(candidate[dh['氏名']]) === norm(name) &&
-            email(candidate[dh['契約者メールアドレス']]) === emailValue &&
-            phone(candidate[dh['電話番号']]) === phoneValue && GF138_WRITE_ENABLED) {
-          GF138_linkAndLog_(vehicle,lineMaster,lineRow,lh,requestKey,receipt,get('LINE受付ID'),id);
-          GF138_免許証補完_(licenseSource,reception,row,lineMaster,lineRow,drivers,dh,id);
+      if (productionFast) {
+        const matchesId = driverRows.filter(v => String(v[dh['DriverID']] || '').trim() === reservedId);
+        if (matchesId.length > 1) throw new Error('確定済DriverIDが重複しています');
+        if (matchesId.length === 1) {
+          const existing = matchesId[0];
+          if (/^D8[0-9]{5}$/.test(reservedId) &&
+              !String(existing[dh['備考']] || '').includes('GF_LINE_REQ:') &&
+              (norm(existing[dh['氏名']]) !== norm(name) ||
+               phone(existing[dh['電話番号']]) !== phone(get('電話番号')))) {
+            throw new Error('確定済DriverIDが既存行と競合しています');
+          }
+          if (GF138_WRITE_ENABLED) {
+            GF138_linkAndLog_(vehicle,lineMaster,lineRow,lh,requestKey,receipt,get('LINE受付ID'),reservedId);
+            GF138_免許証補完_(licenseSource,reception,row,lineMaster,lineRow,drivers,dh,reservedId);
+          }
           continue;
+        }
+        if (!/^D8[0-9]{5}$/.test(reservedId) || candidates.length) {
+          throw new Error('確定済DriverIDの台帳照合が必要です');
         }
       }
 
@@ -321,7 +332,7 @@ function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
 
       // 過去の同期履歴に残る欠番IDも予約済みとして扱う。
       // 既存マスターと履歴の双方を確認し、別人へのID再利用を防ぐ。
-      const id = GF138_履歴を考慮して次のIDを発番_(drivers, existingLog);
+      const id = productionFast ? reservedId : GF138_履歴を考慮して次のIDを発番_(drivers, existingLog);
 
 
       const data = {
@@ -343,6 +354,11 @@ function GF138_車両依頼を同期_本体_(onlyRequest, testMode) {
       };
 
       const newRow = Math.max(2,drivers.getLastRow()+1);
+      if (productionFast) {
+        for (const [field,value] of Object.entries(data)) {
+          if (typeof value === 'string' && /^[=+\-@\t\r]/.test(value)) data[field] = "'" + value;
+        }
+      }
       行を書き込む_(drivers,newRow,data);
       SpreadsheetApp.flush();
 
@@ -650,7 +666,7 @@ function GF138_履歴を考慮して次のIDを発番_(drivers, history) {
     history.getRange(2, hh['DriverID'] + 1, history.getLastRow() - 1, 1)
       .getDisplayValues().forEach(r => { if (r[0]) used.add(String(r[0]).trim()); });
   }
-  for (let attempts = 0; attempts < 100000; attempts++, next++) {
+  for (let attempts = 0; attempts < 100000 && next < 800000; attempts++, next++) {
     const id = prefix + String(next).padStart(width, '0');
     if (!used.has(id)) {
       if (id !== candidate) console.warn('GF138: 過去の同期履歴で使用済みのIDを回避: ' + candidate + ' → ' + id);
@@ -686,12 +702,12 @@ function GF_FAST_接続準備() {
 }
 /** Existing vehicle-management doPost routes this production request here. */
 function GF_FAST_PROD_ドライバー受付_(e) {
-  const reply = ok => ContentService.createTextOutput(JSON.stringify({ok}))
+  const reply = (ok,driverId) => ContentService.createTextOutput(JSON.stringify({ok,driverId}))
     .setMimeType(ContentService.MimeType.JSON);
   try {
     const p = e && e.parameter || {};
     const secret = PropertiesService.getScriptProperties().getProperty('GF_FAST_PROD_DRIVER_SECRET') || '';
-    if (secret.length < 48 || p.secret !== secret || !/^[a-f0-9]{64}$/.test(p.request || ''))
+    if (secret.length < 48 || p.secret !== secret || !/^[a-f0-9]{64}$/.test(p.request || '') || !/^D\d{6}$/.test(p.driverId||''))
       return reply(false);
     const vehicle = 対象スプレッドシートを開く_();
     if (vehicle.getId() !== '17IzIUJeYQw3nO8GZsUSCgLfHVECNINZNkQdg38GW57o') return reply(false);
@@ -704,13 +720,14 @@ function GF_FAST_PROD_ドライバー受付_(e) {
     if (matches.length!==1 ||
         !/^GF-\d{14}-[A-F0-9]{12}$/.test(source.getRange(matches[0].getRow(),heading['受付番号']+1).getDisplayValue()))
       return reply(false);
-    GF138_車両依頼を同期_本体_(p.request);
+    GF138_車両依頼を同期_本体_(p.request,false,p.driverId);
     const log = vehicle.getSheetByName(GF138_LOG_SHEET);
     if (!log || log.getLastRow()<2) return reply(false);
     const h = GF138_headers_(log,GF138_LOG_HEADERS);
     const rows = log.getRange(2,1,log.getLastRow()-1,log.getLastColumn()).getDisplayValues()
       .filter(row=>row[h['受付識別子']]===p.request);
-    return reply(rows.length===1 && ['登録済','要確認'].includes(rows[0][h['処理状態']]));
+    return reply(rows.length===1 && rows[0][h['処理状態']]==='登録済' &&
+      rows[0][h['DriverID']]===p.driverId,p.driverId);
   } catch (_) {
     return reply(false);
   }

@@ -1,0 +1,31 @@
+function 次のIDを発番する_(シート, ID列名, 設定) {
+  const 列番号 = 列番号を取得する_(シート, ID列名);
+  const 最終行 = シート.getLastRow();
+  let 最大番号 = 0;
+  if (最終行 >= 2) {
+    const ID一覧 = シート
+      .getRange(2, 列番号, 最終行 - 1, 1)
+      .getDisplayValues()
+      .flat()
+      .map(v => String(v || '').trim());
+    const prefix = String(設定.接頭文字 || '');
+    const escapedPrefix = 正規表現用にエスケープする_(prefix);
+    const 正規表現 = new RegExp('^' + escapedPrefix + '(\\d+)$');
+    ID一覧.forEach(ID => {
+      const 一致 = ID.match(正規表現);
+      if (!一致) return;
+      const 番号 = Number(一致[1]);
+      if (ID列名 === 'DriverID' && 番号 >= 800000) return;
+      if (Number.isFinite(番号) && 番号 > 最大番号) 最大番号 = 番号;
+    });
+  }
+  if (ID列名 === 'DriverID') {
+    const 予約済み最大 = Number(PropertiesService.getScriptProperties().getProperty('GF_DRIVER_ID_RESERVED_MAX') || 0);
+    if (!Number.isSafeInteger(予約済み最大) || 予約済み最大 < 0 || 予約済み最大 >= 800000) {
+      throw new Error('GF_DRIVER_ID_RESERVED_MAX の設定を確認してください');
+    }
+    最大番号 = Math.max(最大番号, 予約済み最大);
+    if (最大番号 >= 799999) throw new Error('GAS側のDriverID発番範囲に空きがありません');
+  }
+  return 設定.接頭文字 + String(最大番号 + 1).padStart(設定.桁数, '0');
+}

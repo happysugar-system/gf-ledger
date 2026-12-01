@@ -31,8 +31,8 @@ Deno.serve(async (req) => {
   if (body.length > 512) return json(413, { error: "size" });
   let params;
   try { params = JSON.parse(body); } catch { return json(400, { error: "json" }); }
-  const { requestId, receipt, action, kind = "", sheetStatus = "", errorCode = "" } = params ?? {};
-  if (![requestId, receipt, action, kind, sheetStatus, errorCode].every((v) => typeof v === "string")) {
+  const { requestId, receipt, action, kind = "", sheetStatus = "", errorCode = "", driveFolderUrl = "" } = params ?? {};
+  if (![requestId, receipt, action, kind, sheetStatus, errorCode, driveFolderUrl].every((v) => typeof v === "string")) {
     return json(400, { error: "parameters" });
   }
   if (!/^[a-f0-9]{64}$/i.test(requestId) || !/^GF-[0-9]{14}-[A-F0-9]{12}$/i.test(receipt) ||
@@ -45,13 +45,13 @@ Deno.serve(async (req) => {
   if (!session) return json(404, { error: "session" });
   if (action === "payload") {
     const { data: intake, error: intakeError } = await db.from("gf_vehicle_fast_intake_jobs")
-      .select("receipt_id,intake_payload,line_user_id,sheet_status")
+      .select("receipt_id,intake_payload,registration_supplement,line_user_id,sheet_status,driver_id")
       .eq("request_key_hash", await requestKeyHash(requestId)).maybeSingle();
     if (intakeError) return json(503, { error: "intake_payload_lookup" });
-    if (!intake || intake.receipt_id !== receipt || !intake.intake_payload ||
+    if (!intake || intake.receipt_id !== receipt || !intake.intake_payload || !intake.driver_id ||
         intake.line_user_id !== session.line_user_id) return json(404, { error: "intake_payload_missing" });
-    return json(200, { ok: true, payload: intake.intake_payload, lineUserId: intake.line_user_id,
-      sheetStatus: intake.sheet_status });
+    return json(200, { ok: true, payload: {...intake.intake_payload,...intake.registration_supplement}, lineUserId: intake.line_user_id,
+      sheetStatus: intake.sheet_status, driverId: intake.driver_id });
   }
   if (action === "sheet_ack") {
     if (!["synced", "failed"].includes(sheetStatus) || errorCode.length > 100)
@@ -75,8 +75,22 @@ Deno.serve(async (req) => {
   if (action === "status") return json(200, {ok: true, residentMethod: session.resident_method});
   const storage = db.storage.from(bucket);
   if (action === "cleanup") {
+    if (!/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(driveFolderUrl))
+      return json(400, { error: "drive_folder_url" });
+    const { data: job, error: jobError } = await db.from("gf_vehicle_fast_intake_jobs")
+      .select("id,sheet_status,drive_status,drive_folder_url")
+      .eq("request_key_hash", await requestKeyHash(requestId)).eq("receipt_id", receipt).maybeSingle();
+    if (jobError) return json(503, { error: "cleanup_job_lookup" });
+    if (!job || job.sheet_status !== "synced") return json(409, { error: "sheet_not_synced" });
+    if (job.drive_status === "completed")
+      return job.drive_folder_url === driveFolderUrl ? json(200, { ok: true }) : json(409, { error: "folder_conflict" });
     const { error: removeError } = await storage.remove(files.map((file) => file!.object_path));
-    return removeError ? json(503, { error: "cleanup" }) : json(200, { ok: true });
+    if (removeError) return json(503, { error: "cleanup" });
+    const now = new Date().toISOString();
+    const { error: finishError } = await db.from("gf_vehicle_fast_intake_jobs").update({
+      drive_status: "completed", drive_folder_url: driveFolderUrl, transferred_at: now, updated_at: now,
+    }).eq("id", job.id);
+    return finishError ? json(503, { error: "cleanup_ack" }) : json(200, { ok: true });
   }
   const file = files.find((entry) => entry?.document_type === kind);
   if (!file) return json(400, { error: "document_type" });
