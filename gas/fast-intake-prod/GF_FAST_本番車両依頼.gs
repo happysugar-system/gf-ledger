@@ -29,16 +29,20 @@ function GF_FAST_PROD_API_(path, body, bearer) {
 
 function GF_FAST_PROD_受付番号_(requestId) {
   if (!/^[a-f0-9]{64}$/i.test(String(requestId||''))) throw Error('FAST_PROD_ENTRY');
-  const props=PropertiesService.getScriptProperties();
-  const key='GF_FAST_PROD_RECEIPT_'+requestId.toLowerCase();
-  const existing=String(props.getProperty(key)||'').trim();
-  if (/^GF-\d{14}-[A-F0-9]{12}$/.test(existing)) return existing;
-  const stamp=Utilities.formatDate(new Date(),'Asia/Tokyo','yyyyMMddHHmmss');
-  const digest=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,requestId.toLowerCase())
-    .slice(0,6).map(b=>(b&255).toString(16).padStart(2,'0')).join('').toUpperCase();
-  const receipt='GF-'+stamp+'-'+digest;
-  props.setProperty(key,receipt);
-  return receipt;
+  const lock=LockService.getScriptLock();
+  if (!lock.tryLock(5000)) throw Error('FAST_PROD_RECEIPT_BUSY');
+  try {
+    const props=PropertiesService.getScriptProperties();
+    const key='GF_FAST_PROD_RECEIPT_'+requestId.toLowerCase();
+    const existing=String(props.getProperty(key)||'').trim();
+    if (/^GF-\d{14}-[A-F0-9]{12}$/.test(existing)) return existing;
+    const stamp=Utilities.formatDate(new Date(),'Asia/Tokyo','yyyyMMddHHmmss');
+    const digest=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,requestId.toLowerCase())
+      .slice(0,6).map(b=>(b&255).toString(16).padStart(2,'0')).join('').toUpperCase();
+    const receipt='GF-'+stamp+'-'+digest;
+    props.setProperty(key,receipt);
+    return receipt;
+  } finally { lock.releaseLock(); }
 }
 
 function GF_FAST_PROD_仮保存_(user, requestId, receipt, method, files, intake) {
