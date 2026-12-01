@@ -67,3 +67,21 @@ Supabase `tgxrnrqxafytyqfwwsag` に非公開バケット `gf-vehicle-intake-prod
 受付番号と後処理キューはSupabaseアップロード前に控えるため、アップロード応答喪失時も同じフォーム `requestId` で再送・復旧する。Supabaseへの書類保存が確認できない場合は受付完了を返さない。Drive/PDF処理は受付レスポンス内では実行しない。
 
 この変更はGitHubの開発ブランチ上のコード変更のみ。GASへの貼付・デプロイ、Supabase Edge Functionの再デプロイ、スクリプトプロパティの変更、本番有効化は行っていない。
+
+## 2026-12-01: Supabase先行・受付レスポンスからSheetsを分離
+
+受付レスポンス内では、免許証・住民票（アップロード提出時）を非公開Supabase Storageへ保存し、検証完了後に受付フォームの入力情報も `gf_vehicle_fast_intake_jobs` へ保存する。受付番号は同じフォーム `requestId` に対してGAS Script Propertiesで固定する。
+
+**お客様への受付完了画面を返す前に行う処理**
+- LINE受付トークンの既存検証
+- 受付番号の予約
+- 必須ファイルのSupabaseアップロード・再読込検証
+- 入力情報のSupabase受付キュー保存
+
+**受付完了後のバックグラウンド処理**
+- Supabaseキューから入力情報を取得し、車両依頼受付・LINE受付管理へ反映
+- 既存GF138経由でドライバーマスターへ同期
+- Driveフォルダ作成・写真転送・PDF化・リンク反映
+- 失敗時はGASキューで再試行
+
+Supabase Edge FunctionのソースとDB migration、GASソースは開発ブランチに保存済み。実Supabaseへのmigration適用・Edge Function再デプロイ、GASへの貼付・トリガー有効化・デプロイはまだ行っていない。既存の本番受付経路を切り替える前に、検証用ダミー受付で全工程を確認すること。
