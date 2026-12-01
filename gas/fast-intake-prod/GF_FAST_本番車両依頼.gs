@@ -140,7 +140,6 @@ function GF_FAST_PROD_車両依頼送信_(e) {
     const props=PropertiesService.getScriptProperties();
     const key=GF_FAST_PROD_QUEUE+receipt;
     if (!props.getProperty(key)) props.setProperty(key,JSON.stringify(job));
-    GF_FAST_PROD_仮保存_(user,requestId,receipt,method,files);
     GF_FAST_PROD_仮保存_(user,requestId,receipt,method,files,{
       name:p.name,kana:p.kana,phone:p.phone,referrer:p.referrer,company:p.company,area:p.area,
       email:p.email,guarantorName:p.guarantorName,guarantorPhone:p.guarantorPhone,
@@ -150,7 +149,7 @@ function GF_FAST_PROD_車両依頼送信_(e) {
     return HtmlService.createHtmlOutput('<!doctype html><html lang="ja"><meta charset="utf-8">'+
       '<meta name="viewport" content="width=device-width,initial-scale=1"><title>受付完了</title>'+
       '<main style="font:16px system-ui;padding:24px;max-width:460px;margin:auto">'+
-      '<h1>受付が完了しました</h1><p>受付番号：'+saved.receipt+'</p>'+
+      '<h1>受付が完了しました</h1><p>受付番号：'+receipt+'</p>'+
       '<p>車両のご依頼ありがとうございます。担当者からのご案内をお待ちください。</p>'+
       '<h2>ドライバーマイページの初回登録</h2>'+
       '<p>LINE認証後、マイページの「新規の方はこちら」から登録してください。</p>'+
