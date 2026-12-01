@@ -310,6 +310,30 @@ window.addEventListener('DOMContentLoaded',async()=>{
     </span>
     <span class="arrow">›</span>
   </button>
+  <!-- 事故対応管理メニュー -->
+<button
+  data-tile="accident"
+  class="menu"
+  type="button"
+  onclick="openAccidentManagement()"
+  style="margin-top:16px">
+
+  <span class="menuIcon"
+        style="background:#fff0e5">
+    🚨
+  </span>
+
+  <span class="menuText">
+    <span class="menuTitle">
+      事故対応管理
+    </span>
+    <span class="menuSub">
+      事故受付・対応状況・履歴管理
+    </span>
+  </span>
+
+  <span class="arrow">›</span>
+</button>
   <button data-tile="owner" id="ownerAccessMenu" class="menu hidden" type="button" onclick="window.location.href='./reception-access-admin.html'" style="margin-top:16px">
     <span class="menuIcon">🔐</span><span class="menuText"><span class="menuTitle">スタッフ・権限管理</span><span class="menuSub">最高管理者専用｜スタッフ名・メール・権限</span></span><span class="arrow">›</span>
   </button>
