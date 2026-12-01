@@ -84,22 +84,22 @@ function GF_FAST_PROD_受付行_(job) {
 }
 
 function GF_FAST_PROD_シート受付確保_(job) {
-  try { return GF_FAST_PROD_受付行_(job); }
+  let rows=null;
+  try { rows=GF_FAST_PROD_受付行_(job); }
   catch (_) {
     const queued=JSON.parse(GF_FAST_PROD_転送API_('payload',job).getContentText());
-    if (queued.ok!==true) throw Error('FAST_PROD_INTAKE_PAYLOAD');
+    if (queued.ok!==true || !queued.payload || !queued.lineUserId) throw Error('FAST_PROD_INTAKE_PAYLOAD');
     const payload=Object.assign({},queued.payload,{
       bridge_request_id:job.requestId,bridge_receipt:job.receipt
     });
     const saved=GF_FAST_PROD_STORE_本番受付保存_(queued.lineUserId,payload);
     if (saved.receipt!==job.receipt) throw Error('FAST_PROD_RECEIPT_MISMATCH');
-    const rows=GF_FAST_PROD_受付行_(job);
-    GF_FAST_PROD_受付済_(job);
-    GF_FAST_PROD_転送API_('sheet_ack',job,'');
-    return rows;
+    rows=GF_FAST_PROD_受付行_(job);
   }
+  GF_FAST_PROD_受付済_(job);
+  GF_FAST_PROD_転送API_('sheet_ack',job,'');
+  return rows;
 }
-
 function GF_FAST_PROD_受付済_(job) {
   const lock=LockService.getScriptLock();
   lock.waitLock(10000);
