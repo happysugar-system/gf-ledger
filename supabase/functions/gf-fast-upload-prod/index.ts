@@ -154,8 +154,8 @@ Deno.serve(async req=>{
    }
    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(payload.email)||
       !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(payload.guarantorEmail)||
-      !/^[0-9+()- ]{9,20}$/.test(payload.phone)||
-      !/^[0-9+()- ]{9,20}$/.test(payload.guarantorPhone))return json(400,{error:"invalid_contact"});
+      !/^[0-9+() -]{9,20}$/.test(payload.phone)||
+      !/^[0-9+() -]{9,20}$/.test(payload.guarantorPhone))return json(400,{error:"invalid_contact"});
    const {data:docs,error:de}=await db.from("gf_fast_upload_documents_prod")
      .select("document_type").eq("session_id",session.id);
    if(de)return json(503,{error:"document_lookup_failed"});
