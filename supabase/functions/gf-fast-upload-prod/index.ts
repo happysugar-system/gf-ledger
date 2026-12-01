@@ -120,7 +120,7 @@ Deno.serve(async req=>{
    if(error.code!=="23505")return json(503,{error:"issue_failed"});
    const {data:existing,error:lookupError}=await db.from("gf_fast_upload_sessions_prod")
      .select("id,nonce,gas_receipt,line_user_id,resident_method").eq("request_key_hash",hash).maybeSingle();
-   if(lookupError||!existing||existing.gas_receipt!==b.receipt||existing.resident_method!==b.residentMethod)
+   if(lookupError||!existing||existing.gas_receipt!==b.receipt||existing.line_user_id!==b.lineUserId||existing.resident_method!==b.residentMethod)
      return json(409,{error:"session_identity_conflict"});
    const {data:renewed,error:renewError}=await db.from("gf_fast_upload_sessions_prod")
      .update({nonce:b.nonce,token_hash:tokenHash,expires_at:new Date(Date.now()+10*60*1000).toISOString()})
