@@ -32,7 +32,7 @@ function GF_FAST_PROD_受付番号_(requestId) {
   const props=PropertiesService.getScriptProperties();
   const key='GF_FAST_PROD_RECEIPT_'+requestId.toLowerCase();
   const existing=String(props.getProperty(key)||'').trim();
-  if (/^GF-\\d{14}-[A-F0-9]{12}$/.test(existing)) return existing;
+  if (/^GF-\d{14}-[A-F0-9]{12}$/.test(existing)) return existing;
   const stamp=Utilities.formatDate(new Date(),'Asia/Tokyo','yyyyMMddHHmmss');
   const digest=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,requestId.toLowerCase())
     .slice(0,6).map(b=>(b&255).toString(16).padStart(2,'0')).join('').toUpperCase();
@@ -357,7 +357,7 @@ function GF_FAST_PROD_STORE_本番受付保存_(lineUserId, p) {
     const stamp = Utilities.formatDate(now,'Asia/Tokyo','yyyyMMddHHmmss');
     const suppliedReceipt=String(p.bridge_receipt||'').trim();
     const receipt = suppliedReceipt || ('GF-' + stamp + '-' + suffix);
-    if (!/^GF-\\d{14}-[A-F0-9]{12}$/.test(receipt)) throw new Error('受付番号の形式が不正です');
+    if (!/^GF-\d{14}-[A-F0-9]{12}$/.test(receipt)) throw new Error('受付番号の形式が不正です');
     const lineReceipt = 'GFL-' + receipt.slice(3);
     if (GF_FAST_PROD_STORE_一致行_(req,1,receipt).length || GF_FAST_PROD_STORE_一致行_(line,1,lineReceipt).length) {
       throw new Error('受付番号が重複しました。再試行してください');
