@@ -830,5 +830,234 @@ grid.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;i
 window.addEventListener("pointerup",finish);window.addEventListener("pointercancel",finish);grid.addEventListener("contextmenu",e=>{if(editing||drag)e.preventDefault();});
 async function load(){let next=null;try{const {data}=await gfClient.auth.getUser();if(data.user)next="gf-menu-v1:"+data.user.id;}catch{}if(next===key)return;finish();setEdit(false);key=next;let order=[];if(key)try{const parsed=JSON.parse(localStorage.getItem(key)||"[]");if(Array.isArray(parsed))order=parsed;}catch{}apply(order);if(!key)return;const current=key,rev=++revision;try{const {data,error}=await gfClient.from("gf_staff_menu_layout_review").select("tile_order").eq("user_id",current.slice("gf-menu-v1:".length)).maybeSingle();if(error)throw error;if(key!==current||revision!==rev||drag)return;if(Array.isArray(data?.tile_order)){apply(data.tile_order);try{localStorage.setItem(key,JSON.stringify(data.tile_order));}catch{}}else if(order.length)save();}catch{edit.title="クラウド同期未完了・端末内の配置を使用";}}
 const wait=setInterval(()=>{if(!gfClient)return;clearInterval(wait);void load();gfClient.auth.onAuthStateChange(()=>setTimeout(load,0));},100);
-})();</script></body>
+})();</script><!-- GOLD FIRST 事故対応管理 -->
+<style>
+#gfAccidentOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: #f5f4f1;
+  overflow-y: auto;
+  color: #222;
+}
+
+#gfAccidentOverlay[hidden] {
+  display: none !important;
+}
+
+#gfAccidentHeader {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  background: #171717;
+  color: white;
+}
+
+#gfAccidentHeader strong {
+  color: #dab36e;
+}
+
+#gfAccidentClose {
+  padding: 10px 16px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: white;
+  color: #222;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#gfAccidentRoot {
+  max-width: 1000px;
+  margin: auto;
+  padding: 12px;
+}
+
+#gfAccidentRoot section {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 14px;
+  padding: 16px;
+  margin-top: 16px;
+}
+
+#gfAccidentRoot button {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid #ccc;
+  cursor: pointer;
+}
+
+#gfAccidentRoot button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+</style>
+
+<div id="gfAccidentOverlay" hidden>
+  <div id="gfAccidentHeader">
+    <div>
+      <strong>GOLD FIRST ONE</strong>
+      <div>事故対応管理</div>
+    </div>
+
+    <button
+      id="gfAccidentClose"
+      type="button"
+      onclick="closeAccidentManagement()">
+      ✕ 閉じる
+    </button>
+  </div>
+
+  <div id="gfAccidentRoot"></div>
+</div>
+
+<script>
+(() => {
+  let panel = null;
+  let opening = false;
+  let generation = 0;
+  let previousOverflow = '';
+  let authSubscription = null;
+
+  const overlay = document.getElementById(
+    'gfAccidentOverlay'
+  );
+
+  const root = document.getElementById(
+    'gfAccidentRoot'
+  );
+
+  window.closeAccidentManagement = function () {
+    generation++;
+
+    if (panel) {
+      panel.destroy();
+      panel = null;
+    }
+
+    if (authSubscription) {
+      authSubscription.unsubscribe();
+      authSubscription = null;
+    }
+
+    root.replaceChildren();
+
+    overlay.hidden = true;
+
+    document.body.style.overflow =
+      previousOverflow;
+
+    opening = false;
+  };
+
+  window.openAccidentManagement =
+    async function () {
+
+    if (opening || !overlay.hidden) return;
+
+    opening = true;
+
+    const current = ++generation;
+
+    try {
+      if (!gfClient) {
+        throw new Error(
+          'スタッフ認証の準備中です'
+        );
+      }
+
+      const { data, error } =
+        await gfClient.auth.getUser();
+
+      if (current !== generation) return;
+
+      if (error || !data?.user) {
+        throw new Error(
+          'スタッフ認証を確認できません'
+        );
+      }
+
+      // 検証専用APIでアクセス権限を確認
+      const access = await gfClient.rpc(
+        'gf_accident_read_test'
+      );
+
+      if (current !== generation) return;
+
+      if (access.error || !access.data?.case) {
+        throw new Error(
+          '事故管理の利用権限がありません'
+        );
+      }
+
+      previousOverflow =
+        document.body.style.overflow;
+
+      document.body.style.overflow = 'hidden';
+
+      overlay.hidden = false;
+
+      root.textContent =
+        '事故管理画面を読み込み中…';
+
+      const module = await import(
+        './integrations/accident/accident-panel.js'
+      );
+
+      if (current !== generation) return;
+
+      panel = module.mountAccidentPanel(
+        root,
+        gfClient
+      );
+
+      const listener =
+        gfClient.auth.onAuthStateChange(
+          (event, session) => {
+
+          if (
+            event === 'SIGNED_OUT' ||
+            (
+              session &&
+              session.user.id !== data.user.id
+            )
+          ) {
+            setTimeout(
+              window.closeAccidentManagement,
+              0
+            );
+          }
+        }
+      );
+
+      authSubscription =
+        listener.data.subscription;
+
+    } catch (error) {
+      if (current !== generation) return;
+
+      if (!overlay.hidden) {
+        window.closeAccidentManagement();
+      }
+
+      alert(
+        '事故管理を開けませんでした。\n' +
+        error.message
+      );
+
+    } finally {
+      if (current === generation) {
+        opening = false;
+      }
+    }
+  };
+})();
+</script>
+<!-- GOLD FIRST 事故対応管理 END --></body>
 </html>
