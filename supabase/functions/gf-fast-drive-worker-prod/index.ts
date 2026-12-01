@@ -31,18 +31,40 @@ Deno.serve(async (req) => {
   if (body.length > 512) return json(413, { error: "size" });
   let params;
   try { params = JSON.parse(body); } catch { return json(400, { error: "json" }); }
-  const { requestId, receipt, action, kind } = params ?? {};
-  if (![requestId, receipt, action, kind].every((v) => typeof v === "string")) {
+  const { requestId, receipt, action, kind = "", sheetStatus = "", errorCode = "" } = params ?? {};
+  if (![requestId, receipt, action, kind, sheetStatus, errorCode].every((v) => typeof v === "string")) {
     return json(400, { error: "parameters" });
   }
   if (!/^[a-f0-9]{64}$/i.test(requestId) || !/^GF-[0-9]{14}-[A-F0-9]{12}$/i.test(receipt) ||
-      !["read", "cleanup", "status"].includes(action)) return json(400, { error: "parameters" });
+      !["read", "cleanup", "status", "payload", "sheet_ack"].includes(action)) return json(400, { error: "parameters" });
   const db = createClient(url, key, { auth: { persistSession: false } });
   const { data: session, error } = await db.from("gf_fast_upload_sessions_prod")
-    .select("id,resident_method").eq("request_key_hash", await requestKeyHash(requestId))
+    .select("id,resident_method,line_user_id").eq("request_key_hash", await requestKeyHash(requestId))
     .eq("gas_receipt", receipt).maybeSingle();
   if (error) return json(503, { error: "session" });
   if (!session) return json(404, { error: "session" });
+  if (action === "payload") {
+    const { data: intake, error: intakeError } = await db.from("gf_vehicle_fast_intake_jobs")
+      .select("receipt_id,intake_payload,line_user_id,sheet_status")
+      .eq("request_key_hash", await requestKeyHash(requestId)).maybeSingle();
+    if (intakeError) return json(503, { error: "intake_payload_lookup" });
+    if (!intake || intake.receipt_id !== receipt || !intake.intake_payload ||
+        intake.line_user_id !== session.line_user_id) return json(404, { error: "intake_payload_missing" });
+    return json(200, { ok: true, payload: intake.intake_payload, lineUserId: intake.line_user_id,
+      sheetStatus: intake.sheet_status });
+  }
+  if (action === "sheet_ack") {
+    if (!["synced", "failed"].includes(sheetStatus) || errorCode.length > 100)
+      return json(400, { error: "sheet_status" });
+    const { error: ackError } = await db.from("gf_vehicle_fast_intake_jobs").update({
+      sheet_status: sheetStatus,
+      sheet_attempt_count: sheetStatus === "failed" ? undefined : undefined,
+      sheet_last_error: sheetStatus === "failed" ? (errorCode || "sheet_sync_failed") : null,
+      updated_at: new Date().toISOString()
+    }).eq("request_key_hash", await requestKeyHash(requestId)).eq("receipt_id", receipt);
+    if (ackError) return json(503, { error: "sheet_ack_failed" });
+    return json(200, { ok: true, sheetStatus });
+  }
   const { data: docs, error: lookupError } = await db.from("gf_fast_upload_documents_prod")
     .select("document_type,object_path,sha256,bytes").eq("session_id", session.id);
   if (lookupError) return json(503, { error: "documents" });
