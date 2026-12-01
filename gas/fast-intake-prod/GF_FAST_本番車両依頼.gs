@@ -93,7 +93,7 @@ function GF_FAST_PROD_シート受付確保_(job) {
     });
     const saved=GF_FAST_PROD_STORE_本番受付保存_(queued.lineUserId,payload);
     if (saved.receipt!==job.receipt) throw Error('FAST_PROD_RECEIPT_MISMATCH');
-    const rows=GF_FAST_PROD_シート受付確保_(job);
+    const rows=GF_FAST_PROD_受付行_(job);
     GF_FAST_PROD_受付済_(job);
     GF_FAST_PROD_転送API_('sheet_ack',job,'');
     return rows;
