@@ -1,0 +1,32 @@
+begin;
+do $$
+declare line text:='U'||replace(gen_random_uuid()::text,'-',''); id uuid:=gen_random_uuid(); r jsonb; n integer;
+begin
+ if exists(select 1 from public.gf_driver_match_master_prod where driver_id='D999981') then raise exception 'Fixture collision';end if;
+ insert into public.gf_driver_match_master_prod(driver_id,full_name,name_key,phone_number,email) values('D999981','GF156 rollback test','gf156rollback','09000000001','before@example.invalid');
+ insert into public.gf_line_auth_identities(line_user_id) values(line);
+ insert into public.gf_line_auth_role_links(line_user_id,role_type,subject_id,status,verified_at) values(line,'driver','D999981','active',now());
+ r:=public.gf_contact_change_save(id,'D999981','line','U'||repeat('0',32),'09000000002','after@example.invalid','09000000001','before@example.invalid');
+ if r->>'error'<>'forbidden' then raise exception 'identity check failed: %',r;end if;
+ r:=public.gf_contact_change_save(id,'D999981','line',line,'09000000002','after@example.invalid','09000000999','before@example.invalid');
+ if r->>'error'<>'conflict' then raise exception 'CAS failed: %',r;end if;
+ r:=public.gf_contact_change_save(id,'D999981','line',line,'090-0000-0002','after@example.invalid','09000000001','before@example.invalid');
+ if r->>'status'<>'saved' then raise exception 'save failed: %',r;end if;
+ r:=public.gf_contact_change_save(id,'D999981','line',line,'09000000002','after@example.invalid','09000000001','before@example.invalid');
+ if r->>'status'<>'saved' then raise exception 'idempotent retry failed: %',r;end if;
+ select count(*) into n from public.gf_mypage_contact_change_requests where driver_id='D999981';if n<>1 then raise exception 'duplicate request';end if;
+ r:=public.gf_contact_change_save(gen_random_uuid(),'D999981','sheet',null,'09000000003','sheet@example.invalid','09000000002','after@example.invalid');
+ if r->>'error'<>'pending' then raise exception 'pending overwrite permitted: %',r;end if;
+ update public.gf_driver_match_master_prod set phone_number='09000000001' where driver_id='D999981';
+ if (select phone_number from public.gf_driver_match_master_prod where driver_id='D999981')<>'09000000002' then raise exception 'stale projection reverted contact';end if;
+ r:=public.gf_contact_change_ack(id);if r->>'status'<>'recorded' then raise exception 'ack failed: %',r;end if;
+ r:=public.gf_contact_change_ack(id);if r->>'status'<>'already_recorded' then raise exception 'ack retry failed: %',r;end if;
+ id:=gen_random_uuid();
+ r:=public.gf_contact_change_save(id,'D999981','sheet',null,'09000000003','','09000000002','after@example.invalid');
+ if r->>'status'<>'saved' then raise exception 'reverse sync failed: %',r;end if;
+ if (select email from public.gf_driver_match_master_prod where driver_id='D999981') is not null then raise exception 'email clear failed';end if;
+ if not exists(select 1 from public.gf_mypage_contact_change_requests where driver_id='D999981' and previous_phone='09000000002' and previous_email='after@example.invalid' and clear_email) then raise exception 'history missing';end if;
+ if has_function_privilege('anon','public.gf_contact_change_save(uuid,text,text,text,text,text,text,text)','EXECUTE') or has_function_privilege('authenticated','public.gf_contact_change_ack(uuid)','EXECUTE') then raise exception 'RPC exposed';end if;
+end $$;
+rollback;
+select 'PASS: identity, CAS, atomic history, idempotency, pending guard, stale projection, ack retry, sheet reverse, email clear, permissions; fixture rolled back' as result;
