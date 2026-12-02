@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {stripTypeScriptTypes} from 'node:module';
 const read=n=>readFileSync(new URL(n,import.meta.url),'utf8');
 const line='U'+'a'.repeat(32),id='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 function api({links=[{subject_id:'D999981'}],rpc={status:'saved'},lineOK=true}={}){
@@ -36,3 +37,16 @@ test('GAS detects concurrent sheet modification before writes',()=>{const f=gasF
 test('sheet edits produce durable idempotent reverse request',()=>{const f=gasFixture();f.ledger.rows[0].email='sheet@example.invalid';f.fail(true);f.ctx.GF156_reverse_(f.ctx.GF156_tables_(f.ss),new Set());const p=JSON.parse(f.props.GF156_RETRY_D999981);assert.equal(p.email,'sheet@example.invalid');f.fail(false);f.ctx.GF156_reverse_(f.ctx.GF156_tables_(f.ss),new Set());assert.equal(f.acks[0].id,f.acks[1].id);});
 test('conflicting edits in master and ledger are preserved',()=>{const f=gasFixture();f.master.rows[0].email='one@example.invalid';f.ledger.rows[0].email='two@example.invalid';const r=f.ctx.GF156_reverse_(f.ctx.GF156_tables_(f.ss),new Set());assert.equal(r.conflicts,1);assert.equal(f.acks.length,0);});
 test('email clearing propagates to sheets',()=>{const f=gasFixture();f.req.requested_email=null;f.req.clear_email=true;f.apply();assert.equal(f.master.rows[0].email,'');assert.equal(f.ledger.rows[0].email,'');});
+
+function staffFixture(enabled=true,confirmed='D999981'){
+ let handler;const master={driver_id:'D999981',phone_number:'09000000002',email:'new@example.invalid'};
+ const db={auth:{getUser:async()=>({data:{user:{email:'staff@example.invalid'}},error:null})},from(table){const c={};for(const op of ['select','eq','in','order','limit'])c[op]=()=>c;
+ c.maybeSingle=async()=>({data:table==='gf_reception_access'?{enabled,role:'staff'}:master,error:null});c.then=resolve=>resolve({data:table==='gf_driver_match_master_prod'?[master]:[{line_receipt_id:'R1',status:'対応中',version:1}],error:null});return c;}};
+ const ctx={console,Response,TextEncoder,URLSearchParams,createClient:()=>db,Deno:{serve:f=>handler=f,env:{get:()=> 'configured'}},fixtureSheets:async(_,range)=>range.includes('LINE受付管理')?{values:[['受付ID','受付種別','DriverID'],['R1','車両依頼','D999981']]}:{values:[['LINE受付ID','確認DriverID','電話番号','契約者メールアドレス'],['R1',confirmed,'09000000001','old@example.invalid']]}};
+ const source=stripTypeScriptTypes(read('gf-line-reception-admin.ts'),{mode:'transform'}).replace(/^import.*$/mg,'');vm.runInNewContext(source+'\ngoogleToken=async()=>"token";sheetRequest=fixtureSheets;',ctx);
+ return async action=>{const r=await handler(new Request('https://example.invalid',{method:'POST',headers:{origin:'https://happysugar-system.github.io',authorization:'Bearer staff-token'},body:JSON.stringify({action,receipt_id:'R1'})}));return {status:r.status,body:await r.json()};};
+}
+test('staff details show latest contact from driver master',async()=>{const r=await staffFixture()('detail');assert.equal(r.status,200);assert.equal(r.body.詳細.電話番号,'09000000002');assert.equal(r.body.詳細.契約者メールアドレス,'new@example.invalid');});
+test('staff list shows latest contact without changing workflow state',async()=>{const r=await staffFixture()('list');assert.equal(r.status,200);assert.equal(r.body.一覧[0].契約者メールアドレス,'new@example.invalid');assert.equal(r.body.一覧[0].ステータス,'対応中');});
+test('staff permission remains required',async()=>assert.equal((await staffFixture(false)('detail')).status,403));
+test('conflicting receipt DriverIDs never overlay another driver contact',async()=>{const r=await staffFixture(true,'D000002')('detail');assert.equal(r.body.詳細.電話番号,'09000000001');});

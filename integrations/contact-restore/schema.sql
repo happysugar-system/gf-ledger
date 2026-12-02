@@ -94,3 +94,5 @@ begin
 end $$;
 revoke all on function public.gf_contact_change_ack(uuid) from public,anon,authenticated;
 grant execute on function public.gf_contact_change_ack(uuid) to service_role;
+
+create unique index if not exists gf_contact_one_pending_per_driver on public.gf_mypage_contact_change_requests(driver_id) where processed_at is null and status in ('pending','approved');
