@@ -168,6 +168,24 @@ Deno.serve(async req=>{
    return respond(200,{success:true,row});
   }catch(e){console.error("shift_staff_operation",e instanceof Error?e.message:"unknown");return respond(503,{error:"shift_staff_operation_unavailable"});}
  }
+ if(input.action==="save"){
+  const record=input.record||{},id=clean(record["受付ID"]),expected=record["受付保存バージョン"];
+  if(!id||id.length>150||typeof expected!=="string")return respond(400,{error:"invalid_reception_id_or_version"});
+  const status=clean(record["ステータス"]),assignee=clean(record["担当者"]),memo=clean(record["対応メモ"]);
+  if(!["未対応","受付済","対応中","確認待ち","完了"].includes(status)||assignee.length>150||memo.length>4000)return respond(400,{error:"invalid_reception_fields"});
+  const {data:current,error:readError}=await db.from("gf_reception_staff_state").select("*").eq("line_receipt_id",id).maybeSingle();
+  if(readError)return respond(503,{error:"staff_state_read_failed"});
+  if(!current)return respond(409,{error:"reception_reload_required"});
+  if(current.status===status&&current.assignee===assignee&&current.memo===memo)return respond(200,{成功:true,受付保存バージョン:current.version,スプシ反映待ち:current.sheet_pending});
+  if(current.version!==expected)return respond(409,{error:"reception_changed_reload"});
+  const markers=String(current.memo||"").match(/GF218_REQ:[a-f0-9]{64}/gi)||[];
+  if(markers.some((m:string)=>!memo.includes(m)))return respond(409,{error:"system_marker_missing"});
+  const version=crypto.randomUUID();
+  const {data:saved,error}=await db.from("gf_reception_staff_state").update({status,assignee,memo,version,sheet_pending:true,updated_at:new Date().toISOString()}).eq("line_receipt_id",id).eq("version",expected).select("version").maybeSingle();
+  if(error)return respond(503,{error:"staff_state_save_failed"});
+  if(!saved)return respond(409,{error:"reception_changed_reload"});
+  return respond(200,{成功:true,受付保存バージョン:version,スプシ反映待ち:true});
+ }
  if(!Deno.env.get("GF_GOOGLE_SERVICE_ACCOUNT_JSON")||!Deno.env.get("GF_LINE_RECEPTION_SHEET_ID"))return respond(503,{error:"sheets_adapter_not_configured"});
  try{
   const token=await googleToken();
@@ -179,6 +197,23 @@ Deno.serve(async req=>{
      db.from("gf_driver_vehicle_progress").select("driver_id,vehicle_id,stage").limit(500)
    ]);
    if(vehicleError||progressError)return respond(503,{error:"progress_list_failed"});
+   const ids=rows.map(x=>x.value["受付ID"]).filter(Boolean);
+   if(new Set(ids).size!==ids.length)return respond(409,{error:"reception_id_not_unique"});
+   const states=new Map<string,any>();
+   for(let offset=0;offset<ids.length;offset+=100){
+     const batch=ids.slice(offset,offset+100);
+     const {data:existing,error}=await db.from("gf_reception_staff_state").select("*").in("line_receipt_id",batch);
+     if(error)return respond(503,{error:"staff_state_read_failed"});
+     for(const state of existing||[])states.set(state.line_receipt_id,state);
+     const seeds=rows.filter(x=>batch.includes(x.value["受付ID"])&&!states.has(x.value["受付ID"])).map(({value:v})=>({line_receipt_id:v["受付ID"],status:v["ステータス"]||"未対応",assignee:v["担当者"]||"",memo:v["対応メモ"]||"",sheet_pending:false}));
+     if(seeds.length){
+       const {error:seedError}=await db.from("gf_reception_staff_state").upsert(seeds,{onConflict:"line_receipt_id",ignoreDuplicates:true});
+       if(seedError)return respond(503,{error:"staff_state_seed_failed"});
+       const {data:seeded,error:reloadError}=await db.from("gf_reception_staff_state").select("*").in("line_receipt_id",batch);
+       if(reloadError)return respond(503,{error:"staff_state_read_failed"});
+       for(const state of seeded||[])states.set(state.line_receipt_id,state);
+     }
+   }
    const vehicleById=new Map((vehicles||[]).map(v=>[v.vehicle_id,v.vehicle_data]));
    const progressByVehicle=new Map((progress||[]).map(p=>[p.vehicle_id,p]));
    const handled=new Set(["手配済み","車両手配済み","名義変更前","名義変更準備中","名義変更中","名義変更済み"]);
@@ -189,7 +224,7 @@ Deno.serve(async req=>{
     const stage=assignmentMatches
       ? (entry?.driver_id===value.DriverID?clean(entry.stage):"")||clean(vehicle?.["管理区分"])
       : "";
-    return {...value,車両進捗:stage,手配済み履歴:handled.has(stage)?"YES":""};
+    const state=states.get(value["受付ID"]); return {...value,...(state?{ステータス:state.status,担当者:state.assignee,対応メモ:state.memo,受付保存バージョン:state.version,スプシ反映待ち:state.sheet_pending?"YES":""}:{}),車両進捗:stage,手配済み履歴:handled.has(stage)?"YES":""};
    })});
   }
   if(input.action==="detail"){
@@ -401,23 +436,6 @@ Deno.serve(async req=>{
    if(!saved)return respond(409,{error:"contract_changed_reload"});
    return respond(200,{成功:true,契約状況:desired,契約更新日時:now,スプシ反映待ち:true});
   }
-  const record=input.record||{},id=clean(record["受付ID"]);
-  if(!id||id.length>150)return respond(400,{error:"invalid_reception_id"});
-  const matches=rows.filter(x=>x.value["受付ID"]===id);
-  if(matches.length!==1)return respond(409,{error:"reception_id_not_unique"});
-  const status=clean(record["ステータス"]);
-  if(!["未対応","受付済","対応中","確認待ち","完了"].includes(status))return respond(400,{error:"invalid_status"});
-  const head=(sheet.values?.[0]||[]).map(clean);
-  for(const k of ["ステータス","担当者","対応メモ"])if(!head.includes(k))return respond(503,{error:"required_column_missing"});
-  const updates=[["ステータス",status],["担当者",clean(record["担当者"])],["対応メモ",clean(record["対応メモ"])]];
-  if(updates[1][1].length>150||updates[2][1].length>4000)return respond(400,{error:"field_too_long"});
-  // Avoid cross-row writes and preserve every unrelated column.
-  // Sheets API batchUpdate does not provide compare-and-swap: callers should serialize writes per ID.
-  const sheetId=Deno.env.get("GF_LINE_RECEPTION_SHEET_ID")!;
-  const data=updates.map(([name,value])=>({range:"'LINE受付管理'!"+col(head.indexOf(name))+matches[0].index,values:[[value]]}));
-  const endpoint="https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(sheetId)+"/values:batchUpdate";
-  const res=await fetch(endpoint,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({valueInputOption:"RAW",data})});
-  if(!res.ok)throw Error("google_sheets_write_failed_"+res.status);
-  return respond(200,{成功:true});
+  return respond(400,{error:"invalid_action"});
  }catch(e){const message=e instanceof Error?e.message:"unknown_error";console.error("gf-line-reception-admin",message);return respond(503,{error:message.startsWith("sheets_adapter_not_configured")?"sheets_adapter_not_configured":"sheets_operation_failed"});}
 });
