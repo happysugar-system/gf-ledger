@@ -4,6 +4,16 @@ on:
     paths:
       - 'line-reception-admin.html'
       - 'tests/reception-contract.test.mjs'
+      - 'tests/reception-receipt-progress-projection.test.mjs'
+      - 'integrations/gas/GF_ReceptionReceiptProgressProjection.gs'
+      - 'integrations/gas/GF_ReceptionContractProjection.gs'
+      - 'supabase/functions/gf-vehicle-progress-admin/index.ts'
+      - 'supabase/migrations/20261202140500_gf_reception_progress_sheet_projection.sql'
+      - 'tests/reception-receipt-progress-projection.test.mjs'
+      - 'integrations/gas/GF_ReceptionReceiptProgressProjection.gs'
+      - 'integrations/gas/GF_ReceptionContractProjection.gs'
+      - 'supabase/functions/gf-vehicle-progress-admin/index.ts'
+      - 'supabase/migrations/20261202140500_gf_reception_progress_sheet_projection.sql'
       - '.github/workflows/reception-tests.yml'
   pull_request:
     paths:
@@ -21,4 +31,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/reception-contract.test.mjs
+      - run: node --test tests/reception-contract.test.mjs tests/reception-receipt-progress-projection.test.mjs
