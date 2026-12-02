@@ -20,28 +20,46 @@ Deno.serve(async req=>{
  if(staffError)return send(503,{error:"staff_lookup_failed"});
  if(!staff?.enabled)return send(403,{error:"not_authorized"});
  let body:any;try{body=await req.json()}catch{return send(400,{error:"invalid_json"})}
- if(!["list","save"].includes(body?.action))return send(400,{error:"invalid_action"});
+ if(!["list","read","save"].includes(body?.action))return send(400,{error:"invalid_action"});
  if(body.action==="list"){
    const {data:vehicles,error:ve}=await db.from("gf_vehicles").select("vehicle_id,vehicle_number,vehicle_data").order("vehicle_number").limit(500);
    const {data:progress,error:pe}=await db.from("gf_driver_vehicle_progress").select("*").limit(500);
    if(ve||pe)return send(503,{error:"progress_list_failed"});
-   return send(200,{vehicles:(vehicles||[]).map(v=>({vehicle_id:v.vehicle_id,vehicle_number:v.vehicle_number,driver_id:clean(v.vehicle_data?.DriverID)})).filter(v=>/^D\d{6}$/.test(v.driver_id)),progress:progress||[]});
+   return send(200,{vehicles:(vehicles||[]).map(v=>({vehicle_id:v.vehicle_id,vehicle_number:v.vehicle_number,driver_id:clean(v.vehicle_data?.DriverID)})).filter(v=>/^D\d{6,7}$/.test(v.driver_id)),progress:progress||[]});
  }
- const driverId=clean(body.driver_id),vehicleId=clean(body.vehicle_id),stage=clean(body.stage);
- if(!/^D\d{6}$/.test(driverId)||!vehicleId||vehicleId.length>100||!STAGES.includes(stage)||!validDate(body.delivery_available_date)||!validDate(body.delivery_confirmed_date))return send(400,{error:"invalid_progress"});
- const [{data:vehicles,error:ve},{data:assignments,error:assignError},{data:apps,error:ae}]=await Promise.all([
- db.from("gf_vehicles").select("vehicle_id,vehicle_data").eq("vehicle_id",vehicleId).limit(2),
- db.from("gf_vehicles").select("vehicle_id").eq("vehicle_data->>DriverID",driverId).limit(2),
- db.from("gf_mypage_applications_prod").select("contract_status,updated_at").eq("driver_id",driverId).order("updated_at",{ascending:false}).limit(1)
+ const driverId=clean(body.driver_id), requestedVehicle=clean(body.vehicle_id);
+ const receiptId=clean(body.receipt_id), stage=clean(body.stage);
+ if(!/^D\d{6,7}$/.test(driverId)||receiptId.length>150||requestedVehicle.length>100||
+   (!receiptId&&(!requestedVehicle||body.action==="read")))return send(400,{error:"invalid_progress"});
+ if(body.action==="save"&&(!STAGES.includes(stage)||!validDate(body.delivery_available_date)||
+    !validDate(body.delivery_confirmed_date)))return send(400,{error:"invalid_progress"});
+
+ const applications=db.from("gf_mypage_applications_prod").select("receipt_id,contract_status")
+   .eq("driver_id",driverId);
+ const [{data:apps,error:ae},{data:assignments,error:assignError},{data:current,error:ce}]=await Promise.all([
+   (receiptId?applications.eq("receipt_id",receiptId):applications).limit(2),
+   db.from("gf_vehicles").select("vehicle_id").eq("vehicle_data->>DriverID",driverId).limit(2),
+   db.from("gf_driver_vehicle_progress").select("*").eq("driver_id",driverId).maybeSingle()
  ]);
- if(ve||assignError||ae)return send(503,{error:"progress_validation_unavailable"});
- if(vehicles?.length!==1||clean(vehicles[0].vehicle_data?.DriverID)!==driverId)return send(409,{error:"vehicle_driver_link_mismatch"});
- // A driver can have historical vehicles. Never guess which one receives MyPage progress.
- if(assignments?.length!==1||assignments[0].vehicle_id!==vehicleId)return send(409,{error:"multiple_vehicles_need_review"});
- if(!apps?.length||!["契約完了","契約締結済","契約締結済み"].includes(clean(apps[0].contract_status)))return send(409,{error:"contract_not_completed"});
- const {data:current,error:ce}=await db.from("gf_driver_vehicle_progress").select("*").eq("driver_id",driverId).maybeSingle();
- if(ce)return send(503,{error:"progress_read_failed"});
- if(current?.vehicle_id && current.vehicle_id!==vehicleId)return send(409,{error:"vehicle_reassignment_needs_review"});
+ if(ae||assignError||ce)return send(503,{error:"progress_validation_unavailable"});
+ if(apps?.length!==1)return send(409,{error:"receipt_driver_link_mismatch"});
+ const verifiedReceipt=apps[0].receipt_id;
+ if(!["契約完了","契約締結済","契約締結済み"].includes(clean(apps[0].contract_status)))
+   return send(409,{error:"contract_not_completed"});
+ if(!assignments||assignments.length>1)return send(409,{error:"multiple_vehicles_need_review"});
+ const vehicleId=requestedVehicle||null;
+ if(vehicleId!==(assignments[0]?.vehicle_id??null))return send(409,{error:"vehicle_driver_link_mismatch"});
+ if(current?.receipt_id&&current.receipt_id!==verifiedReceipt)
+   return send(409,{error:"progress_belongs_to_another_receipt"});
+ if(current?.vehicle_id&&current.vehicle_id!==vehicleId)
+   return send(409,{error:"vehicle_reassignment_needs_review"});
+ if(current&&!current.receipt_id){
+   const {count,error}=await db.from("gf_mypage_applications_prod").select("receipt_id",{count:"exact",head:true})
+     .eq("driver_id",driverId);
+   if(error)return send(503,{error:"progress_validation_unavailable"});
+   if(count!==1)return send(409,{error:"legacy_progress_needs_review"});
+ }
+ if(body.action==="read")return send(200,{progress:current});
  const available=body.delivery_available_date||null,confirmed=body.delivery_confirmed_date||null;
  if(available&&confirmed&&confirmed<available)return send(400,{error:"confirmed_before_available"});
  // Prevent two staff sessions from silently overwriting each other.
@@ -54,7 +72,7 @@ Deno.serve(async req=>{
    for(const k of Object.keys(dates))if(STAGES.indexOf(k)>stageIndex)delete dates[k];
    dates[stage]=new Date().toISOString();
  }
- const update={vehicle_id:vehicleId,stage,stage_dates:dates,delivery_available_date:available,delivery_confirmed_date:confirmed,updated_at:new Date().toISOString()};
+ const update={receipt_id:verifiedReceipt,vehicle_id:vehicleId,ledger_pending:vehicleId!==null,reception_sheet_pending:true,stage,stage_dates:dates,delivery_available_date:available,delivery_confirmed_date:confirmed,updated_at:new Date().toISOString()};
  let saved:any=null,saveError:any=null;
  if(current){
    const result=await db.from("gf_driver_vehicle_progress").update(update)
