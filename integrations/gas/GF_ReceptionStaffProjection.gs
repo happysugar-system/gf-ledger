@@ -1,6 +1,6 @@
 function GF_ReceptionStaffProjection() {
   const props = PropertiesService.getScriptProperties();
-  if (props.getProperty('GF_RECEPTION_PROJECTION_ENABLED') !== 'YES') return;
+  if (props.getProperty('GF_RECEPTION_STAFF_SYNC_ENABLED') !== 'YES') return;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
   try {

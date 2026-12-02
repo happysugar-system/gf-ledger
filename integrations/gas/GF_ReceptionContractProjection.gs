@@ -138,8 +138,7 @@ function GF_ReceptionVehicleProgressProjection() {
 
 /** 車両台帳のスプレッドシートにインストール型編集トリガーとして登録する。 */
 function GF_ReceptionLedgerProgressEdited(event) {
-  if (!event || event.range.getSheet().getName() !== '車両台帳' || event.range.getLastRow() < 2 ||
-      event.range.getColumn() > 2 || event.range.getLastColumn() < 2) return;
+  if (!event || event.range.getSheet().getName() !== '車両台帳' || event.range.getLastRow() < 2) return;
   const properties = PropertiesService.getScriptProperties();
   if (properties.getProperty('GF_RECEPTION_PROJECTION_ENABLED') !== 'YES') return;
   if (event.source.getId() !== LINE車両管理ブックを開く_().getId()) return;
@@ -151,29 +150,59 @@ function GF_ReceptionLedgerProgressEdited(event) {
     if (headers[1] !== '管理区分') throw Error('台帳B列の見出しを確認してください');
     const required = ['VehicleID', 'DriverID'];
     if (required.some(key => headers.indexOf(key) < 0 || headers.indexOf(key) !== headers.lastIndexOf(key))) throw Error('台帳のID列を確認してください');
+    const edited = index => index >= 0 && index + 1 >= event.range.getColumn() &&
+      index + 1 <= event.range.getLastColumn();
+    const plannedColumn = headers.indexOf(headers.includes('納車予定日') ? '納車予定日' : '納車可能日');
+    const confirmedColumn = headers.indexOf('納車確定日');
+    if (![1, plannedColumn, confirmedColumn].some(edited)) return;
+    for (const index of [plannedColumn, confirmedColumn].filter(edited)) {
+      if (headers.lastIndexOf(headers[index]) !== index) throw Error('納車日列が重複しています');
+    }
     const request = GF_ReceptionRest_(properties, 'gf_driver_vehicle_progress');
     const stages = {
       '車両準備中': '車両準備中', '手配済み': '車両手配済み', '車両手配済み': '車両手配済み',
       '名義変更前': '名義変更前', '名義変更準備中': '名義変更中', '名義変更中': '名義変更中', '名義変更済み': '名義変更済み'
     };
     const start = Math.max(2, event.range.getRow());
-    const rows = sheet.getRange(start, 1, event.range.getLastRow() - start + 1, headers.length).getDisplayValues();
+    const rows = sheet.getRange(start, 1, event.range.getLastRow() - start + 1, headers.length).getValues();
+    const zone = sheet.getParent().getSpreadsheetTimeZone();
+    const readDate = value => {
+      if (value === '') return null;
+      if (value instanceof Date) return Utilities.formatDate(value, zone, 'yyyy-MM-dd');
+      const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(String(value).trim());
+      if (!match) throw Error('納車日は日付で入力してください');
+      const iso = match[1] + '-' + match[2].padStart(2, '0') + '-' + match[3].padStart(2, '0');
+      const parsed = new Date(iso);
+      if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10) !== iso) throw Error('納車日が無効です');
+      return iso;
+    };
     for (const row of rows) {
       const driver = row[headers.indexOf('DriverID')], vehicle = row[headers.indexOf('VehicleID')];
-      const stage = stages[row[1]];
-      if (!driver || !vehicle || !stage) continue;
+      if (!driver || !vehicle) continue;
       const identity = 'driver_id=eq.' + encodeURIComponent(driver) + '&vehicle_id=eq.' + encodeURIComponent(vehicle);
-      const [current] = request('select=stage,stage_dates,updated_at,ledger_pending&' + identity);
-      // Existing assignment and vehicle sync populate the initial progress. Never infer a new assignment from an edit.
-      if (!current || current.stage === stage) continue;
-      if (current.ledger_pending) throw Error('受付アプリから台帳への反映が保留中です');
+      const [current] = request('select=stage,stage_dates,delivery_available_date,delivery_confirmed_date,updated_at,ledger_pending&' + identity);
+      // Existing assignment and vehicle sync populate the initial progress.
+      if (!current) continue;
+      const changes = {};
       const now = new Date().toISOString();
-      const stageOrder = ['車両準備中','車両手配済み','名義変更前','名義変更中','名義変更済み'];
-      const stageDates = Object.fromEntries(Object.entries(current.stage_dates || {})
-        .filter(([key]) => stageOrder.indexOf(key) <= stageOrder.indexOf(stage)));
-      stageDates[stage] = now;
+      const stage = edited(1) && row[1] ? stages[row[1]] : current.stage;
+      if (!stage) throw Error('管理区分が無効です');
+      if (current.stage !== stage) {
+        const stageOrder = ['車両準備中','車両手配済み','名義変更前','名義変更中','名義変更済み'];
+        const stageDates = Object.fromEntries(Object.entries(current.stage_dates || {})
+          .filter(([key]) => stageOrder.indexOf(key) <= stageOrder.indexOf(stage)));
+        stageDates[stage] = now;
+        Object.assign(changes, {stage, stage_dates:stageDates});
+      }
+      for (const [index,key] of [[plannedColumn,'delivery_available_date'],[confirmedColumn,'delivery_confirmed_date']]) {
+        if (!edited(index)) continue;
+        const date = readDate(row[index]);
+        if (date !== current[key]) changes[key] = date;
+      }
+      if (!Object.keys(changes).length) continue;
+      if (current.ledger_pending) throw Error('受付アプリから台帳への反映が保留中です');
       request(identity + '&ledger_pending=is.false&updated_at=eq.' + encodeURIComponent(current.updated_at),
-        { stage, stage_dates: stageDates, reception_sheet_pending: true, updated_at: now });
+        {...changes, reception_sheet_pending: true, updated_at: now});
       if (!request('select=driver_id&updated_at=eq.' + encodeURIComponent(now) + '&' + identity).length)
         throw Error('進捗が競合しました。台帳の編集内容を確認してください');
     }

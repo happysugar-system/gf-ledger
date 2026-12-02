@@ -43,9 +43,12 @@ function GF_ReceptionReceiptProgressProjection() {
         const linked = l.rows.map((row,index) => ({row,index}))
           .filter(x => x.row[l.col('受付種別')] === '車両依頼' &&
             x.row[l.col('DriverID')] === progress.driver_id);
-        // 同じドライバーの旧受付を推測で更新しない。必ず受付IDを一意に確定する。
-        if (linked.length !== 1) throw Error('受付IDを一意に特定できません');
-        const master = linked[0];
+        // 車両IDまで一致する受付を優先し、同じドライバーの旧受付を誤更新しない。
+        const vehicleColumn = l.col('VehicleID');
+        const exact = vehicleColumn < 0 ? [] : linked.filter(x => x.row[vehicleColumn] === progress.vehicle_id);
+        const candidates = exact.length ? exact : linked;
+        if (candidates.length !== 1) throw Error('受付IDを一意に特定できません');
+        const master = candidates[0];
         const lineReceiptId = master.row[l.col('受付ID')];
         if (!lineReceiptId || (l.col('VehicleID') >= 0 &&
           master.row[l.col('VehicleID')] && master.row[l.col('VehicleID')] !== progress.vehicle_id))

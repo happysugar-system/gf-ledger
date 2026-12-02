@@ -5,6 +5,8 @@ on:
       - 'line-reception-admin.html'
       - 'tests/reception-contract.test.mjs'
       - 'tests/reception-staff-save.test.mjs'
+      - 'tests/reception-staff-reverse.test.mjs'
+      - 'integrations/gas/GF_ReceptionStaffReverse.gs'
       - 'supabase/functions/gf-line-reception-admin/index.ts'
       - 'integrations/gas/GF_ReceptionStaffProjection.gs'
       - 'tests/reception-receipt-progress-projection.test.mjs'
@@ -18,6 +20,8 @@ on:
       - 'line-reception-admin.html'
       - 'tests/reception-contract.test.mjs'
       - 'tests/reception-staff-save.test.mjs'
+      - 'tests/reception-staff-reverse.test.mjs'
+      - 'integrations/gas/GF_ReceptionStaffReverse.gs'
       - 'supabase/functions/gf-line-reception-admin/index.ts'
       - 'integrations/gas/GF_ReceptionStaffProjection.gs'
       - 'tests/reception-receipt-progress-projection.test.mjs'
@@ -37,4 +41,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/reception-contract.test.mjs tests/reception-receipt-progress-projection.test.mjs tests/reception-staff-save.test.mjs
+      - run: node --test tests/reception-contract.test.mjs tests/reception-receipt-progress-projection.test.mjs tests/reception-staff-save.test.mjs tests/reception-staff-reverse.test.mjs

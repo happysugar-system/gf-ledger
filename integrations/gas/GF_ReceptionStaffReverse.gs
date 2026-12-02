@@ -3,7 +3,7 @@ function GF_ReceptionStaffReverseEdit(e) {
   if (!e || !e.range || e.range.getLastRow() < 2) return;
   const props = PropertiesService.getScriptProperties();
   const sheet = e.range.getSheet();
-  if (props.getProperty('GF_RECEPTION_PROJECTION_ENABLED') !== 'YES' ||
+  if (props.getProperty('GF_RECEPTION_STAFF_SYNC_ENABLED') !== 'YES' ||
       sheet.getName() !== 'LINE受付管理' ||
       sheet.getParent().getId() !== 対象スプレッドシートを開く_().getId()) return;
   GF_ReceptionStaffReverseRange_(sheet, e.range, props);

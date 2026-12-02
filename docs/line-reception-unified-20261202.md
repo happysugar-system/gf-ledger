@@ -37,3 +37,33 @@
 - 取消後の通常受付一覧への復帰は既存の本番台帳→Supabase同期が必要。旧車両の進捗レコードの整理・未反映キュー調停は未検証。
 - 一般受付項目のSupabase優先保存、現行GF200への納車完了の接続、カレンダー連携、GAS接続の実サービス統合テスト、保存時間測定は未完了。
 - `delivery_available_date` は既存のSupabase内部列名のまま使用する。スタッフおよびマイページ向け表示名は **納車予定日**。移行時にデータ列名を変更しない。
+
+## スタッフ受付の完了日時とスプシ編集の検証
+
+1. 隔離された検証DBにスタッフ受付テーブルの作成SQLと
+   `20261202160000_gf_reception_staff_completion.sql` を適用する。
+   既存の完了行の日時を推測して補完する処理は含まない。
+2. 検証GASで `GF_ReceptionStaffReverse.gs` と
+   `GF_ReceptionStaffProjection.gs` をファイル単位で全置換する。
+   `GF_ReceptionRest_` と `対象スプレッドシートを開く_` は既存の検証設定を使う。
+   高度なGoogleサービスの Google Sheets API を有効にする。
+3. 検証GASに `GF_STAFF_TEST_ID` を設定し、
+   `GF_Reception_検証スタッフ同期を設定` を実行する。
+   対象ブックと検証行の照合後に列とトリガーが準備される。
+   `GF_RECEPTION_STAFF_SYNC_ENABLED=YES` を設定して
+   `GF_ReceptionStaffProjection` を一度実行する。
+4. `受付同期バージョン` が表示された行で、ステータス・担当者・対応メモを編集する。
+   完了で日時が入り、担当者のみの変更では日時が維持され、
+   対応中に戻すと日時が消えることを確認する。
+   同じテストをアプリ保存でも行う。複数行での貼り付けは自動テストで検証する。
+5. GAS実行履歴に競合や入力エラーが出たら、受付画面の最新値とシートの反映を確認した後で再入力する。
+   `受付同期バージョン` は自動反映用の列として扱う。
+6. 契約・車両進捗の検証GASは `GF_ReceptionContractProjection.gs` と
+   `GF_ReceptionReceiptProgressProjection.gs` を全置換する。
+   既存の台帳編集トリガーで、B列・納車予定日・納車確定日の編集を読み取る。
+   空欄に戻した納車日はクリアする。一般受付のフラグで契約・進捗は開始しない。
+
+検証ページのAPIは `gf-line-reception-admin-review`。
+保存速度はこの既存APIを用いる。新版のEdge Function・SQL・GASを組み合わせた
+完了日時、契約・車両進捗は別途同じ組み合わせで確認する。
+本番切替では管理列と初期バージョンを全対象行に準備する工程が必要。
