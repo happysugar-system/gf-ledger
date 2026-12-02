@@ -8,7 +8,7 @@ for(const name of names){
   new Script(stripTypeScriptTypes(code.replace(/^import .*;$/gm,'')));
 }
 const driver_id='D800000',receipt_id='R1',vehicle_id='V000001';
-const rows={gf_reception_access:[{email:'staff@example.com',enabled:true}],gf_mypage_applications_prod:[{driver_id,receipt_id}],gf_vehicles:[],gf_driver_vehicle_progress:[]};
+const rows={gf_reception_access:[{email:'staff@example.com',enabled:true}],gf_mypage_applications_prod:[{driver_id,receipt_id,contract_status:'契約完了'}],gf_vehicles:[],gf_driver_vehicle_progress:[]};
 const db={auth:{getUser:async token=>({data:{user:token==='staff'?{email:'staff@example.com'}:null}})},from(table){
   let data=rows[table], filters=[], op, payload;
   const result=()=>{let matches=data.filter(row=>filters.every(([k,v])=>row[k]===v));
@@ -25,6 +25,10 @@ async function call(params,token='staff'){
 }
 assert.equal((await call({},'denied'))[0],401);
 assert.equal((await call({receipt_id:'bad'}))[0],409);
+rows.gf_mypage_applications_prod[0].contract_status='送信済み';
+assert.equal((await call({}))[0],409);
+assert.equal((await call({action:'read'}))[0],409);
+rows.gf_mypage_applications_prod[0].contract_status='契約完了';
 assert.equal((await call({delivery_confirmed_date:'2026-12-09'}))[0],400);
 let [status,saved]=await call({});
 assert.equal(status,200);
