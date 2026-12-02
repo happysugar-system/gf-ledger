@@ -66,14 +66,14 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
- if(!["loan_options","list","detail","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(!["document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
  if(input.action==="loan_options"){
   const [drivers,vehicles]=await Promise.all([
    db.from("gf_driver_match_master_prod").select("driver_id,full_name,email").order("full_name"),
    db.from("gf_vehicles").select("vehicle_id,vehicle_number,vehicle_data")
   ]);
   if(drivers.error||vehicles.error)return respond(503,{error:"loan_options_unavailable"});
-  const available=(vehicles.data||[]).filter(v=>String(v.vehicle_data?.["区分/ステータス"]||"").trim()==="空車").map(v=>({id:v.vehicle_id,number:v.vehicle_number||v.vehicle_data?.["車番"]||""})).filter(v=>v.number).sort((a,b)=>a.number.localeCompare(b.number,"ja"));
+  const available=(vehicles.data||[]).filter(v=>clean(v.vehicle_data?.["区分/ステータス"])==="空車" && !clean(v.vehicle_data?.DriverID) && !clean(v.vehicle_data?.["現在使用者"]) && !clean(v.vehicle_data?.["管理区分"])).map(v=>({id:v.vehicle_id,number:v.vehicle_number||v.vehicle_data?.["車番"]||""})).filter(v=>v.number).sort((a,b)=>a.number.localeCompare(b.number,"ja"));
   return respond(200,{drivers:(drivers.data||[]).filter(v=>v.driver_id&&v.full_name).map(v=>({id:v.driver_id,name:v.full_name,email:v.email||""})),vehicles:available});
  }
  if(input.action==="members"){
@@ -173,7 +173,25 @@ Deno.serve(async req=>{
   const token=await googleToken();
   const sheet=await sheetRequest(token,"'LINE受付管理'!A1:Z");
   const rows=table(sheet.values||[]).filter(x=>x.value["受付種別"]==="車両依頼");
-  if(input.action==="list")return respond(200,{一覧:rows.map(x=>x.value)});
+  if(input.action==="list"){
+   const [{data:vehicles,error:vehicleError},{data:progress,error:progressError}]=await Promise.all([
+     db.from("gf_vehicles").select("vehicle_id,vehicle_data").limit(500),
+     db.from("gf_driver_vehicle_progress").select("driver_id,vehicle_id,stage").limit(500)
+   ]);
+   if(vehicleError||progressError)return respond(503,{error:"progress_list_failed"});
+   const vehicleById=new Map((vehicles||[]).map(v=>[v.vehicle_id,v.vehicle_data]));
+   const progressByVehicle=new Map((progress||[]).map(p=>[p.vehicle_id,p]));
+   const handled=new Set(["手配済み","車両手配済み","名義変更前","名義変更準備中","名義変更中","名義変更済み"]);
+   return respond(200,{一覧:rows.map(({value})=>{
+    const vehicle=vehicleById.get(value.VehicleID);
+    const assignmentMatches=!!value.DriverID&&clean(vehicle?.DriverID)===value.DriverID;
+    const entry=progressByVehicle.get(value.VehicleID);
+    const stage=assignmentMatches
+      ? (entry?.driver_id===value.DriverID?clean(entry.stage):"")||clean(vehicle?.["管理区分"])
+      : "";
+    return {...value,車両進捗:stage,手配済み履歴:handled.has(stage)?"YES":""};
+   })});
+  }
   if(input.action==="detail"){
    const id=clean(input.receipt_id);
    if(!id||id.length>150)return respond(400,{error:"invalid_reception_id"});
@@ -186,9 +204,122 @@ Deno.serve(async req=>{
    if(found.length!==1)return respond(409,{error:found.length?"detail_not_unique":"detail_not_found"});
    const permitted=["受付番号","氏名","フリガナ","電話番号","契約者メールアドレス","緊急連絡先氏名","緊急連絡先電話番号","緊急連絡先メールアドレス","所属会社名","稼働エリア","納車希望","稼働開始希望","既存候補判定","免許証PDF","住民票PDF","書類フォルダ","書類状態","免許証確認","住民票確認","既存ドライバー確認","確認DriverID","契約内容確認","契約状況","契約更新日時"];
    const output=Object.fromEntries(permitted.map(k=>[k,found[0].value[k]||""]));
+   const {data:application,error:lookupError}=await db.from("gf_mypage_applications_prod")
+     .select("contract_status,contract_updated_at,contract_sheet_pending")
+     .eq("receipt_id",output["受付番号"]).maybeSingle();
+   if(lookupError)return respond(503,{error:"mypage_lookup_failed"});
+   if(application){
+     output["契約状況"]=clean(application.contract_status)||output["契約状況"];
+     output["契約更新日時"]=clean(application.contract_updated_at)||output["契約更新日時"];
+     output["契約保存バージョン"]=clean(application.contract_updated_at);
+     output["契約スプシ反映待ち"]=application.contract_sheet_pending?"YES":"";
+   }
    return respond(200,{詳細:output});
   }
 
+  if(["document_review_list","document_review_request","document_review_approve","document_review_again"].includes(input.action)){
+   if(!["owner","staff"].includes(access.role))return respond(403,{error:"not_authorized"});
+   const id=clean(input.receipt_id);
+   if(!id||rows.filter(x=>x.value["受付ID"]===id).length!==1)return respond(409,{error:"reception_id_not_unique"});
+   const detail=await sheetRequest(token,"'車両依頼受付'!A1:AZ");
+   const headers=(detail.values?.[0]||[]).map(clean);
+   if(["LINE受付ID","受付番号","確認DriverID"].some(k=>headers.filter(h=>h===k).length!==1))return respond(409,{error:"detail_headers_invalid"});
+   const found=table(detail.values||[]).filter(x=>x.value["LINE受付ID"]===id);
+   if(found.length!==1)return respond(409,{error:"detail_not_unique"});
+   const receipt=clean(found[0].value["受付番号"]);
+   if(!receipt)return respond(409,{error:"application_receipt_missing"});
+   const {data:app,error:appError}=await db.from("gf_mypage_applications_prod")
+     .select("receipt_id,driver_id").eq("receipt_id",receipt).maybeSingle();
+   if(appError)return respond(503,{error:"mypage_lookup_failed"});
+   const driver=clean(app?.driver_id);
+   const verifiedIds=[found[0].value["確認DriverID"],rows.find(x=>x.value["受付ID"]===id)?.value.DriverID].map(clean).filter(Boolean);
+   if(!driver||verifiedIds.some(v=>v!==driver))return respond(409,{error:"driver_not_linked"});
+   if(input.action==="document_review_list"){
+    const {data,error}=await db.from("gf_driver_document_review_requests").select("id,document_type,reason,status,created_at").eq("receipt_id",receipt).eq("driver_id",driver).order("created_at",{ascending:false}).limit(50);
+    if(error)return respond(503,{error:"document_review_unavailable"});
+    const submitted=(data||[]).filter(x=>x.status==="submitted").map(x=>x.id);
+    const latest=new Map<string,string>();
+    if(submitted.length){
+     const {data:attempts,error:attemptError}=await db.from("gf_driver_document_attempts").select("request_id,drive_file_id,created_at,id").in("request_id",submitted).order("created_at",{ascending:false}).order("id",{ascending:false});
+     if(attemptError)return respond(503,{error:"document_attempts_unavailable"});
+     for(const a of attempts||[])if(!latest.has(a.request_id)&&/^[A-Za-z0-9_-]{10,200}$/.test(a.drive_file_id))latest.set(a.request_id,a.drive_file_id);
+    }
+    return respond(200,{approval_enabled:Deno.env.get("GF_DOCUMENT_REVIEW_WRITE_ENABLED")==="YES"&&Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_ENABLED")==="YES",requests:(data||[]).map(x=>({...x,review_file_url:latest.has(x.id)?"https://drive.google.com/file/d/"+latest.get(x.id)+"/view":null}))});
+   }
+   // Explicit server-side rollout guard; no production writes by default.
+   if(Deno.env.get("GF_DOCUMENT_REVIEW_WRITE_ENABLED")!=="YES")return respond(503,{error:"document_review_write_disabled"});
+   if(["document_review_approve","document_review_again"].includes(input.action)){
+    const requestId=clean(input.request_id);
+    if(!/^[0-9a-f-]{36}$/i.test(requestId))return respond(400,{error:"invalid_request_id"});
+    const {data:review,error:reviewError}=await db.from("gf_driver_document_review_requests").select("id,document_type,status,updated_at").eq("id",requestId).eq("receipt_id",receipt).eq("driver_id",driver).eq("status","submitted").maybeSingle();
+    if(reviewError||!review)return respond(409,{error:"submission_not_available"});
+    if(review.document_type==="residence_certificate"){
+     if(["住民票PDF","書類状態"].some(k=>headers.filter(h=>h===k).length!==1))return respond(409,{error:"residence_columns_invalid"});
+     const v=found[0].value;
+     if(/郵送/.test(clean(v["住民票PDF"])+" "+clean(v["書類状態"])))return respond(409,{error:"postal_residence_no_upload_required"});
+    }
+    if(input.action==="document_review_again"){
+     const reason=clean(input.reason);
+     if(!reason||reason.length>1000)return respond(400,{error:"invalid_reason"});
+     const {data,error}=await db.from("gf_driver_document_review_requests").update({status:"requested",reason,updated_at:new Date().toISOString()}).eq("id",requestId).eq("status","submitted").eq("updated_at",review.updated_at).select("id,status").maybeSingle();
+     return error||!data?respond(409,{error:"review_changed"}):respond(200,{request:data});
+    }
+    // Approval must use the serialized, identity-verified GAS writer; fail closed until connected.
+    const bridgeUrl=Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_URL")||"";
+    const secret=Deno.env.get("GF_DOCUMENT_BRIDGE_SECRET")||"";
+    if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(bridgeUrl)||secret.length<32)return respond(503,{error:"approval_bridge_not_configured"});
+    const {data:attempt,error:attemptError}=await db.from("gf_driver_document_attempts").select("id,drive_file_id").eq("request_id",requestId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle();
+    if(attemptError||!attempt||!/^[A-Za-z0-9_-]{10,200}$/.test(attempt.drive_file_id))return respond(409,{error:"attempt_not_verified"});
+    const payload=JSON.stringify({action:"document_review_approve",issuedAt:Date.now(),nonce:crypto.randomUUID(),review:{receiptId:receipt,driverId:driver,fileId:attempt.drive_file_id,documentType:review.document_type,status:"submitted",verified:true,requestId,attemptId:attempt.id}});
+    const enc=new TextEncoder();
+    const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const mac=new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(payload)));
+    const signature=btoa(String.fromCharCode(...mac)).split("+").join("-").split("/").join("_").replace(/=+$/,"");
+    if(Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_ENABLED")!=="YES")return respond(503,{error:"approval_bridge_disabled"});
+    const {data:claim,error:claimError}=await db.from("gf_driver_document_review_requests")
+     .update({status:"approving",updated_at:new Date().toISOString()})
+     .eq("id",requestId).eq("receipt_id",receipt).eq("driver_id",driver)
+     .eq("status","submitted").eq("updated_at",review.updated_at)
+     .select("id,updated_at").maybeSingle();
+    if(claimError)return respond(503,{error:"approval_claim_unavailable"});
+    if(!claim)return respond(409,{error:"review_changed"});
+    // Preserve the claim whenever GAS might have written. A timeout cannot prove that it did not.
+    try{
+     const response=await fetch(bridgeUrl+"?gf_document_bridge=approval_v1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({payload,signature}),signal:AbortSignal.timeout(45000)});
+     if(!response.ok)return respond(503,{error:"approval_reconciliation_required"});
+     const saved=await response.json();
+     if(saved.verified!==true||saved.fileId!==attempt.drive_file_id)return respond(409,{error:"approval_reconciliation_required"});
+     const {data:approved,error:approvalError}=await db.from("gf_driver_document_review_requests")
+      .update({status:"approved",updated_at:new Date().toISOString()})
+      .eq("id",claim.id).eq("status","approving").eq("updated_at",claim.updated_at)
+      .select("id,status").maybeSingle();
+     if(approvalError||!approved)return respond(503,{error:"approval_reconciliation_required"});
+     return respond(200,{request:approved});
+    }catch{
+     return respond(503,{error:"approval_reconciliation_required"});
+    }
+   }
+   const type=clean(input.document_type),reason=clean(input.reason);
+   if(!["driver_license","residence_certificate"].includes(type)||!reason||reason.length>1000)return respond(400,{error:"invalid_document_request"});
+   const check=type==="driver_license"?"免許証確認":"住民票確認";
+   if(type==="residence_certificate"){
+    if(["住民票PDF","書類状態"].some(k=>headers.filter(h=>h===k).length!==1))return respond(409,{error:"residence_columns_invalid"});
+    const v=found[0].value,doc=clean(v["住民票PDF"]),state=clean(v["書類状態"]);
+    if(/郵送/.test(doc)||/郵送/.test(state))return respond(409,{error:"postal_residence_no_upload_required"});
+    if(!doc)return respond(409,{error:"residence_upload_not_confirmed"});
+   }
+   if(clean(found[0].value[check])==="確認OK")return respond(409,{error:"reset_existing_check_first"});
+   const {data,error}=await db.from("gf_driver_document_review_requests").insert({receipt_id:receipt,driver_id:driver,document_type:type,reason,status:"requested"}).select("id,status").single();
+   if(!error)return respond(200,{request:data});
+   if(error.code!=="23505")return respond(503,{error:"document_review_unavailable"});
+   const {data:pending,error:pendingError}=await db.from("gf_driver_document_review_requests")
+     .select("id,status,reason").eq("receipt_id",receipt).eq("driver_id",driver)
+     .eq("document_type",type).eq("status","requested").maybeSingle();
+   if(pendingError)return respond(503,{error:"document_review_unavailable"});
+   return pending?.reason===reason
+     ?respond(200,{request:{id:pending.id,status:pending.status}})
+     :respond(409,{error:"document_review_active"});
+  }
   if(input.action==="save_checks"){
    const id=clean(input.receipt_id),checks=input.checks;
    if(!id||id.length>150||!checks||typeof checks!=="object"||Array.isArray(checks))return respond(400,{error:"invalid_checks_request"});
@@ -208,6 +339,16 @@ Deno.serve(async req=>{
    const sheetId=Deno.env.get("GF_LINE_RECEPTION_SHEET_ID")!;
    const changes=allowed.filter(k=>clean(v[k])!==clean(checks[k])).map(k=>({range:"'車両依頼受付'!"+col(headers.indexOf(k))+found[0].index,values:[[clean(checks[k])]]}));
    if(!changes.length)return respond(200,{成功:true,変更なし:true,確認項目:Object.fromEntries(allowed.map(k=>[k,clean(v[k])]))});
+   // Guard normal staff check writes against an active document review in the
+   // review-enabled environment. Do not add dependencies to legacy installations.
+   if(Deno.env.get("GF_DOCUMENT_REVIEW_WRITE_ENABLED")==="YES"){
+    const affected=allowed.filter(k=>clean(v[k])!==clean(checks[k])).map(k=>k==="免許証確認"?"driver_license":"residence_certificate");
+    const {data:openReviews,error:openReviewsError}=await db.from("gf_driver_document_review_requests")
+     .select("id,document_type,status").eq("receipt_id",receipt)
+     .in("document_type",affected).in("status",["requested","submitted","approving"]).limit(1);
+    if(openReviewsError)return respond(503,{error:"document_review_guard_unavailable"});
+    if(openReviews?.length)return respond(409,{error:"document_review_active"});
+   }
    const write=await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(sheetId)+"/values:batchUpdate",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({valueInputOption:"RAW",data:changes})});
    if(!write.ok)return respond(503,{error:"checks_sheet_write_failed"});
    return respond(200,{成功:true,確認項目:Object.fromEntries(allowed.map(k=>[k,clean(checks[k])]))});
@@ -227,25 +368,38 @@ Deno.serve(async req=>{
    if(!["未送信","送信済み","契約完了",""].includes(clean(v["契約状況"])))return respond(409,{error:"unknown_existing_contract_status"});
    const ready=v["免許証確認"]==="確認OK"&&v["住民票確認"]==="確認OK";
    if(desired!=="未送信"&&!ready)return respond(409,{error:"contract_checks_incomplete"});
-   const {data:apps,error:appError}=await db.from("gf_mypage_applications_prod").select("receipt_id,driver_id,contract_status").eq("receipt_id",receipt).limit(2);
+   const {data:app,error:appError}=await db.from("gf_mypage_applications_prod")
+     .select("receipt_id,driver_id,contract_status,contract_updated_at,contract_sheet_pending")
+     .eq("receipt_id",receipt).maybeSingle();
    if(appError)return respond(503,{error:"mypage_lookup_failed"});
-   if(!apps||apps.length!==1)return respond(409,{error:"mypage_application_missing_or_duplicate"});
-   const app=apps[0];
-   if(!clean(app.driver_id))return respond(409,{error:"mypage_driver_not_linked"});
-   const current=clean(v["契約状況"])||"未送信";
-   if((clean(app.contract_status)||"未送信")!==current)return respond(409,{error:"contract_sync_conflict"});
-   if(current===desired)return respond(200,{成功:true,変更なし:true,契約状況:desired});
+   if(!app||!clean(app.driver_id))return respond(409,{error:"mypage_driver_not_linked"});
+   const verifiedIds=[v["確認DriverID"],rows.find(x=>x.value["受付ID"]===id)?.value.DriverID].map(clean).filter(Boolean);
+   if(verifiedIds.some(value=>value!==app.driver_id))return respond(409,{error:"driver_not_linked"});
+   const version=clean(app.contract_updated_at);
+   const current=clean(app.contract_status)||"未送信";
+   const shown=clean(v["契約状況"])||"未送信";
+   if(current===desired&&(shown===desired||app.contract_sheet_pending)){
+     return respond(200,{成功:true,契約状況:desired,契約更新日時:version,スプシ反映待ち:!!app.contract_sheet_pending});
+   }
+   if(typeof input.expected_contract_version!=="string"||input.expected_contract_version!==version)
+     return respond(409,{error:"contract_changed_reload"});
+   if(desired==="契約完了"){
+     const {data:reviews,error:reviewError}=await db.from("gf_driver_document_review_requests")
+       .select("id").eq("receipt_id",receipt).eq("driver_id",app.driver_id)
+       .in("status",["requested","submitted","approving"]).limit(1);
+     if(reviewError)return respond(503,{error:"document_review_guard_unavailable"});
+     if(reviews?.length)return respond(409,{error:"document_review_active"});
+   }
    const now=new Date().toISOString();
-   const sheetId=Deno.env.get("GF_LINE_RECEPTION_SHEET_ID")!;
-   const changes=[{range:"'車両依頼受付'!"+col(headers.indexOf("契約状況"))+entry.index,values:[[desired]]},{range:"'車両依頼受付'!"+col(headers.indexOf("契約更新日時"))+entry.index,values:[[now]]}];
-   const endpoint="https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(sheetId)+"/values:batchUpdate";
-   const write=await fetch(endpoint,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({valueInputOption:"RAW",data:changes})});
-   if(!write.ok)return respond(503,{error:"contract_sheet_write_failed"});
-   let updateQuery=db.from("gf_mypage_applications_prod").update({contract_status:desired,contract_updated_at:now,updated_at:now}).eq("receipt_id",receipt).eq("driver_id",app.driver_id);
-   updateQuery=app.contract_status==null?updateQuery.is("contract_status",null):updateQuery.eq("contract_status",app.contract_status);
-   const {data:updated,error:updateError}=await updateQuery.select("receipt_id");
-   if(updateError||updated?.length!==1)return respond(503,{error:"contract_sheet_saved_mypage_sync_failed"});
-   return respond(200,{成功:true,契約状況:desired,マイページ同期:true});
+   let update=db.from("gf_mypage_applications_prod").update({
+     contract_status:desired,contract_updated_at:now,updated_at:now,
+     contract_sheet_pending:{line_receipt_id:id,version:now}
+   }).eq("receipt_id",receipt).eq("driver_id",app.driver_id);
+   update=app.contract_updated_at==null?update.is("contract_updated_at",null):update.eq("contract_updated_at",app.contract_updated_at);
+   const {data:saved,error:saveError}=await update.select("receipt_id").maybeSingle();
+   if(saveError)return respond(503,{error:"contract_save_unavailable"});
+   if(!saved)return respond(409,{error:"contract_changed_reload"});
+   return respond(200,{成功:true,契約状況:desired,契約更新日時:now,スプシ反映待ち:true});
   }
   const record=input.record||{},id=clean(record["受付ID"]);
   if(!id||id.length>150)return respond(400,{error:"invalid_reception_id"});

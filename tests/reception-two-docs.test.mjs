@@ -28,7 +28,8 @@ test('保存APIは2項目のみ受け付け、他の列は書き換えない',()
 });
 test('契約とマイページの内部整合性は維持',()=>{
  assert.match(api,/mypage_driver_not_linked/);
- assert.match(api,/contract_sync_conflict/);
+ assert.match(api,/contract_changed_reload/);
+ assert.match(api,/contract_sheet_pending:\{line_receipt_id:id,version:now\}/);
  assert.match(api,/gf_mypage_applications_prod/);
  assert.match(api,/gf_reception_access/);
 });

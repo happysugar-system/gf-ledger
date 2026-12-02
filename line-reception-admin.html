@@ -74,13 +74,13 @@ const receptionGateway={
   const data=await response.json().catch(()=>({}));
   if(!response.ok){
    const messages={sheets_adapter_not_configured:'認証は確認できましたが、スプレッドシート接続の設定がまだ完了していません。',not_authorized:'このアカウントには受付管理の権限がありません。',authentication_required:'共通ログインが必要です。',invalid_session:'ログインの有効期限が切れました。'};
-   throw Error(messages[data.error]||data.message||'受付APIエラー ('+response.status+')');
+   throw Error(messages[data.error]||data.message||'受付APIエラー ('+response.status+' / '+(data.error||'unknown')+')');
   }
   return data;
  },
  listVehicleRequests(){return this.request('list')},
  detailVehicleRequest(receipt_id){return this.request('detail',{receipt_id})},
- saveContractStatus(receipt_id,contract_status){return this.request('save_contract',{receipt_id,contract_status})},
+ saveContractStatus(receipt_id,contract_status,expected_contract_version){return this.request('save_contract',{receipt_id,contract_status,expected_contract_version})},
   saveChecks(receipt_id,checks){return this.request('save_checks',{receipt_id,checks})},
  saveVehicleRequest(record){return this.request('save',{record})}
 };
@@ -170,9 +170,30 @@ async function loadLoanOptions(){
 }
 
 const sample={受付ID:'DEMO-REQ-001',DriverID:'DEMO-D001',VehicleID:'DEMO-V001',ドライバー名:'山田 太郎（サンプル）',メールアドレス:'sample@example.com',車番:'大宮 580 あ 1234（サンプル）',受付種別:'車両依頼',ステータス:'未対応',受付内容:'納車希望：未定 / 稼働エリア：埼玉県（サンプル）',担当者:'',対応メモ:''};
+const monthlyDeliveryLink=document.createElement('button');
+monthlyDeliveryLink.type='button';monthlyDeliveryLink.textContent='月別納車管理';
+const monthlyDeliveryPanel=document.createElement('div');monthlyDeliveryPanel.hidden=true;
+monthlyDeliveryLink.onclick=()=>{
+ const opening=monthlyDeliveryPanel.hidden;
+ monthlyDeliveryPanel.hidden=!opening;
+ monthlyDeliveryLink.setAttribute('aria-expanded',String(opening));
+ if(opening&&!monthlyDeliveryPanel.firstChild){
+  const frame=document.createElement('iframe');frame.src='monthly-delivery-staff-review.html';
+  frame.title='月別納車管理';frame.style.cssText='display:block;width:100%;height:75vh;border:0';
+  monthlyDeliveryPanel.append(frame);
+ }
+};
+monthlyDeliveryLink.setAttribute('aria-expanded','false');
+document.querySelector('#gfReceptionOverview').prepend(monthlyDeliveryLink,monthlyDeliveryPanel);
+const historyToggle=document.createElement('input');
+historyToggle.type='checkbox';
+const historyLabel=document.createElement('label');
+historyLabel.append(historyToggle,' 車両手配済み・納車履歴を表示');
+document.querySelector('#receptions').before(historyLabel);
+historyToggle.onchange=()=>drawReception();
 let receptionRows=[],drafts=[],metricFilter='';const recBox=document.querySelector('#receptions');
-function drawMetrics(){const statuses=['未対応','対応中','完了'];const nums=document.querySelectorAll('#home .metric strong');statuses.forEach((st,i)=>nums[i].textContent=receptionRows.length?receptionRows.filter(r=>i===1?['受付済','対応中','確認待ち'].includes(r.ステータス):r.ステータス===st).length:'—');nums[3].textContent='—';} // Contract status lives in the detail sheet, not the list API.
-function drawReception(){drawMetrics();const q=document.querySelector('#search').value.trim().toLowerCase(),cat=document.querySelector('#categoryFilter').value,st=document.querySelector('#statusFilter').value;recBox.replaceChildren();const filtered=receptionRows.filter(r=>(r.受付ID+' '+r.ドライバー名).toLowerCase().includes(q)&&(!cat||r.受付種別===cat)&&(!st||r.ステータス===st)&&(!metricFilter||(metricFilter==='対応中'?['受付済','対応中','確認待ち'].includes(r.ステータス):metricFilter==='契約待ち'?r.契約状況!=='契約完了':r.ステータス===metricFilter)));if(!filtered.length){recBox.textContent='該当する受付はありません。';return}filtered.forEach(r=>{const card=document.createElement('div');card.className='item';const h=document.createElement('h3');h.textContent=r.ドライバー名||'氏名未登録';const info=document.createElement('p');info.className='muted';info.textContent=r.受付ID+' / '+r.受付種別+' / '+r.ステータス+' / '+r.受付内容;const btn=document.createElement('button');btn.className='primary';btn.textContent='受付詳細を見る';btn.onclick=()=>showReception(r);card.append(h,info,btn);recBox.append(card)})}
+function drawMetrics(){const active=receptionRows.filter(r=>r.raw?.手配済み履歴!=='YES');const statuses=['未対応','対応中','完了'];const nums=document.querySelectorAll('#home .metric strong');statuses.forEach((st,i)=>nums[i].textContent=active.length?active.filter(r=>i===1?['受付済','対応中','確認待ち'].includes(r.ステータス):r.ステータス===st).length:'—');nums[3].textContent='—';} // Contract status lives in the detail sheet, not the list API.
+function drawReception(){drawMetrics();const q=document.querySelector('#search').value.trim().toLowerCase(),cat=document.querySelector('#categoryFilter').value,st=document.querySelector('#statusFilter').value;recBox.replaceChildren();const filtered=receptionRows.filter(r=>(historyToggle.checked ? r.raw?.手配済み履歴==='YES' : r.raw?.手配済み履歴!=='YES')&&(r.受付ID+' '+r.ドライバー名).toLowerCase().includes(q)&&(!cat||r.受付種別===cat)&&(!st||r.ステータス===st)&&(!metricFilter||(metricFilter==='対応中'?['受付済','対応中','確認待ち'].includes(r.ステータス):metricFilter==='契約待ち'?r.契約状況!=='契約完了':r.ステータス===metricFilter)));if(!filtered.length){recBox.textContent='該当する受付はありません。';return}filtered.forEach(r=>{const card=document.createElement('div');card.className='item';const h=document.createElement('h3');h.textContent=r.ドライバー名||'氏名未登録';const info=document.createElement('p');info.className='muted';info.textContent=r.受付ID+' / '+r.受付種別+' / '+r.ステータス+(r.raw?.車両進捗?' / '+r.raw.車両進捗:'')+' / '+r.受付内容;const btn=document.createElement('button');btn.className='primary';btn.textContent='受付詳細を見る';btn.onclick=()=>showReception(r);card.append(h,info,btn);recBox.append(card)})}
 document.querySelector('#categoryFilter').onchange=()=>{metricFilter='';drawReception()};document.querySelector('#statusFilter').onchange=()=>{metricFilter='';drawReception()};
 // Dashboard metrics are accessible quick filters, including keyboard activation.
 document.querySelectorAll('#home .metric').forEach((card,index)=>{
@@ -196,6 +217,19 @@ let selectedReception=null,gfListScroll=0;function gfCloseReception(){selectedRe
  const heading=document.createElement('h4');heading.textContent='緊急連絡先';fields.append(heading);
  line('緊急連絡先氏名',['緊急連絡先氏名','緊急連絡先名']);line('緊急連絡先電話番号',['緊急連絡先電話番号','緊急連絡先TEL'],'tel');line('緊急連絡先メールアドレス',['緊急連絡先メールアドレス','緊急連絡先メアド'],'mail');
  line('受付内容',['受付内容','内容']);line('受付日時',['受付日時']);
+ if(detailLoaded&&r.受付種別==='車両依頼'&&r.VehicleID){
+  const progressButton=document.createElement('button');progressButton.type='button';progressButton.textContent='車両進捗・納車日を編集';
+  progressButton.setAttribute('aria-expanded','false');
+  progressButton.onclick=()=>{
+   const existing=fields.querySelector('iframe');
+   if(existing){existing.remove();progressButton.setAttribute('aria-expanded','false');return;}
+   const frame=document.createElement('iframe');
+   frame.src='vehicle-progress-admin.html?vehicle_id='+encodeURIComponent(r.VehicleID)+'&embedded=1';
+   frame.title='車両進捗・納車日';frame.style.cssText='width:100%;height:600px;border:0';
+   progressButton.after(frame);progressButton.setAttribute('aria-expanded','true');
+  };
+  fields.append(progressButton);
+ }
  const folder=value('写真フォルダURL');if(/^https:\/\/drive\.google\.com\//.test(folder)){const a=document.createElement('a');a.href=folder;a.target='_blank';a.rel='noopener noreferrer';a.textContent='写真フォルダを開く';fields.append(a)}
  const contentText=value('受付内容');if(contentText){const block=document.createElement('div');block.className='item';const title=document.createElement('h4');title.textContent='申込内容';block.append(title);const items=contentText.replace(/<br\s*\/?\s*>/gi,'\n').split(/\n|\s+\/\s+/).map(x=>x.trim()).filter(Boolean).filter(x=>!/^照合キー\s*[：:]/.test(x));const order=['納車希望','納車予定','稼働開始希望','稼働エリア'];items.sort((a,b)=>{const rank=x=>{const n=order.findIndex(k=>x.startsWith(k));return n<0?99:n};return rank(a)-rank(b)});for(const item of items){const row=document.createElement('div');row.style.cssText='padding:8px 0;border-bottom:1px solid #e5e7eb;white-space:pre-wrap';row.textContent=item;block.append(row)}fields.append(block)}
 const contract=document.querySelector('#requestContractPanel');contract.classList.toggle('hidden',!/車両依頼/.test(String(r.受付種別||'').replace(/\s/g,'')));const contractStatus=value('契約状況')||'未送信';const contractSelect=document.querySelector('#gfRequestContractStatus');contractSelect.value=['未送信','送信済み','契約完了'].includes(contractStatus)?contractStatus:'未送信';const contractNote=document.querySelector('#gfContractStatusNote'),contractSave=document.querySelector('#gfContractSave');
@@ -267,11 +301,11 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
   if(!confirm('契約ステータスを「'+next+'」に変更してマイページへ同期しますか？'))return;
   contractSave.disabled=true;contractNote.textContent='契約ステータスを保存・同期しています…';
   try{
-   const result=await receptionGateway.saveContractStatus(r.受付ID,next);
+   const result=await receptionGateway.saveContractStatus(r.受付ID,next,r.raw["契約保存バージョン"]??"");
    if(selectedReception!==r)return;
-   r.raw['契約状況']=result.契約状況||next;r.契約状況=r.raw['契約状況'];
+   r.raw['契約状況']=result.契約状況||next;r.契約状況=r.raw['契約状況'];r.raw['契約保存バージョン']=result.契約更新日時||'';
    showReception(r,true);
-   contractNote.textContent='保存しました。マイページ同期：'+(result.マイページ同期?'完了':'変更なし');
+   contractNote.textContent=result.スプシ反映待ち?'保存しました。マイページに反映済み、スプレッドシートへ順次反映します。':'保存しました。';
   }catch(e){
    contractNote.textContent='保存・同期を確認できませんでした：'+e.message+'。再操作前に最新の受付情報を確認してください。';
    contractSave.disabled=true;

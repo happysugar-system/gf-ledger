@@ -1,0 +1,44 @@
+--- a/160_LINE代車会話.gs
++++ b/160_LINE代車会話.gs
+@@ -63,6 +63,5 @@
+   for (let i = 1; i < rows.length; i++) {
+     const id = String(rows[i][idCol] || '').trim();
+-    const status = String(rows[i][statusCol] || '').trim();
+-    if (id && status === '空車') ids.add(id);
++    if (id && GF_ReceptionVehicleIsAvailable_(headers, rows[i])) ids.add(id);
+   }
+   return ids.size;
+--- a/170_LINE代車仮押さえ.gs
++++ b/170_LINE代車仮押さえ.gs
+@@ -34,5 +34,5 @@
+   return a.filter(r=>String(r[id]||'').trim()).map(r=>({
+     VehicleID:String(r[id]||'').trim(), 車番:String(r[no]||'').trim(),
+-    ステータス:String(r[st]||'').trim(), 管轄:area<0?'':String(r[area]||'').trim(),
++    ステータス:String(r[st]||'').trim(), 空車候補:GF_ReceptionVehicleIsAvailable_(h, r), 管轄:area<0?'':String(r[area]||'').trim(),
+     現在使用者:user<0?'':String(r[user]||'').trim()
+   }));
+@@ -49,6 +49,6 @@
+     if(v&&String(r[c[GF170_予約列]]||'').trim()==='仮押さえ中' && String(r[c['ステータス']]||'').trim()!=='完了') reserved[v]=String(r[c['受付ID']]||'').trim();
+   });
+-  const cars=GF170_車両台帳_().filter(v=>v.ステータス==='空車' || v.VehicleID===String(own[0][c.VehicleID]||'').trim())
+-    .map(v=>({...v, 仮押さえ受付ID:reserved[v.VehicleID]||'', 選択可:v.ステータス==='空車'&&(!reserved[v.VehicleID]||reserved[v.VehicleID]===key)}));
++  const cars=GF170_車両台帳_().filter(v=>v.空車候補 || v.VehicleID===String(own[0][c.VehicleID]||'').trim())
++    .map(v=>({...v, 仮押さえ受付ID:reserved[v.VehicleID]||'', 選択可:v.空車候補&&(!reserved[v.VehicleID]||reserved[v.VehicleID]===key)}));
+   return {車両:cars, 選択中VehicleID:String(own[0][c.VehicleID]||'').trim(), 仮押さえ状態:String(own[0][c[GF170_予約列]]||'').trim()};
+ }
+@@ -68,5 +68,5 @@
+     if(vId){
+       const cars=GF170_車両台帳_().filter(x=>x.VehicleID===vId);
+-      if(cars.length!==1||cars[0].ステータス!=='空車')throw new Error('この車両は現在、空車ではありません。再読み込みしてください');
++      if(cars.length!==1||!cars[0].空車候補)throw new Error('この車両は現在、空車ではありません。再読み込みしてください');
+       number=cars[0].車番;
+       for(let i=1;i<t.a.length;i++){
+--- a/161.gs
++++ b/161.gs
+@@ -17,5 +17,5 @@
+   for (const row of values.slice(1)) {
+     const id = String(row[idIndex] || '').trim();
+-    if (id && String(row[statusIndex] || '').trim() === '空車') ids.add(id);
++    if (id && GF_ReceptionVehicleIsAvailable_(headers, row)) ids.add(id);
+   }
+   return ids.size;
