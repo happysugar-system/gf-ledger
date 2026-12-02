@@ -54,7 +54,7 @@ Deno.serve(async req=>{
    for(const k of Object.keys(dates))if(STAGES.indexOf(k)>stageIndex)delete dates[k];
    dates[stage]=new Date().toISOString();
  }
- const update={vehicle_id:vehicleId,stage,stage_dates:dates,delivery_available_date:available,delivery_confirmed_date:confirmed,ledger_pending:true,updated_at:new Date().toISOString()};
+ const update={vehicle_id:vehicleId,stage,stage_dates:dates,delivery_available_date:available,delivery_confirmed_date:confirmed,ledger_pending:true,reception_sheet_pending:true,updated_at:new Date().toISOString()};
  let saved:any=null,saveError:any=null;
  if(current){
    const result=await db.from("gf_driver_vehicle_progress").update(update)
