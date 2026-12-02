@@ -240,10 +240,14 @@ Deno.serve(async req=>{
    if(["LINE受付ID","受付番号","確認DriverID"].some(k=>headers.filter(h=>h===k).length!==1))return respond(409,{error:"detail_headers_invalid"});
    const found=table(detail.values||[]).filter(x=>x.value["LINE受付ID"]===id);
    if(found.length!==1)return respond(409,{error:"detail_not_unique"});
-   const receipt=clean(found[0].value["受付番号"]),driver=clean(found[0].value["確認DriverID"]);
-   if(!receipt||!driver)return respond(409,{error:"driver_not_linked"});
-   const {data:app,error:appError}=await db.from("gf_mypage_applications_prod").select("receipt_id,driver_id").eq("receipt_id",receipt).eq("driver_id",driver).maybeSingle();
-   if(appError||!app)return respond(409,{error:"application_not_verified"});
+   const receipt=clean(found[0].value["受付番号"]);
+   if(!receipt)return respond(409,{error:"application_receipt_missing"});
+   const {data:app,error:appError}=await db.from("gf_mypage_applications_prod")
+     .select("receipt_id,driver_id").eq("receipt_id",receipt).maybeSingle();
+   if(appError)return respond(503,{error:"mypage_lookup_failed"});
+   const driver=clean(app?.driver_id);
+   const verifiedIds=[found[0].value["確認DriverID"],rows.find(x=>x.value["受付ID"]===id)?.value.DriverID].map(clean).filter(Boolean);
+   if(!driver||!verifiedIds.length||verifiedIds.some(v=>v!==driver))return respond(409,{error:"driver_not_linked"});
    if(input.action==="document_review_list"){
     const {data,error}=await db.from("gf_driver_document_review_requests").select("id,document_type,reason,status,created_at").eq("receipt_id",receipt).eq("driver_id",driver).order("created_at",{ascending:false}).limit(50);
     if(error)return respond(503,{error:"document_review_unavailable"});
@@ -262,7 +266,8 @@ Deno.serve(async req=>{
     const requestId=clean(input.request_id);
     if(!/^[0-9a-f-]{36}$/i.test(requestId))return respond(400,{error:"invalid_request_id"});
     const {data:review,error:reviewError}=await db.from("gf_driver_document_review_requests").select("id,document_type,status,updated_at").eq("id",requestId).eq("receipt_id",receipt).eq("driver_id",driver).eq("status","submitted").maybeSingle();
-    if(reviewError||!review)return respond(409,{error:"submission_not_available"});
+    if(reviewError)return respond(503,{error:"document_review_unavailable"});
+    if(!review)return respond(409,{error:"submission_not_available"});
     if(review.document_type==="residence_certificate"){
      if(["住民票PDF","書類状態"].some(k=>headers.filter(h=>h===k).length!==1))return respond(409,{error:"residence_columns_invalid"});
      const v=found[0].value;
@@ -272,14 +277,16 @@ Deno.serve(async req=>{
      const reason=clean(input.reason);
      if(!reason||reason.length>1000)return respond(400,{error:"invalid_reason"});
      const {data,error}=await db.from("gf_driver_document_review_requests").update({status:"requested",reason,updated_at:new Date().toISOString()}).eq("id",requestId).eq("status","submitted").eq("updated_at",review.updated_at).select("id,status").maybeSingle();
-     return error||!data?respond(409,{error:"review_changed"}):respond(200,{request:data});
+     if(error)return respond(503,{error:"document_review_unavailable"});
+     return !data?respond(409,{error:"review_changed"}):respond(200,{request:data});
     }
     // Approval must use the serialized, identity-verified GAS writer; fail closed until connected.
     const bridgeUrl=Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_URL")||"";
     const secret=Deno.env.get("GF_DOCUMENT_BRIDGE_SECRET")||"";
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(bridgeUrl)||secret.length<32)return respond(503,{error:"approval_bridge_not_configured"});
     const {data:attempt,error:attemptError}=await db.from("gf_driver_document_attempts").select("id,drive_file_id").eq("request_id",requestId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle();
-    if(attemptError||!attempt||!/^[A-Za-z0-9_-]{10,200}$/.test(attempt.drive_file_id))return respond(409,{error:"attempt_not_verified"});
+    if(attemptError)return respond(503,{error:"document_attempts_unavailable"});
+    if(!attempt||!/^[A-Za-z0-9_-]{10,200}$/.test(attempt.drive_file_id))return respond(409,{error:"attempt_not_verified"});
     const payload=JSON.stringify({action:"document_review_approve",issuedAt:Date.now(),nonce:crypto.randomUUID(),review:{receiptId:receipt,driverId:driver,fileId:attempt.drive_file_id,documentType:review.document_type,status:"submitted",verified:true,requestId,attemptId:attempt.id}});
     const enc=new TextEncoder();
     const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
@@ -320,7 +327,15 @@ Deno.serve(async req=>{
    }
    if(clean(found[0].value[check])==="確認OK")return respond(409,{error:"reset_existing_check_first"});
    const {data,error}=await db.from("gf_driver_document_review_requests").insert({receipt_id:receipt,driver_id:driver,document_type:type,reason,status:"requested"}).select("id,status").single();
-   return error?respond(409,{error:"document_request_conflict_or_unavailable"}):respond(200,{request:data});
+   if(!error)return respond(200,{request:data});
+   if(error.code!=="23505")return respond(503,{error:"document_review_unavailable"});
+   const {data:pending,error:pendingError}=await db.from("gf_driver_document_review_requests")
+     .select("id,status,reason").eq("receipt_id",receipt).eq("driver_id",driver)
+     .eq("document_type",type).eq("status","requested").maybeSingle();
+   if(pendingError)return respond(503,{error:"document_review_unavailable"});
+   return pending?.reason===reason
+     ?respond(200,{request:{id:pending.id,status:pending.status}})
+     :respond(409,{error:"document_review_active"});
   }
   if(input.action==="save_checks"){
    const id=clean(input.receipt_id),checks=input.checks;
