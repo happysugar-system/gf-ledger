@@ -44,7 +44,7 @@ Deno.serve(async req=>{
  if(ae||assignError||ce)return send(503,{error:"progress_validation_unavailable"});
  if(apps?.length!==1)return send(409,{error:"receipt_driver_link_mismatch"});
  const verifiedReceipt=apps[0].receipt_id;
- if(!receiptId&&!["契約完了","契約締結済","契約締結済み"].includes(clean(apps[0].contract_status)))
+ if(!["契約完了","契約締結済","契約締結済み"].includes(clean(apps[0].contract_status)))
    return send(409,{error:"contract_not_completed"});
  if(!assignments||assignments.length>1)return send(409,{error:"multiple_vehicles_need_review"});
  const vehicleId=requestedVehicle||null;
