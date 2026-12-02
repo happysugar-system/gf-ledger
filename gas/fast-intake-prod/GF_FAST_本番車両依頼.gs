@@ -19,6 +19,8 @@ function GF_FAST_PROD_HTTP_(response) {
     try { code=JSON.parse(response.getContentText()).error; } catch (_) {}
     if (code==='intake_driver_review') throw Error('FAST_PROD_DRIVER_REVIEW');
     if (code==='intake_payload_conflict') throw Error('FAST_PROD_PAYLOAD_CONFLICT');
+    if (['document_conflict','stored_file_mismatch','existing_file_conflict'].includes(code)) throw Error('FAST_PROD_DOCUMENT_CONFLICT');
+    if (code==='concurrent_resume_retry') throw Error('FAST_PROD_CONCURRENT_RETRY');
   }
   if (status < 200 || status >= 300) throw Error('FAST_PROD_HTTP_' + status);
   return response;
@@ -146,8 +148,7 @@ function GF_FAST_PROD_車両依頼送信_(e) {
     const started=Date.now();
     const p=e.parameter || {};
     const token=String(p.gf_entry||'');
-    const requestId=token.toLowerCase();
-    if (!/^[a-f0-9]{64}$/i.test(requestId)) throw Error('FAST_PROD_ENTRY');
+    if (!/^[a-f0-9]{64}$/i.test(token)) throw Error('FAST_PROD_ENTRY');
     const user=CacheService.getScriptCache().get('GF_VEHICLE_ENTRY_'+token);
     if (!/^U[0-9a-f]{32}$/i.test(user||'')) throw Error('FAST_PROD_ENTRY');
     if (GF_FAST_PROD_設定_('GF_FAST_PROD_INTAKE_SECRET').length<48) throw Error('FAST_PROD_CONFIG');
@@ -158,14 +159,19 @@ function GF_FAST_PROD_車両依頼送信_(e) {
       ['license_back',GF_FAST_PROD_DOCS_画像Blob_(p.back,'免許証・裏')]
     ];
     if (method==='upload') files.push(['resident_pdf',GF_FAST_PROD_DOCS_PDFBlob_(p.resident)]);
-    // Reserve a stable receipt before upload. The requestId is reused by the form on retry.
-    // No spreadsheet or Drive operation is performed until every required file is verified in Supabase.
-    const proposedReceipt=GF_FAST_PROD_受付番号_(requestId);
-    const {receipt}=GF_FAST_PROD_仮保存_(user,requestId,proposedReceipt,method,files,{
+    const intake={
       name:p.name,kana:p.kana,phone:p.phone,referrer:p.referrer,company:p.company,area:p.area,
       email:p.email,guarantorName:p.guarantorName,guarantorPhone:p.guarantorPhone,
       guarantorEmail:p.guarantorEmail,deliveryWish:p.deliveryWish,startWish:p.startWish
-    });
+    };
+    // Same entry and identical payload/files retry the same receipt.
+    // Changed content creates a separate immutable submission.
+    const hex=bytes=>bytes.map(b=>(b&255).toString(16).padStart(2,'0')).join('');
+    const fingerprints=files.map(([kind,blob])=>[kind,hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,blob.getBytes()))]);
+    const requestId=hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+      JSON.stringify([token.toLowerCase(),method,intake,fingerprints]),Utilities.Charset.UTF_8));
+    const proposedReceipt=GF_FAST_PROD_受付番号_(requestId);
+    const {receipt}=GF_FAST_PROD_仮保存_(user,requestId,proposedReceipt,method,files,intake);
     console.log(JSON.stringify({event:'gf_fast_prod_accepted',ms:Date.now()-started}));
     return HtmlService.createHtmlOutput(`
       <!doctype html>
@@ -266,6 +272,8 @@ function GF_FAST_PROD_車両依頼送信_(e) {
     console.warn(/^FAST_PROD_[A-Z0-9_]+$/.test(code)?code:'FAST_PROD_ACCEPTANCE_RETRY');
     const messages={
       FAST_PROD_DRIVER_REVIEW:'既存のドライバー情報の確認が必要です。GOLD FIRSTの公式LINEへお問い合わせください。',
+      FAST_PROD_DOCUMENT_CONFLICT:'保存済み書類と一致しません。公式LINEからフォームを開き直してください。',
+      FAST_PROD_CONCURRENT_RETRY:'受付処理中です。少し待って同じ内容で再送してください。',
       FAST_PROD_PAYLOAD_CONFLICT:'同じ受付番号で別の内容が保存されています。GOLD FIRSTの公式LINEへお問い合わせください。'
     };
     const message=messages[code]||'元のフォームに戻り、同じ内容と書類で再送してください。';
