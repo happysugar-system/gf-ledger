@@ -25,10 +25,10 @@ Deno.serve(async req=>{
    const {data:vehicles,error:ve}=await db.from("gf_vehicles").select("vehicle_id,vehicle_number,vehicle_data").order("vehicle_number").limit(500);
    const {data:progress,error:pe}=await db.from("gf_driver_vehicle_progress").select("*").limit(500);
    if(ve||pe)return send(503,{error:"progress_list_failed"});
-   return send(200,{vehicles:(vehicles||[]).map(v=>({vehicle_id:v.vehicle_id,vehicle_number:v.vehicle_number,driver_id:clean(v.vehicle_data?.DriverID)})).filter(v=>/^D\d{6,7}$/.test(v.driver_id)),progress:progress||[]});
+   return send(200,{vehicles:(vehicles||[]).map(v=>({vehicle_id:v.vehicle_id,vehicle_number:v.vehicle_number,driver_id:clean(v.vehicle_data?.DriverID)})).filter(v=>/^D\d{6}$/.test(v.driver_id)),progress:progress||[]});
  }
  const driverId=clean(body.driver_id),vehicleId=clean(body.vehicle_id),stage=clean(body.stage);
- if(!/^D\d{6,7}$/.test(driverId)||!vehicleId||vehicleId.length>100||!STAGES.includes(stage)||!validDate(body.delivery_available_date)||!validDate(body.delivery_confirmed_date))return send(400,{error:"invalid_progress"});
+ if(!/^D\d{6}$/.test(driverId)||!vehicleId||vehicleId.length>100||!STAGES.includes(stage)||!validDate(body.delivery_available_date)||!validDate(body.delivery_confirmed_date))return send(400,{error:"invalid_progress"});
  const [{data:vehicles,error:ve},{data:assignments,error:assignError},{data:apps,error:ae}]=await Promise.all([
  db.from("gf_vehicles").select("vehicle_id,vehicle_data").eq("vehicle_id",vehicleId).limit(2),
  db.from("gf_vehicles").select("vehicle_id").eq("vehicle_data->>DriverID",driverId).limit(2),
