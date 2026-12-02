@@ -172,7 +172,7 @@ function GF_ReceptionLedgerProgressEdited(event) {
         .filter(([key]) => stageOrder.indexOf(key) <= stageOrder.indexOf(stage)));
       stageDates[stage] = now;
       request(identity + '&ledger_pending=is.false&updated_at=eq.' + encodeURIComponent(current.updated_at),
-        { stage, stage_dates: stageDates, updated_at: now });
+        { stage, stage_dates: stageDates, reception_sheet_pending: true, updated_at: now });
       if (!request('select=driver_id&updated_at=eq.' + encodeURIComponent(now) + '&' + identity).length)
         throw Error('進捗が競合しました。台帳の編集内容を確認してください');
     }
