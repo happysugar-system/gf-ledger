@@ -74,7 +74,7 @@ const receptionGateway={
   const data=await response.json().catch(()=>({}));
   if(!response.ok){
    const messages={reception_reload_required:'画面を再読み込みしてから保存してください。',reception_changed_reload:'別の操作で受付が更新されました。最新の内容を読み込んでください。',sheets_adapter_not_configured:'認証は確認できましたが、スプレッドシート接続の設定がまだ完了していません。',not_authorized:'このアカウントには受付管理の権限がありません。',authentication_required:'共通ログインが必要です。',invalid_session:'ログインの有効期限が切れました。'};
-   throw Error(messages[data.error]||data.message||'受付APIエラー ('+response.status+')');
+   throw Error(messages[data.error]||data.message||'受付APIエラー ('+response.status+')'+(typeof data.error==='string'&&/^[a-z_]+$/.test(data.error)?'：'+data.error:''));
   }
   return data;
  },
