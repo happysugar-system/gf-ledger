@@ -92,10 +92,6 @@ function GF_ReceptionReceiptProgressProjection() {
             vehicles[0].row[v.col('車番')]]);
         for (const [range,value] of writes) range.setValue(value);
         SpreadsheetApp.flush();
-        const fmt = (raw,range) => raw instanceof Date
-          ? Utilities.formatDate(raw,book.getSpreadsheetTimeZone(),
-              range.getColumn() === l.col('進捗更新日時') + 1 ? "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'" : 'yyyy-MM-dd')
-          : String(raw == null ? '' : raw);
         // 日付がDateとして読まれた場合も yyyy-MM-dd で比較する。
         if (writes.some(([range,expected]) =>
           (range.getValue() instanceof Date && /^\d{4}-\d{2}-\d{2}$/.test(expected)
