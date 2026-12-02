@@ -1,0 +1,29 @@
+--- a/201_納車完了検証_v5.gs
++++ b/201_納車完了検証_v5.gs
+@@ -244,21 +244,11 @@
+       備考: '月別納車管理'
+     };
+ 
+-    // 既存の実績履歴へ保存
+-    Sheets.Spreadsheets.Values.append(
+-      {
+-        values: [
+-          history.headers.map(h => record[h] || '')
+-        ]
+-      },
+-      ss.getId(),
+-      "'実績履歴'!A1",
+-      {
+-        valueInputOption: 'RAW',
+-        insertDataOption: 'INSERT_ROWS'
+-      }
+-    );
+-
++    // 実績履歴と台帳A/B列を一度に保存
++    GF_ReceptionDeliveryCommit_(
++      ss.getSheetByName('車両台帳'), ss.getSheetByName('実績履歴'),
++      vehicleId, driverId, record
++    );
+     SpreadsheetApp.flush();
+ 
+     // 保存結果を再確認

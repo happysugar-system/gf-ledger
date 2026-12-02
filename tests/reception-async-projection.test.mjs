@@ -110,3 +110,30 @@ test('空車A列でも割当・現在使用者・管理区分があれば空車�
   assert.equal(available(headers,row),false);
  }
 });
+
+test('実納車完了は履歴と台帳を同一バッチにし、進行済みの名義変更は維持する',()=>{
+ let batches=[];
+ const gas=vm.createContext({Sheets:{Spreadsheets:{batchUpdate:(batch,id)=>batches.push([batch,id])}}});
+ vm.runInContext(source('integrations/gas/GF_ReceptionDeliveryCommit.gs'),gas);
+ const historyHeaders=['受付ID','変更後JSON'];
+ const history={
+  getRange:()=>({getDisplayValues:()=>[historyHeaders]}), getLastColumn:()=>2,
+  getParent:()=>({getId:()=> 'fixture'}),getSheetId:()=>2
+ };
+ const record={'受付ID':'DELIVERY:TEST','変更後JSON':'{}'};
+ for(const [prior,expected] of [['手配済み','名義変更前'],['名義変更準備中','名義変更準備中'],['名義変更済み','名義変更済み']]){
+  const ledger={
+   getDataRange:()=>({getDisplayValues:()=>[['区分/ステータス','管理区分','VehicleID','DriverID'],['空車',prior,'V800001',driver]]}),
+   getParent:()=>({getId:()=> 'fixture'}),getSheetId:()=>1
+  };
+  gas.GF_ReceptionDeliveryCommit_(ledger,history,'V800001',driver,record);
+  const [{requests},id]=batches.at(-1);
+  const [update,append]=requests;
+  assert.equal(id,'fixture');
+  assert.equal(update.updateCells.rows[0].values[0].userEnteredValue.stringValue,'貸出中');
+  assert.equal(update.updateCells.rows[0].values[1].userEnteredValue.stringValue,expected);
+  assert.equal(append.appendCells.rows[0].values[0].userEnteredValue.stringValue,'DELIVERY:TEST');
+  assert.throws(()=>gas.GF_ReceptionDeliveryCommit_(ledger,history,'V800001','wrong',record),/一意/);
+ }
+ assert.equal(batches.length,3);
+});
