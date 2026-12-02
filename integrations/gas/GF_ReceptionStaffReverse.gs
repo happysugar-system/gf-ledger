@@ -127,3 +127,38 @@ function GF_Reception_検証スタッフ同期を設定() {
   request(filter + '&version=eq.' + encodeURIComponent(state.version), {sheet_pending:true});
   console.log('検証受付の反映と編集トリガーを準備しました');
 }
+
+/** 本番LINE受付GASで実行。同期フラグを切った状態でトリガーだけを準備する。 */
+function GF_Reception_本番スタッフ同期を準備() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('GF_RECEPTION_STAFF_SYNC_ENABLED') === 'YES') throw Error('スタッフ同期が稼働中です');
+  const book = 対象スプレッドシートを開く_();
+  if (book.getId() !== '1VVgcHZcrYbwQUkJ9ZRxzJGT9na8hdd7i53MH-rW4jI4') {
+    throw Error('本番LINE受付ブックと一致しません');
+  }
+  if (typeof Sheets === 'undefined') throw Error('高度なGoogle Sheetsサービスが無効です');
+  const sheet = book.getSheetByName('LINE受付管理');
+  if (!sheet) throw Error('受付管理シートなし');
+  const headers = sheet.getRange(1,1,1,sheet.getLastColumn()).getDisplayValues()[0];
+  for (const name of ['受付ID','受付種別','ステータス','担当者','対応メモ','完了日時']) {
+    if (!headers.includes(name) || headers.indexOf(name) !== headers.lastIndexOf(name)) throw Error('列不一致: ' + name);
+  }
+  const request = GF_ReceptionRest_(props,'gf_reception_staff_state');
+  request('select=line_receipt_id,version,completed_at&limit=1');
+  const versionHeader = '受付同期バージョン';
+  if (headers.indexOf(versionHeader) !== headers.lastIndexOf(versionHeader)) throw Error('同期バージョン列が重複');
+  if (!headers.includes(versionHeader)) {
+    if (sheet.getLastColumn() === sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns());
+    sheet.getRange(1, sheet.getLastColumn() + 1).setValue(versionHeader);
+  }
+  const triggers = ScriptApp.getProjectTriggers();
+  if (!triggers.some(t => t.getHandlerFunction() === 'GF_ReceptionStaffReverseEdit' &&
+      t.getTriggerSourceId() === book.getId())) {
+    ScriptApp.newTrigger('GF_ReceptionStaffReverseEdit').forSpreadsheet(book).onEdit().create();
+  }
+  if (!triggers.some(t => t.getHandlerFunction() === 'GF_ReceptionStaffProjection' &&
+      t.getEventType() === ScriptApp.EventType.CLOCK)) {
+    ScriptApp.newTrigger('GF_ReceptionStaffProjection').timeBased().everyMinutes(1).create();
+  }
+  console.log('本番受付の列とトリガーを確認しました。同期は停止中です');
+}
