@@ -172,19 +172,19 @@ Deno.serve(async req=>{
   const record=input.record||{},id=clean(record["受付ID"]),expected=record["受付保存バージョン"];
   if(!id||id.length>150||typeof expected!=="string")return respond(400,{error:"invalid_reception_id_or_version"});
   const status=clean(record["ステータス"]),assignee=clean(record["担当者"]),memo=clean(record["対応メモ"]);
-  if(!["未対応","受付済","対応中","確認待ち","完了"].includes(status)||assignee.length>150||memo.length>4000)return respond(400,{error:"invalid_reception_fields"});
+  if(!["未対応","受付済","対応中","完了"].includes(status)||assignee.length>150||memo.length>4000)return respond(400,{error:"invalid_reception_fields"});
   const {data:current,error:readError}=await db.from("gf_reception_staff_state").select("*").eq("line_receipt_id",id).maybeSingle();
   if(readError)return respond(503,{error:"staff_state_read_failed"});
   if(!current)return respond(409,{error:"reception_reload_required"});
-  if(current.status===status&&current.assignee===assignee&&current.memo===memo)return respond(200,{成功:true,受付保存バージョン:current.version,スプシ反映待ち:current.sheet_pending});
+  if(current.status===status&&current.assignee===assignee&&current.memo===memo)return respond(200,{成功:true,受付保存バージョン:current.version,完了日時:current.completed_at,スプシ反映待ち:current.sheet_pending});
   if(current.version!==expected)return respond(409,{error:"reception_changed_reload"});
   const markers=String(current.memo||"").match(/GF218_REQ:[a-f0-9]{64}/gi)||[];
   if(markers.some((m:string)=>!memo.includes(m)))return respond(409,{error:"system_marker_missing"});
   const version=crypto.randomUUID();
-  const {data:saved,error}=await db.from("gf_reception_staff_state").update({status,assignee,memo,version,sheet_pending:true,updated_at:new Date().toISOString()}).eq("line_receipt_id",id).eq("version",expected).select("version").maybeSingle();
+  const {data:saved,error}=await db.from("gf_reception_staff_state").update({status,assignee,memo,version,sheet_pending:true,updated_at:new Date().toISOString()}).eq("line_receipt_id",id).eq("version",expected).select("version,completed_at").maybeSingle();
   if(error)return respond(503,{error:"staff_state_save_failed"});
   if(!saved)return respond(409,{error:"reception_changed_reload"});
-  return respond(200,{成功:true,受付保存バージョン:version,スプシ反映待ち:true});
+  return respond(200,{成功:true,受付保存バージョン:version,完了日時:saved.completed_at,スプシ反映待ち:true});
  }
  if(!Deno.env.get("GF_GOOGLE_SERVICE_ACCOUNT_JSON")||!Deno.env.get("GF_LINE_RECEPTION_SHEET_ID"))return respond(503,{error:"sheets_adapter_not_configured"});
  try{
@@ -224,7 +224,7 @@ Deno.serve(async req=>{
     const stage=assignmentMatches
       ? (entry?.driver_id===value.DriverID?clean(entry.stage):"")||clean(vehicle?.["管理区分"])
       : "";
-    const state=states.get(value["受付ID"]); return {...value,...(state?{ステータス:state.status,担当者:state.assignee,対応メモ:state.memo,受付保存バージョン:state.version,スプシ反映待ち:state.sheet_pending?"YES":""}:{}),車両進捗:stage,手配済み履歴:handled.has(stage)?"YES":""};
+    const state=states.get(value["受付ID"]); return {...value,...(state?{ステータス:state.status,担当者:state.assignee,対応メモ:state.memo,受付保存バージョン:state.version,完了日時:state.completed_at,スプシ反映待ち:state.sheet_pending?"YES":""}:{}),車両進捗:stage,手配済み履歴:handled.has(stage)?"YES":""};
    })});
   }
   if(input.action==="detail"){
@@ -287,7 +287,8 @@ Deno.serve(async req=>{
     const requestId=clean(input.request_id);
     if(!/^[0-9a-f-]{36}$/i.test(requestId))return respond(400,{error:"invalid_request_id"});
     const {data:review,error:reviewError}=await db.from("gf_driver_document_review_requests").select("id,document_type,status,updated_at").eq("id",requestId).eq("receipt_id",receipt).eq("driver_id",driver).eq("status","submitted").maybeSingle();
-    if(reviewError||!review)return respond(409,{error:"submission_not_available"});
+    if(reviewError)return respond(503,{error:"document_review_unavailable"});
+    if(!review)return respond(409,{error:"submission_not_available"});
     if(review.document_type==="residence_certificate"){
      if(["住民票PDF","書類状態"].some(k=>headers.filter(h=>h===k).length!==1))return respond(409,{error:"residence_columns_invalid"});
      const v=found[0].value;
@@ -297,14 +298,16 @@ Deno.serve(async req=>{
      const reason=clean(input.reason);
      if(!reason||reason.length>1000)return respond(400,{error:"invalid_reason"});
      const {data,error}=await db.from("gf_driver_document_review_requests").update({status:"requested",reason,updated_at:new Date().toISOString()}).eq("id",requestId).eq("status","submitted").eq("updated_at",review.updated_at).select("id,status").maybeSingle();
-     return error||!data?respond(409,{error:"review_changed"}):respond(200,{request:data});
+     if(error)return respond(503,{error:"document_review_unavailable"});
+     return !data?respond(409,{error:"review_changed"}):respond(200,{request:data});
     }
     // Approval must use the serialized, identity-verified GAS writer; fail closed until connected.
     const bridgeUrl=Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_URL")||"";
     const secret=Deno.env.get("GF_DOCUMENT_BRIDGE_SECRET")||"";
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(bridgeUrl)||secret.length<32)return respond(503,{error:"approval_bridge_not_configured"});
     const {data:attempt,error:attemptError}=await db.from("gf_driver_document_attempts").select("id,drive_file_id").eq("request_id",requestId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle();
-    if(attemptError||!attempt||!/^[A-Za-z0-9_-]{10,200}$/.test(attempt.drive_file_id))return respond(409,{error:"attempt_not_verified"});
+    if(attemptError)return respond(503,{error:"document_attempts_unavailable"});
+    if(!attempt||!/^[A-Za-z0-9_-]{10,200}$/.test(attempt.drive_file_id))return respond(409,{error:"attempt_not_verified"});
     const payload=JSON.stringify({action:"document_review_approve",issuedAt:Date.now(),nonce:crypto.randomUUID(),review:{receiptId:receipt,driverId:driver,fileId:attempt.drive_file_id,documentType:review.document_type,status:"submitted",verified:true,requestId,attemptId:attempt.id}});
     const enc=new TextEncoder();
     const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
@@ -416,7 +419,10 @@ Deno.serve(async req=>{
    if(current===desired&&(shown===desired||app.contract_sheet_pending)){
      return respond(200,{成功:true,契約状況:desired,契約更新日時:version,スプシ反映待ち:!!app.contract_sheet_pending});
    }
-   if(typeof input.expected_contract_version!=="string"||input.expected_contract_version!==version)
+   const claimedVersion=input.expected_contract_version;
+   const sameVersion=typeof claimedVersion==="string"&&(claimedVersion===version||
+     (/Z$/.test(claimedVersion)&&version.replace(/\+00:00$/,"Z").replace(/\.000Z$/,"Z")===claimedVersion.replace(/\.000Z$/,"Z")));
+   if(!sameVersion)
      return respond(409,{error:"contract_changed_reload"});
    if(desired==="契約完了"){
      const {data:reviews,error:reviewError}=await db.from("gf_driver_document_review_requests")
@@ -431,10 +437,10 @@ Deno.serve(async req=>{
      contract_sheet_pending:{line_receipt_id:id,version:now}
    }).eq("receipt_id",receipt).eq("driver_id",app.driver_id);
    update=app.contract_updated_at==null?update.is("contract_updated_at",null):update.eq("contract_updated_at",app.contract_updated_at);
-   const {data:saved,error:saveError}=await update.select("receipt_id").maybeSingle();
+   const {data:saved,error:saveError}=await update.select("receipt_id,contract_updated_at").maybeSingle();
    if(saveError)return respond(503,{error:"contract_save_unavailable"});
    if(!saved)return respond(409,{error:"contract_changed_reload"});
-   return respond(200,{成功:true,契約状況:desired,契約更新日時:now,スプシ反映待ち:true});
+   return respond(200,{成功:true,契約状況:desired,契約更新日時:saved.contract_updated_at,スプシ反映待ち:true});
   }
   return respond(400,{error:"invalid_action"});
  }catch(e){const message=e instanceof Error?e.message:"unknown_error";console.error("gf-line-reception-admin",message);return respond(503,{error:message.startsWith("sheets_adapter_not_configured")?"sheets_adapter_not_configured":"sheets_operation_failed"});}

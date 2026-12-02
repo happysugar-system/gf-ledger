@@ -30,7 +30,8 @@ function GF_ReceptionContractProjection() {
     for (const app of pending) {
       try {
         const job = app.contract_sheet_pending;
-        if (job.version !== app.contract_updated_at || !['未送信','送信済み','契約完了'].includes(app.contract_status)) throw Error('契約の状態を確認してください');
+        const timestamp = Date.parse(job.version);
+        if (!Number.isFinite(timestamp) || timestamp !== Date.parse(app.contract_updated_at) || !['未送信','送信済み','契約完了'].includes(app.contract_status)) throw Error('契約の状態を確認してください');
         const li = find(line, '受付ID', job.line_receipt_id);
         const di = find(detail, 'LINE受付ID', job.line_receipt_id);
         if (line.rows[li][column(line, '受付種別')] !== '車両依頼' ||
