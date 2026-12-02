@@ -196,6 +196,20 @@ let selectedReception=null,gfListScroll=0;function gfCloseReception(){selectedRe
  const heading=document.createElement('h4');heading.textContent='緊急連絡先';fields.append(heading);
  line('緊急連絡先氏名',['緊急連絡先氏名','緊急連絡先名']);line('緊急連絡先電話番号',['緊急連絡先電話番号','緊急連絡先TEL'],'tel');line('緊急連絡先メールアドレス',['緊急連絡先メールアドレス','緊急連絡先メアド'],'mail');
  line('受付内容',['受付内容','内容']);line('受付日時',['受付日時']);
+ if(detailLoaded&&r.受付種別==='車両依頼'&&r.VehicleID){
+  const progressButton=document.createElement('button');progressButton.type='button';progressButton.textContent='車両進捗・納車日を編集';
+  progressButton.setAttribute('aria-expanded','false');
+  progressButton.onclick=()=>{
+   const existing=fields.querySelector('iframe');
+   if(existing){existing.remove();progressButton.setAttribute('aria-expanded','false');return;}
+   const frame=document.createElement('iframe');
+   frame.src='vehicle-progress-admin.html?vehicle_id='+encodeURIComponent(r.VehicleID)+'&embedded=1';
+   frame.title='車両進捗・納車日';frame.style.cssText='width:100%;height:600px;border:0';
+   progressButton.after(frame);progressButton.setAttribute('aria-expanded','true');
+  };
+  fields.append(progressButton);
+ }
+ else if(r.受付種別==='車両依頼'){const note=document.createElement('p');note.className='muted';note.textContent=detailLoaded?'車両割当後に車両進捗・納車日を編集できます。':'受付詳細を読み込み中です。';fields.append(note);}
  const folder=value('写真フォルダURL');if(/^https:\/\/drive\.google\.com\//.test(folder)){const a=document.createElement('a');a.href=folder;a.target='_blank';a.rel='noopener noreferrer';a.textContent='写真フォルダを開く';fields.append(a)}
  const contentText=value('受付内容');if(contentText){const block=document.createElement('div');block.className='item';const title=document.createElement('h4');title.textContent='申込内容';block.append(title);const items=contentText.replace(/<br\s*\/?\s*>/gi,'\n').split(/\n|\s+\/\s+/).map(x=>x.trim()).filter(Boolean).filter(x=>!/^照合キー\s*[：:]/.test(x));const order=['納車希望','納車予定','稼働開始希望','稼働エリア'];items.sort((a,b)=>{const rank=x=>{const n=order.findIndex(k=>x.startsWith(k));return n<0?99:n};return rank(a)-rank(b)});for(const item of items){const row=document.createElement('div');row.style.cssText='padding:8px 0;border-bottom:1px solid #e5e7eb;white-space:pre-wrap';row.textContent=item;block.append(row)}fields.append(block)}
 const contract=document.querySelector('#requestContractPanel');contract.classList.toggle('hidden',!/車両依頼/.test(String(r.受付種別||'').replace(/\s/g,'')));const contractStatus=value('契約状況')||'未送信';const contractSelect=document.querySelector('#gfRequestContractStatus');contractSelect.value=['未送信','送信済み','契約完了'].includes(contractStatus)?contractStatus:'未送信';const contractNote=document.querySelector('#gfContractStatusNote'),contractSave=document.querySelector('#gfContractSave');
