@@ -25,7 +25,7 @@ Deno.serve(async req=>{
  const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
  if(!serviceKey)return reply(503,{ok:false,error:"SAVE_UNAVAILABLE"});
  const server=createClient(Deno.env.get("SUPABASE_URL")!,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
- const {data,error:saveError}=await server.rpc("gf_vehicle_ledger_save_atomic",{p_request_id:p.request_id,p_vehicle_id:p.vehicle_id,p_source:p.source,p_expected:p.expected,p_changes:p.changes,p_actor_id:user.id});
+ const {data,error:saveError}=await server.rpc("gf_vehicle_save_with_documents",{p_request_id:p.request_id,p_vehicle_id:p.vehicle_id,p_source:p.source,p_expected:p.expected,p_changes:p.changes,p_actor_id:user.id,p_document_request_id:p.document_request_id??null});
  if(saveError)return reply(503,{ok:false,error:"SAVE_UNAVAILABLE"});
  if(data?.status==="conflict")return reply(409,{ok:false,error:"CONFLICT"});
  if(data?.status!=="saved"&&data?.status!=="duplicate")return reply(422,{ok:false,error:"SAVE_REJECTED"});
