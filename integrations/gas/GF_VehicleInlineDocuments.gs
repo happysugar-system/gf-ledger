@@ -30,7 +30,9 @@ function GF_VehicleInlineDocuments_run_(){
  }catch(e){const msg=String(e.message||'');finish(null,null,/^[A-Z_]+$/.test(msg)?msg:'TRANSFER_FAILED');return {enabled:true,processed:1,synced:false};}
  GF_VehicleInlineDocuments_publish_(job,result);
  finish(result.pdf_url,result.folder_url,null);
- return {enabled:true,processed:1,synced:true};
+ let cleanup=false;
+ try{cleanup=GF_VehicleInlineDocuments_cleanup_(url,headers,job);}catch(e){console.warn('DOCUMENT_CLEANUP_RETRY');}
+ return {enabled:true,processed:1,synced:true,cleanup:cleanup};
 }
 
 function GF_VehicleInlineDocuments_publish_(job,result){
@@ -49,4 +51,16 @@ function GF_VehicleInlineDocuments_publish_(job,result){
  Sheets.Spreadsheets.batchUpdate({requests},ss.getId());SpreadsheetApp.flush();
  if(sh.getRange(row,h.indexOf(keys[0])+1).getDisplayValue()!==job.vehicle_id||values.some((v,i)=>sh.getRange(row,h.indexOf(keys[i+1])+1).getDisplayValue()!==v))throw Error('LINK_VERIFY_FAILED');
  }finally{lock.releaseLock();}
+}
+
+function GF_VehicleInlineDocuments_cleanup_(url,headers,job){
+ const path='/rest/v1/gf_vehicle_document_jobs?select=status,pdf_url,folder_url,images&request_id=eq.'+encodeURIComponent(job.request_id);
+ const check=UrlFetchApp.fetch(url+path,{headers,muteHttpExceptions:true});
+ if(check.getResponseCode()!==200)return false;
+ const rows=JSON.parse(check.getContentText());
+ if(rows.length!==1||rows[0].status!=='synced'||!rows[0].pdf_url||!rows[0].folder_url)return false;
+ const paths=rows[0].images.map(im=>im.path);
+ if(!paths.length||paths.some(p=>typeof p!=='string'||!p.startsWith(job.actor_id+'/'+job.request_id+'/')||!/^\d+-[a-f0-9]{64}$/.test(p.split('/').pop())))return false;
+ const r=UrlFetchApp.fetch(url+'/storage/v1/object/gf-vehicle-document-staging',{method:'delete',contentType:'application/json',headers,payload:JSON.stringify({prefixes:paths}),muteHttpExceptions:true});
+ return r.getResponseCode()>=200&&r.getResponseCode()<300;
 }
