@@ -1,8 +1,9 @@
-// GOLD FIRST: vehicle ledger 63-column schema contract.
+// GOLD FIRST: vehicle ledger 64-column schema contract.
 // Header names were read from production sheet on 2026-11-18.
 // Do not put personal data or service credentials in this file.
 export const VEHICLE_HEADERS = [
   "VehicleID",
+  "メモ",
   "区分/ステータス",
   "管理区分",
   "管轄",
@@ -83,5 +84,5 @@ export function validateVehicleHeaders(actual) {
   const groupNames=Object.values(FIELD_GROUPS).flat();
   const duplicateAssignments=groupNames.filter((h,i)=>groupNames.indexOf(h)!==i);
   const unassigned=VEHICLE_HEADERS.filter(h=>!groupNames.includes(h));
-  return {ok:actual.length===63&&!missing.length&&!extra.length&&!duplicates.length&&!duplicateAssignments.length&&!unassigned.length,missing,extra,duplicates,duplicateAssignments,unassigned};
+  return {ok:actual.length===64&&!missing.length&&!extra.length&&!duplicates.length&&!duplicateAssignments.length&&!unassigned.length,missing,extra,duplicates,duplicateAssignments,unassigned};
 }
