@@ -1,0 +1,57 @@
+// Development adapter. Invoke before legacy reverse sync; no separate trigger.
+function GF_VehicleInlineSync_run_(){
+ const p=PropertiesService.getScriptProperties();
+ if(p.getProperty('GF_VEHICLE_INLINE_SYNC_ENABLED')!=='true')return {enabled:false};
+ const url=p.getProperty('GF_LEDGER_QUEUE_SUPABASE_URL'),key=p.getProperty('GF_LEDGER_QUEUE_SERVICE_KEY');
+ if(url!=='https://tgxrnrqxafytyqfwwsag.supabase.co'||!key)throw Error('SYNC_NOT_CONFIGURED');
+ const headers={apikey:key};
+ if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
+ function api(path,body){
+ const opts={headers,muteHttpExceptions:true};
+ if(body!==undefined)Object.assign(opts,{method:'post',contentType:'application/json',payload:JSON.stringify(body)});
+ const r=UrlFetchApp.fetch(url+path,opts);
+ if(r.getResponseCode()<200||r.getResponseCode()>=300)throw Error('SYNC_HTTP_'+r.getResponseCode());
+ return JSON.parse(r.getContentText());
+ }
+ const rows=api('/rest/v1/gf_vehicles?select=vehicle_id,sync_pending_fields,sync_revision,sync_create_request&sync_pending_fields=neq.%7B%7D&order=updated_at.asc&limit=10');
+ const results=[];
+ for(const v of rows){
+ try{
+ GF_VehicleInlineSync_apply_(v);
+ const ack=api('/rest/v1/rpc/gf_vehicle_sync_ack',{p_vehicle_id:v.vehicle_id,p_revision:v.sync_revision,p_fields:v.sync_pending_fields});
+ results.push({vehicle_id:v.vehicle_id,ok:ack===true});
+ }catch(e){results.push({vehicle_id:v.vehicle_id,ok:false,error:String(e.message).slice(0,100)});}
+ }
+ return {enabled:true,ok:results.every(r=>r.ok),results};
+}
+function GF_VehicleInlineSync_apply_(v){
+ const fields=v.sync_pending_fields;
+ const allowed=['VehicleID','区分/ステータス','メモ','管理区分','管轄','車番','車体番号','車検満了日','所有者','車種','所在地','稼働拠点','走行距離(km)','カラー','駆動','スペア','カギNo.','タイヤサイズ','GPS番号','GPS有無','仕入れ値','仕入れ日/会場','保険会社','免責','備考','フォルダ備考'];
+ if(!/^V\d+$/.test(v.vehicle_id)||!fields||Object.keys(fields).some(k=>!allowed.includes(k)||typeof fields[k]!=='string'))throw Error('INVALID_FIELDS');
+ const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw Error('BUSY');
+ try{
+ const ss=SpreadsheetApp.openById('17IzIUJeYQw3nO8GZsUSCgLfHVECNINZNkQdg38GW57o'),sh=ss.getSheetByName('車両台帳'),archive=ss.getSheetByName('管理対象外車両');
+ if(!sh||!archive)throw Error('LEDGER_NOT_FOUND');
+ const h=sh.getRange(1,1,1,sh.getLastColumn()).getDisplayValues()[0],id=h.indexOf('VehicleID');
+ if(id<0||h.lastIndexOf('VehicleID')!==id||Object.keys(fields).some(k=>h.indexOf(k)<0||h.indexOf(k)!==h.lastIndexOf(k)))throw Error('HEADER_ERROR');
+ const data=sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,h.length).getDisplayValues():[];
+ const matches=data.map((r,i)=>r[id]===v.vehicle_id?i+2:0).filter(Boolean);
+ if(matches.length>1)throw Error('DUPLICATE_ID');
+ const ah=archive.getRange(1,1,1,archive.getLastColumn()).getDisplayValues()[0],ai=ah.indexOf('VehicleID');
+ if(ai<0)throw Error('ARCHIVE_HEADER_ERROR');
+ if(archive.getLastRow()>1&&archive.getRange(2,ai+1,archive.getLastRow()-1,1).getDisplayValues().some(r=>r[0]===v.vehicle_id))throw Error('ARCHIVED_ID');
+ let row=matches[0];
+ if(!row){
+ if(!v.sync_create_request||fields.VehicleID!==v.vehicle_id||!fields['車体番号'])throw Error('MISSING_EXISTING_ROW');
+ const norm=x=>String(x||'').normalize('NFKC').toUpperCase().replace(/[\s‐–—ー－-]/g,'');
+ if(data.some(r=>norm(r[h.indexOf('車体番号')])===norm(fields['車体番号'])||(fields['車番']&&r[h.indexOf('車番')]===fields['車番'])))throw Error('DUPLICATE_VEHICLE');
+ row=sh.getLastRow()+1;if(row>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),1);
+ }else if(fields.VehicleID&&fields.VehicleID!==v.vehicle_id)throw Error('ID_CONFLICT');
+ const requests=Object.keys(fields).map(k=>({updateCells:{start:{sheetId:sh.getSheetId(),rowIndex:row-1,columnIndex:h.indexOf(k)},rows:[{values:[{userEnteredValue:{stringValue:fields[k]}}]}],fields:'userEnteredValue'}}));
+ if(requests.length)Sheets.Spreadsheets.batchUpdate({requests},ss.getId());
+ SpreadsheetApp.flush();
+ const after=sh.getRange(row,1,1,h.length).getDisplayValues()[0];
+ if(after[id]!==v.vehicle_id||Object.keys(fields).some(k=>after[h.indexOf(k)]!==fields[k]))throw Error('VERIFY_FAILED');
+ return {ok:true,row};
+ }finally{lock.releaseLock();}
+}
