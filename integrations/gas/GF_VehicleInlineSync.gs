@@ -18,6 +18,10 @@ function GF_VehicleInlineSync_run_(){
  for(const v of rows){
  try{
  GF_VehicleInlineSync_apply_(v);
+ if(v.sync_create_request && v.sync_pending_fields.VehicleID===v.vehicle_id){
+ const drive=GF_VehicleCreateQueue_drive_({vehicle_id:v.vehicle_id});
+ if(!drive||drive.ok!==true||drive.vehicle_id!==v.vehicle_id||!drive.folder_url)throw Error('DRIVE_VERIFY_FAILED');
+ }
  const ack=api('/rest/v1/rpc/gf_vehicle_sync_ack',{p_vehicle_id:v.vehicle_id,p_revision:v.sync_revision,p_fields:v.sync_pending_fields});
  results.push({vehicle_id:v.vehicle_id,ok:ack===true});
  }catch(e){results.push({vehicle_id:v.vehicle_id,ok:false,error:String(e.message).slice(0,100)});}
