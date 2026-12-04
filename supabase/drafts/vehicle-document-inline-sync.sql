@@ -38,9 +38,16 @@ begin
  last_error=left(p_error,200),updated_at=now(),lease_token=null,lease_until=null,
  next_attempt_at=now()+make_interval(secs=>least(3600,30*power(2,least(attempts,7))::integer))
  where request_id=p_request_id and lease_token=p_lease_token and status='processing' and lease_until>now();
- return found;
+ if not found then return false; end if;
+ if p_error is null then
+ insert into public.gf_vehicle_drive_links(vehicle_id,links,synced_at)
+ select vehicle_id,jsonb_build_object('📄 最新車両書類',p_pdf_url,'📁 車両書類フォルダ',p_folder_url),now()
+ from public.gf_vehicle_document_jobs where request_id=p_request_id
+ on conflict(vehicle_id) do update set links=coalesce(public.gf_vehicle_drive_links.links,'{}'::jsonb)||excluded.links,synced_at=excluded.synced_at;
+ end if;
+ return true;
 end;
-$$;
+$;
 revoke all on function public.gf_vehicle_document_claim(),public.gf_vehicle_document_finish(text,uuid,text,text,text) from public,anon,authenticated;
 grant execute on function public.gf_vehicle_document_claim(),public.gf_vehicle_document_finish(text,uuid,text,text,text) to service_role;
 commit;
