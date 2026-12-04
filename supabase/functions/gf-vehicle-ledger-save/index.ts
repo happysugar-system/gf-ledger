@@ -22,7 +22,10 @@ Deno.serve(async req=>{
  if(!keys.length||Object.keys(p.expected).length!==keys.length||keys.some(k=>!allowed.has(k)||!Object.hasOwn(p.expected,k)||typeof p.expected[k]!=="string"||typeof p.changes[k]!=="string"||p.changes[k].length>4000||p.expected[k].length>4000||(p.source==="ocr"&&!p.changes[k].trim())))return reply(400,{ok:false,error:"INVALID_FIELDS"});
  // RPC must atomically check expected values, enforce staff authorization,
  // deduplicate request IDs and enqueue spreadsheet synchronization.
- const {data,error:saveError}=await client.rpc("gf_vehicle_ledger_save_atomic",{p_request_id:p.request_id,p_vehicle_id:p.vehicle_id,p_source:p.source,p_expected:p.expected,p_changes:p.changes});
+ const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+ if(!serviceKey)return reply(503,{ok:false,error:"SAVE_UNAVAILABLE"});
+ const server=createClient(Deno.env.get("SUPABASE_URL")!,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data,error:saveError}=await server.rpc("gf_vehicle_ledger_save_atomic",{p_request_id:p.request_id,p_vehicle_id:p.vehicle_id,p_source:p.source,p_expected:p.expected,p_changes:p.changes,p_actor_id:user.id});
  if(saveError)return reply(503,{ok:false,error:"SAVE_UNAVAILABLE"});
  if(data?.status==="conflict")return reply(409,{ok:false,error:"CONFLICT"});
  if(data?.status!=="saved"&&data?.status!=="duplicate")return reply(422,{ok:false,error:"SAVE_REJECTED"});
