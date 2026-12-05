@@ -51,11 +51,37 @@ function GF_VehicleInlineSync_apply_(v){
  if(data.some(r=>norm(r[h.indexOf('車体番号')])===norm(fields['車体番号'])||(fields['車番']&&r[h.indexOf('車番')]===fields['車番'])))throw Error('DUPLICATE_VEHICLE');
  row=sh.getLastRow()+1;if(row>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),1);
  }else if(fields.VehicleID&&fields.VehicleID!==v.vehicle_id)throw Error('ID_CONFLICT');
- const requests=Object.keys(fields).map(k=>({updateCells:{start:{sheetId:sh.getSheetId(),rowIndex:row-1,columnIndex:h.indexOf(k)},rows:[{values:[{userEnteredValue:{stringValue:fields[k]}}]}],fields:'userEnteredValue'}}));
+ const typed=Object.fromEntries(Object.keys(fields).map(k=>[k,GF_VehicleInlineSync_value_(k,fields[k])]));
+ const requests=Object.keys(fields).map(k=>({updateCells:{start:{sheetId:sh.getSheetId(),rowIndex:row-1,columnIndex:h.indexOf(k)},rows:[{values:[{userEnteredValue:typed[k]}]}],fields:'userEnteredValue'}}));
  if(requests.length)Sheets.Spreadsheets.batchUpdate({requests},ss.getId());
  SpreadsheetApp.flush();
- const after=sh.getRange(row,1,1,h.length).getDisplayValues()[0];
- if(after[id]!==v.vehicle_id||Object.keys(fields).some(k=>after[h.indexOf(k)]!==fields[k]))throw Error('VERIFY_FAILED');
+ const after=sh.getRange(row,1,1,h.length).getValues()[0];
+ if(after[id]!==v.vehicle_id||Object.keys(fields).some(k=>!GF_VehicleInlineSync_equal_(k,after[h.indexOf(k)],fields[k],ss.getSpreadsheetTimeZone())))throw Error('VERIFY_FAILED');
  return {ok:true,row};
  }finally{lock.releaseLock();}
+}
+
+function GF_VehicleInlineSync_value_(k,v){
+ if(v==='')return {stringValue:''};
+ if(k==='車検満了日'){
+ const m=v.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+ if(!m)throw Error('INVALID_DATE');
+ const y=+m[1],mo=+m[2],d=+m[3],t=Date.UTC(y,mo-1,d),dt=new Date(t);
+ if(y<1900||dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)throw Error('INVALID_DATE');
+ return {numberValue:(t-Date.UTC(1899,11,30))/86400000};
+ }
+ if(['走行距離(km)','仕入れ値'].includes(k)){
+ const n=v.normalize('NFKC').replace(/,/g,'').trim();
+ if(!/^\d+(\.\d+)?$/.test(n)||!Number.isFinite(Number(n)))throw Error('INVALID_NUMBER');
+ return {numberValue:Number(n)};
+ }
+ return {stringValue:v};
+}
+function GF_VehicleInlineSync_equal_(k,actual,expected,tz){
+ const typed=GF_VehicleInlineSync_value_(k,expected);
+ if(k==='車検満了日'&&actual instanceof Date){
+ const parts=Utilities.formatDate(actual,tz,'yyyy-MM-dd');
+ return GF_VehicleInlineSync_value_(k,parts).numberValue===typed.numberValue;
+ }
+ return 'numberValue' in typed?actual===typed.numberValue:String(actual??'')===typed.stringValue;
 }
