@@ -53,6 +53,7 @@ function GF_VehicleInlineSync_apply_(v){
  }else if(fields.VehicleID&&fields.VehicleID!==v.vehicle_id)throw Error('ID_CONFLICT');
  const typed=Object.fromEntries(Object.keys(fields).map(k=>[k,GF_VehicleInlineSync_value_(k,fields[k])]));
  const requests=Object.keys(fields).map(k=>({updateCells:{start:{sheetId:sh.getSheetId(),rowIndex:row-1,columnIndex:h.indexOf(k)},rows:[{values:[{userEnteredValue:typed[k]}]}],fields:'userEnteredValue'}}));
+ if(fields['車検満了日'])requests.push({repeatCell:{range:{sheetId:sh.getSheetId(),startRowIndex:row-1,endRowIndex:row,startColumnIndex:h.indexOf('車検満了日'),endColumnIndex:h.indexOf('車検満了日')+1},cell:{userEnteredFormat:{numberFormat:{type:'DATE',pattern:'yyyy/mm/dd'}}},fields:'userEnteredFormat.numberFormat'}});
  if(requests.length)Sheets.Spreadsheets.batchUpdate({requests},ss.getId());
  SpreadsheetApp.flush();
  const after=sh.getRange(row,1,1,h.length).getValues()[0];
