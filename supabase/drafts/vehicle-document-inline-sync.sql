@@ -47,7 +47,7 @@ begin
  end if;
  return true;
 end;
-$;
+$$;
 revoke all on function public.gf_vehicle_document_claim(),public.gf_vehicle_document_finish(text,uuid,text,text,text) from public,anon,authenticated;
 grant execute on function public.gf_vehicle_document_claim(),public.gf_vehicle_document_finish(text,uuid,text,text,text) to service_role;
 commit;
