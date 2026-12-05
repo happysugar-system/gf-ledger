@@ -2,23 +2,7 @@
 begin;
 alter table public.gf_vehicles add column sync_create_request jsonb;
 create unique index gf_vehicle_create_request_unique on public.gf_vehicles ((sync_create_request->>'request_id')) where sync_create_request is not null;
-create sequence public.gf_vehicle_create_number start with 214;
-create function public.gf_vehicle_allocate_id()
-returns text language plpgsql security invoker set search_path='' as $
-declare n bigint; vid text;
-begin
- perform pg_advisory_xact_lock(4081502);
- loop
- n:=nextval('public.gf_vehicle_create_number'::regclass);
- vid:='V'||lpad(n::text,greatest(6,length(n::text)),'0');
- exit when not exists(select 1 from public.gf_vehicles where vehicle_id=vid);
- end loop;
-
- return vid;
-end;
-$;
-revoke all on function public.gf_vehicle_allocate_id() from public,anon,authenticated;
-grant execute on function public.gf_vehicle_allocate_id() to service_role;
+-- Existing production allocator is reused; never reset its sequence.
 create function public.gf_vehicle_create_atomic(p_request_id text,p_actor_id uuid,p_fields jsonb)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare j public.gf_vehicles%rowtype; vid text; n bigint; vin text; plate text; k text;
