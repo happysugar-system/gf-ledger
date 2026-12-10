@@ -1,0 +1,22 @@
+name: Contact change regression
+on:
+  pull_request:
+    paths:
+      - 'integrations/contact-restore/**'
+      - '.github/workflows/contact-change.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'integrations/contact-restore/**'
+      - '.github/workflows/contact-change.yml'
+permissions:
+  contents: read
+jobs:
+  contact-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test integrations/contact-restore/contact.test.mjs
