@@ -113,15 +113,18 @@ async function loadVehicleSchedule(id){
  const [types,items]=await Promise.all([scheduleApi('types'),scheduleApi('list',{VehicleID:id})]);
  const el=$('liveSchedule');if(!el||carId!==id||seq!==scheduleSeq)return;
  if(!Array.isArray(types)||!Array.isArray(items))throw Error('予定データ形式が不正です');
- const allowed=types.filter(t=>!['納車','代車'].includes(t.予定種類名));
- el.innerHTML='<div class="field"><label>予定種類</label><select id="planType">'+allowed.map(t=>'<option value="'+safe(t.予定種類ID)+'">'+safe(t.予定種類名)+'</option>').join('')+'</select></div><div class="field"><label>予定日</label><input type="date" id="planDate"></div><button class="action primary" data-plan-preview="1">予定を登録</button><p class="muted">納車・代車の新規予定は貸出情報の接続後に対応します。</p><h3>登録済みの予定</h3>'+items.map(t=>'<div class="box"><strong>'+safe(t.予定種類名)+'</strong> '+safe(t.予定日)+' ／ '+safe(t.状態)+'<div>'+((t.状態==='予定'&&t.開始操作を使う===true)?'<button data-plan-op="start" data-plan-id="'+safe(t.予定ID)+'">'+safe(t.開始ボタン名||'開始')+'</button>':'')+'<button data-plan-op="complete" data-plan-id="'+safe(t.予定ID)+'">'+safe(t.完了ボタン名||'完了')+'</button><button data-plan-op="cancel" data-plan-id="'+safe(t.予定ID)+'">取消</button></div></div>').join('');
+ const allowed=types;
+ el.innerHTML='<div class="field"><label>予定種類</label><select id="planType">'+allowed.map(t=>'<option value="'+safe(t.予定種類ID)+'" data-loan="'+(['納車','代車'].includes(t.予定種類名)?'1':'0')+'">'+safe(t.予定種類名)+'</option>').join('')+'</select></div><div class="field"><label>予定日</label><input type="date" id="planDate"></div><button class="action primary" data-plan-preview="1">予定を登録</button><div id="planLoan" hidden><div class="field"><label>貸出先</label><input id="planLoanTo"></div><div class="field"><label>貸出エリア</label><input id="planLoanArea"></div><div class="field"><label>備考</label><textarea id="planLoanNote"></textarea></div></div><h3>登録済みの予定</h3>'+items.map(t=>'<div class="box"><strong>'+safe(t.予定種類名)+'</strong> '+safe(t.予定日)+' ／ '+safe(t.状態)+'<div>'+((t.状態==='予定'&&t.開始操作を使う===true)?'<button data-plan-op="start" data-plan-id="'+safe(t.予定ID)+'">'+safe(t.開始ボタン名||'開始')+'</button>':'')+'<button data-plan-op="complete" data-plan-id="'+safe(t.予定ID)+'">'+safe(t.完了ボタン名||'完了')+'</button><button data-plan-op="cancel" data-plan-id="'+safe(t.予定ID)+'">取消</button></div></div>').join('');
+ updatePlanLoan();
  }catch(e){const el=$('liveSchedule');if(el&&seq===scheduleSeq)el.textContent=e.message;}
 }
+function updatePlanLoan(){const select=$('planType'),el=$('planLoan');if(el)el.hidden=select?.selectedOptions[0]?.dataset.loan!=='1';}
+document.addEventListener('change',e=>{if(e.target.id==='planType')updatePlanLoan();});
 async function performSchedule(op,id){
  if(scheduleBusy)return;
  const vehicle=carId;
  let payload={予定ID:id};
- if(op==='register'){payload={VehicleID:vehicle,予定種類ID:$('planType')?.value,予定日:$('planDate')?.value};if(!payload.予定日||!payload.予定種類ID){alert('予定種類と日付を選択してください');return;}}
+ if(op==='register'){payload={VehicleID:vehicle,予定種類ID:$('planType')?.value,予定日:$('planDate')?.value};if($('planType')?.selectedOptions[0]?.dataset.loan==='1')payload.貸出情報={貸出先:$('planLoanTo')?.value||'',貸出エリア:$('planLoanArea')?.value||'',備考:$('planLoanNote')?.value||''};if(!payload.予定日||!payload.予定種類ID){alert('予定種類と日付を選択してください');return;}}
  if(!confirm('予定を'+({register:'登録',start:'開始',complete:'完了',cancel:'取消'}[op])+'しますか？'))return;
  scheduleBusy=true;
  try{
