@@ -3,44 +3,108 @@
 <title>GOLD FIRST ONE | 事故対応管理</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f4f1;color:#222;font:16px system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:16px}header,section{border-radius:14px;padding:20px;margin-bottom:16px}header{background:#171717;color:white}header b{color:#dab36e}h1{font-size:24px}h2{font-size:19px;margin:0 0 14px}section{background:white;border:1px solid #ddd}small,p.muted{color:#666}button,select,input,textarea{font:inherit}button,select{padding:10px;border:1px solid #ccc;border-radius:8px;background:white}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.active,.primary{background:#8b6529;color:white}.stages{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}.task{border-bottom:1px solid #eee;padding:16px 0}.task label{display:flex;align-items:center;gap:10px;font-weight:600}.task input[type=checkbox]{width:23px;height:23px;accent-color:#997038}.meta{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0 32px;align-items:center}.tag{background:#eee;padding:5px 10px;border-radius:20px;font-size:13px}.warn{color:#9c4d16}.progress{height:12px;background:#eee;border-radius:8px;overflow:hidden}.bar{height:100%;background:#ad8545}textarea{width:100%;padding:10px;border:1px solid #ccc;border-radius:8px}li{margin:10px 0;overflow-wrap:anywhere}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ac8548}@media(max-width:650px){.stages{grid-template-columns:repeat(2,1fr)}section{padding:14px}.meta{margin-left:0}h1{font-size:21px}}
+[hidden]{display:none!important}
+body{background:#121211;color:#f4efe5;color-scheme:dark}
+main{padding:clamp(16px,4vw,48px)}
+header{padding:clamp(22px,5vw,48px);background:linear-gradient(145deg,#22201a,#161615 60%);border:1px solid #54442a}
+header b{letter-spacing:.16em;font-size:.86rem}header h1{font-size:clamp(1.5rem,5vw,2.5rem);margin:.6em 0 0}
+section{background:#1c1b19;border:1px solid #494235}
+.auth-panel{max-width:480px;margin:24px auto;padding:clamp(18px,5vw,36px)}
+.auth-panel form{display:grid;gap:12px}.auth-panel p{overflow-wrap:anywhere}
+#authMessage:empty,#connection:empty{display:none}
+button,select,input,textarea{color:inherit;background:#24221e;border:1px solid #75674d;border-radius:8px}
+input,button,select{min-height:44px;padding:9px 12px;max-width:100%}
+.primary,.active,.bar{background:#dfbd78;color:#18150f}
+small,p.muted,#authHint{color:#ccc1ad}.tag,.progress{background:#332d23}
+.warn{color:#edbd88}.task{border-color:#494235}.account{margin-bottom:16px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #dfbd78;outline-offset:3px}
 </style>
-<main><header><b>GOLD FIRST ONE</b><h1>事故ステータス・対応管理</h1><div>検証専用／スプレッドシート受付連携</div></header>
-<section><h2>デモ用ログイン</h2><input id="email" type="email" placeholder="メールアドレス"><button id="login">認証コード送信</button><input id="otp" inputmode="numeric" placeholder="認証コード"><button id="verify">ログイン</button><button id="logout">ログアウト</button><p id="authMessage"></p></section><section><div class="row"><h2>検証用事故受付一覧</h2><button id="reloadReceipts">受付を再取得</button></div><p><span id="connection" role="status">検証スプシに接続中…</span></p><select id="caseSelect" aria-label="事故案件"></select><div id="receiptDetails"></div></section><section data-case hidden><div class="row"><h2 id="caseTitle">事故案件 A-001</h2><strong id="status"></strong></div><p id="caseCar">品川 480 あ 12-34（架空）｜事故日 2026/11/19</p><div class="row"><label>操作する担当者（デモ） <select id="actor"><option>GF担当A</option><option>GF担当B</option><option>代理店担当A</option><option>代理店担当B</option></select></label><strong id="progressText"></strong></div><div class="progress"><div class="bar" id="bar"></div></div></section>
+<main><header><b>GOLD FIRST ONE</b><h1>事故ステータス・対応管理</h1></header>
+<section id="authPanel" class="auth-panel" aria-labelledby="authTitle">
+<h2 id="authTitle">メールでログイン</h2>
+<p id="authHint">メールアドレスに認証コードを送ります。</p>
+<form id="emailForm">
+<label for="email">メールアドレス</label>
+<input id="email" type="email" autocomplete="email" required>
+<button id="login" class="primary">認証コードを送る</button>
+</form>
+<form id="codeForm" hidden>
+<label for="otp">認証コード</label>
+<input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required>
+<button id="verify" class="primary">ログイン</button>
+<button id="back" type="button">メールアドレスを変更</button>
+</form>
+<p id="authMessage" role="status"></p>
+</section>
+<div id="account" class="row account" hidden><strong id="accountMode"></strong><button id="logout" type="button">ログアウト</button></div><section id="results" hidden><div class="row"><h2>事故受付一覧</h2><button id="reloadReceipts">受付を再取得</button></div><p><span id="connection" role="status"></span></p><select id="caseSelect" aria-label="事故案件" hidden></select><div id="receiptDetails"></div></section><section data-case hidden><div class="row"><h2 id="caseTitle">事故案件 A-001</h2><strong id="status"></strong></div><p id="caseCar">品川 480 あ 12-34（架空）｜事故日 2026/11/19</p><div class="row"><label>操作する担当者 <select id="actor"><option>GF担当A</option><option>GF担当B</option><option>代理店担当A</option><option>代理店担当B</option></select></label><strong id="progressText"></strong></div><div class="progress"><div class="bar" id="bar"></div></div></section>
 <section data-case hidden><h2>事故ステータス</h2><div class="stages" id="stages"></div><p class="muted">工程の閲覧と実際の進行状況は別です。前工程の必須項目が完了すると次工程に進めます。</p><button class="primary" id="advance">次の工程へ進む</button></section>
 <section data-case hidden><div class="row"><h2 id="taskTitle"></h2><select id="filter"><option value="all">すべて</option><option value="pending">未対応</option><option value="done">完了</option></select></div><div id="tasks"></div></section>
 <section data-case hidden><h2>未対応のお知らせ（画面内）</h2><ul id="alerts"></ul></section>
 <section data-case hidden><h2>対応履歴・申し送り</h2><textarea id="note" placeholder="申し送りを入力"></textarea><p><button id="addNote">申し送りを追加</button></p><ul id="history"></ul></section>
-<section data-case hidden><small>受付元：検証専用スプレッドシート（読み取りのみ）。担当者は架空。チェック・履歴はSupabase検証DBに保存。担当変更・工程移行・申し送りも共有保存。外部通知は未接続。</small><p><button id="reset">デモを初期化</button></p></section></main>
+<section data-case hidden><small id="storageNote"></small><p><button id="reset">デモを初期化</button></p></section></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
 'use strict';
 const client=window.supabase?.createClient('https://tgxrnrqxafytyqfwwsag.supabase.co','sb_publishable_Xu-kPNJqnHFGoGb9rI5SVg_h1B2f-dW',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+// Set only to a dedicated accident-demo Auth project with its own SMTP.
+const demoAuthConfig = null;
+const demoClient = demoAuthConfig && window.supabase?.createClient(
+ demoAuthConfig.url, demoAuthConfig.publishableKey,
+ {auth:{storageKey:'gf-accident-guest',detectSessionInUrl:false}}
+);
 let version=null,busy=false,authorized=false,organization='';
-async function readShared(){
- if(!client)throw Error('認証ライブラリを取得できません');
- const {data:u,error:ue}=await client.auth.getUser();if(ue||!u?.user)throw Error('同じサイトのスタッフログインが必要です');
- const {data,error}=await client.rpc('gf_accident_read_test');if(error)throw error;
+let mode='', loginClient=null, pendingEmail='', generation=0;
+async function readShared(expected = generation){
+ const {data,error}=await client.rpc('gf_accident_read_test');
+ if(expected!==generation)return false;
+ if(error)throw error;
+ if(!data?.case){if(data?.error)throw Error('access');return false;}
  if(data?.case?.receipt_id!=='ACC-20261201100000-a00001'||data.tasks?.length!==12||!Array.isArray(data.history))throw Error('検証データ不一致');
  const tasks=data.tasks.slice().sort((a,b)=>a.task_id-b.task_id);
  if(tasks.some((t,i)=>t.label!==definitions[i][1]||t.stage!==definitions[i][0]||t.organization!==definitions[i][2]))throw Error('チェック項目不一致');
  version=Number(data.case.version);if(!Number.isSafeInteger(version))throw Error('バージョン不正');
  state={stage:data.case.stage,tasks:tasks.map(t=>({id:t.task_id,done:t.done,owner:t.owner,completedBy:t.completed_by,completedAt:t.completed_at?new Date(t.completed_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):''})),history:data.history.map(h=>({time:new Date(h.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}),actor:h.actor,message:h.message}))};
- organization=data.organization; $('actor').value=organization+'担当A'; authorized=true;
+ organization=data.organization; $('actor').value=organization+'担当A'; authorized=true;return true;
 }
-async function saveShared(id,done){
- if(busy||!authorized)return;busy=true;render();
- try{const {error}=await client.rpc('gf_accident_update_test',{p_task:id,p_done:done,p_version:version});if(error)throw error;await readShared();$('connection').textContent='保存成功｜Supabase再取得済み';}
- catch(e){authorized=false;$('connection').textContent='保存結果未確認：'+e.message;try{await readShared()}catch{}}
- finally{busy=false;render()}
+async function actionShared(action,task,value){
+ if(busy||!authorized)return;
+ if(mode==='sample'){
+  const item=state.tasks.find(entry=>entry.id===task);
+  if(action==='check'&&item){
+   item.done=value;item.completedBy=value?$('actor').value:'';item.completedAt=value?new Date().toLocaleString('ja-JP'):'';
+   log(value?'チェックを完了しました':'チェックを未対応に戻しました');
+  }
+  if(action==='owner'&&item){item.owner=value;log('担当者を'+value+'に変更しました');}
+  if(action==='advance'){state.stage++;view=Math.min(state.stage,4);log('工程を更新しました');}
+  if(action==='note'){log('申し送り：'+value);$('note').value='';}
+  render();return;
+ }
+ const expected=generation;
+ busy=true;render();
+ try{
+  const {error}=action==='check'
+   ?await client.rpc('gf_accident_update_test',{p_task:task,p_done:value,p_version:version})
+   :await client.rpc('gf_accident_action_test',{p_action:action,p_task:task,p_value:value,p_version:version});
+  if(expected!==generation)return;
+  if(error)throw error;
+  if(!await readShared(expected))return;
+  if(action==='advance')view=Math.min(state.stage,4);
+  if(action==='note')$('note').value='';
+  $('connection').textContent='変更を保存しました。';
+ }catch{
+  if(expected!==generation)return;
+  $('connection').textContent='変更を確認できませんでした。受付一覧を更新してから、もう一度お試しください。';
+  try{await readShared(expected)}catch{if(expected===generation)authorized=false;}
+ }finally{if(expected===generation){busy=false;render();}}
 }
-
-async function actionShared(action,task,value){if(busy||!authorized)return;busy=true;render();try{const {error}=await client.rpc('gf_accident_action_test',{p_action:action,p_task:task,p_value:value,p_version:version});if(error)throw error;await readShared();if(action==='advance')view=Math.min(state.stage,4);if(action==='note')$('note').value='';$('connection').textContent='保存成功｜Supabase再取得済み';}catch(e){$('connection').textContent='保存失敗：'+e.message;try{await readShared()}catch{authorized=false}}finally{busy=false;render()}}
 const stages=['事故受付','保険報告','損害確認','修理対応','精算・完了'];
 const definitions=[[0,'事故発生日・場所・状況の入力','GF'],[0,'事故写真・相手方情報の確認','GF'],[1,'代理店への事故報告','GF'],[1,'保険会社への事故受付確認','代理店'],[1,'事故受付番号・担当者の登録','代理店'],[2,'追加資料・写真の提出','GF'],[2,'保険会社の確認状況を更新','代理店'],[3,'修理見積書の登録','GF'],[3,'修理の承認状況を確認','代理店'],[3,'修理完了・請求書登録','GF'],[4,'保険金支払状況の確認','代理店'],[4,'案件の最終確認・完了処理','GF']];
-const baseKey='gf-accident-sheet-demo-v1', $=id=>document.getElementById(id);let key=baseKey;let activeReceipt=null;let receipts=[];
-function initial(){return {stage:activeReceipt?0:1,tasks:definitions.map((d,i)=>({done:!activeReceipt&&i<3,owner:d[2]+'担当A',completedBy:!activeReceipt&&i<3?'GF担当A':'',completedAt:!activeReceipt&&i<3?'サンプル':''})),history:[]}}
-function loadState(){let st=initial();try{const s=JSON.parse(localStorage.getItem(key));if(s&&Array.isArray(s.tasks)&&s.tasks.length===definitions.length&&Array.isArray(s.history)&&Number.isInteger(s.stage)&&s.stage>=0&&s.stage<=5)st=s}catch{}return st}let state=initial(),view=0;
-function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{alert('ブラウザ保存に失敗しました。')}} 
+const $=id=>document.getElementById(id);
+let activeReceipt=null, receipts=[], sampleState=null;
+function initial(){
+ return {stage:0,tasks:definitions.map((d,i)=>({id:i+1,done:false,owner:d[2]+'担当A',completedBy:'',completedAt:''})),history:[]};
+}
+let state=initial(),view=0;
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
 function log(message){state.history.unshift({time:new Date().toLocaleString('ja-JP'),actor:$('actor').value,message})}
 function org(actor){return actor.startsWith('GF')?'GF':'代理店'}
@@ -56,34 +120,191 @@ $('taskTitle').textContent=stages[view]+' チェックリスト';
 $('tasks').replaceChildren();let shown=0;
 definitions.forEach((d,i)=>{const t=state.tasks[i],f=$('filter').value;if(d[0]!==view||(f==='pending'&&t.done)||(f==='done'&&!t.done))return;shown++;
 const div=el('div',undefined,'task'),label=el('label'),check=el('input');check.type='checkbox';check.checked=t.done;check.disabled=busy||!authorized||d[2]!==organization||d[0]>state.stage;
-check.onchange=()=>void saveShared(t.id,check.checked);
+check.onchange=()=>void actionShared('check',t.id,check.checked);
 label.append(check,el('span',d[1]));div.append(label);const meta=el('div',undefined,'meta');meta.append(el('span',d[2]==='GF'?'GOLD FIRST':'代理店','tag'));const select=el('select');select.setAttribute('aria-label','担当者：'+d[1]);[d[2]+'担当A',d[2]+'担当B'].forEach(a=>{const o=el('option',a);o.value=a;select.append(o)});select.value=t.owner;select.disabled=busy||!authorized||d[2]!==organization;select.onchange=()=>void actionShared('owner',t.id,select.value);meta.append(select,el('small',t.done?'完了：'+t.completedBy+'／'+t.completedAt:'未対応',t.done?'':'warn'));div.append(meta);$('tasks').append(div)});
 if(!shown)$('tasks').append(el('p','該当する項目はありません。'));
 const pending=definitions.map((d,i)=>({d,t:state.tasks[i]})).filter(({d,t})=>!t.done&&d[0]===state.stage);
 $('alerts').replaceChildren(...(pending.length?pending.map(({d,t})=>el('li',t.owner+'：'+d[1])):[el('li',state.stage===5?'全工程完了':'現在の工程に未対応項目はありません。')]));
 $('history').replaceChildren(...(state.history.length?state.history.map(h=>el('li',h.time+'｜'+h.actor+'｜'+h.message)):[el('li','操作すると履歴が表示されます。')]));
 }
-$('actor').onchange=render;$('filter').onchange=render;
+$('actor').onchange=()=>{organization=org($('actor').value);render();};$('filter').onchange=render;
 $('advance').onclick=()=>void actionShared('advance',null,null);
 $('addNote').onclick=()=>{const n=$('note').value.trim();if(n)void actionShared('note',null,n)};
-$('reset').onclick=()=>{if(confirm('このデモの保存内容を初期化しますか？')){state=initial();view=state.stage;save();render()}};
-function chooseCase(id){activeReceipt=receipts.find(r=>r.id===id)||null;key=activeReceipt?baseKey+':'+activeReceipt.id:baseKey;view=Math.min(state.stage,4);$('caseTitle').textContent=activeReceipt?'事故案件 '+activeReceipt.id:'事故案件 A-001';$('caseCar').textContent=activeReceipt?activeReceipt.fields.car+'（架空）｜事故日 '+activeReceipt.fields.date:'品川 480 あ 12-34（架空）｜事故日 2026/11/19';$('receiptDetails').replaceChildren();if(activeReceipt){const labels={name:'氏名',car:'車番',date:'事故発生日時',place:'事故発生場所',summary:'事故状況',status:'受付元ステータス'};for(const [k,v] of Object.entries(labels))$('receiptDetails').append(el('p',v+'：'+(activeReceipt.fields[k]||'未入力')));$('receiptDetails').append(el('p','受付日時：'+activeReceipt.receivedAt),el('p','取得元：検証用LINE受付管理（GAS）'));}render()}
-const gasURL="https://script.google.com/macros/s/AKfycbx90uDpmZUquizH10Uq93g9rt5GGT5UDAEjKtcbIEYg05uWdOzATyLAe-D5POfsrmGO_A/exec";
-let pending=false, timer=null, requestScript=null;
-function clearRequest(){clearTimeout(timer);requestScript?.remove();requestScript=null;pending=false;$('reloadReceipts').disabled=false;}
-function fail(message){clearRequest();receipts=[];activeReceipt=null;$('caseSelect').replaceChildren();$('receiptDetails').replaceChildren();document.querySelectorAll('[data-case]').forEach(n=>n.hidden=true);$('connection').textContent=message;}
-window.GF210_accidentCallback=async function(d){
- if(!pending)return;
- if(!d||d.ok!==true||d.test!==true||!Array.isArray(d.cases)||d.cases.length!==1){fail('検証受付を取得できませんでした。GASの設定を確認してください。');return;}
- const c=d.cases[0];if(c.id!=='ACC-20261201100000-a00001'||c.car!=='TEST-0001'||c.name!=='検証 太郎'){fail('検証受付の識別情報が一致しません。');return;}
- receipts=[{id:c.id,receivedAt:String(c.receivedAt||''),fields:{name:c.name,car:c.car,date:String(c.date||''),place:String(c.place||''),summary:String(c.summary||''),status:String(c.status||'')}}];
- clearRequest();$('connection').textContent='接続OK｜検証スプシから1件取得';
- $('caseSelect').replaceChildren();for(const r of receipts){const o=el('option',r.id+' ／ '+r.fields.car+' ／ '+r.fields.name);o.value=r.id;$('caseSelect').append(o);}
- $('caseSelect').value=receipts[0].id;try{await readShared();chooseCase(receipts[0].id);document.querySelectorAll('[data-case]').forEach(n=>n.hidden=false);$('connection').textContent='接続OK｜検証スプシ・Supabase';}catch(e){fail('Supabase接続失敗：'+e.message);}
+$('reset').onclick=()=>{
+ if(mode==='sample'&&confirm('サンプルの操作内容を初期化しますか？')){state=sampleState=initial();view=0;render();}
 };
-function refreshReceipts(){if(pending||busy)return;authorized=false;pending=true;$('reloadReceipts').disabled=true;$('connection').textContent='検証スプシから読み取り中…';document.querySelectorAll('[data-case]').forEach(n=>n.hidden=true);requestScript=document.createElement('script');requestScript.src=gasURL+'?action=gf210_accident_test&_='+Date.now();requestScript.onerror=()=>fail('GASへの接続に失敗しました。');timer=setTimeout(()=>fail('GASからの応答がありません。デプロイを確認してください。'),25000);document.head.append(requestScript);}
-$('caseSelect').onchange=()=>{if(receipts.some(r=>r.id===$('caseSelect').value))chooseCase($('caseSelect').value);};$('reloadReceipts').onclick=refreshReceipts; $('actor').value='GF担当A';$('actor').disabled=true;['advance','addNote','note','reset'].forEach(id=>$(id).disabled=true);client?.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){authorized=false;document.querySelectorAll('[data-case]').forEach(n=>n.hidden=true);$('connection').textContent='ログインが終了しました';}});$('login').onclick=async()=>{const {error}=await client.auth.signInWithOtp({email:$('email').value.trim(),options:{shouldCreateUser:false}});$('authMessage').textContent=error?error.message:'認証メールを確認してください';};
-$('verify').onclick=async()=>{const {error}=await client.auth.verifyOtp({email:$('email').value.trim(),token:$('otp').value.trim(),type:'email'});$('authMessage').textContent=error?error.message:'ログインしました';if(!error)refreshReceipts();};
-$('logout').onclick=async()=>{await client.auth.signOut();$('authMessage').textContent='ログアウトしました';};
-refreshReceipts();
+function chooseCase(id){activeReceipt=receipts.find(r=>r.id===id)||null;view=Math.min(state.stage,4);$('caseTitle').textContent=activeReceipt?'事故案件 '+activeReceipt.id:'事故案件 A-001';$('caseCar').textContent=activeReceipt?activeReceipt.fields.car+'｜事故日 '+activeReceipt.fields.date:'品川 480 あ 12-34（架空）｜事故日 2026/11/19';$('receiptDetails').replaceChildren();if(activeReceipt){const labels={name:'氏名',car:'車番',date:'事故発生日時',place:'事故発生場所',summary:'事故状況',status:'受付元ステータス'};for(const [k,v] of Object.entries(labels))$('receiptDetails').append(el('p',v+'：'+(activeReceipt.fields[k]||'未入力')));$('receiptDetails').append(el('p','受付日時：'+activeReceipt.receivedAt));}render()}
+const gasURL="https://script.google.com/macros/s/AKfycbx90uDpmZUquizH10Uq93g9rt5GGT5UDAEjKtcbIEYg05uWdOzATyLAe-D5POfsrmGO_A/exec";
+function hideCases(){
+ receipts=[];activeReceipt=null;authorized=false;version=null;state=initial();
+ $('caseSelect').replaceChildren();$('caseSelect').hidden=true;
+ $('receiptDetails').replaceChildren();$('note').value='';
+ document.querySelectorAll('[data-case]').forEach(section=>section.hidden=true);
+ render();
+}
+function showReceipts(){
+ if(!receipts.length){$('connection').textContent='表示できる事故受付はありません。';return;}
+ $('caseSelect').replaceChildren(...receipts.map(receipt=>{
+  const option=el('option',receipt.id+' ／ '+receipt.fields.car+' ／ '+receipt.fields.name);
+  option.value=receipt.id;return option;
+ }));
+ $('caseSelect').hidden=false;
+ chooseCase(receipts[0].id);
+ document.querySelectorAll('[data-case]').forEach(section=>section.hidden=false);
+ $('connection').textContent='';
+}
+let receiptRequest=0;
+function fetchExistingReceipt(){
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  const callback='GF210_accidentCallback';
+  const finish=(error,data)=>{
+   clearTimeout(timer);
+   script.remove();
+   window[callback]=()=>{};
+   if(error)reject(error);else resolve(data);
+  };
+  const timer=setTimeout(()=>finish(Error('timeout')),15000);
+  window[callback]=data=>finish(null,data);
+  script.onerror=()=>finish(Error('receipt'));
+  script.src=gasURL+'?action=gf210_accident_test&_='+Date.now()+'-'+(++receiptRequest);
+  document.head.append(script);
+ });
+}
+async function refreshReceipts(){
+ if(!mode||busy)return;
+ const expected=generation;
+ hideCases();
+ busy=true;$('reloadReceipts').disabled=true;
+ $('connection').textContent='事故受付を読み込んでいます…';
+ try{
+  if(mode==='sample'){
+   state=sampleState??=initial();
+   receipts=[{id:'DEMO-001',receivedAt:'2026/12/01 10:00',fields:{name:'サンプル 太郎',car:'TEST-DEMO',date:'2026/12/01',place:'架空の交差点',summary:'接触事故（架空）',status:'受付済み'}}];
+   organization='GF';$('actor').value='GF担当A';authorized=true;
+  }else{
+   const hasCase=await readShared(expected);
+   if(expected!==generation)return;
+   authorized=false;
+   if(hasCase){
+    const data=await fetchExistingReceipt();
+    if(expected!==generation)return;
+    if(data?.ok!==true||data.test!==true||!Array.isArray(data.cases))throw Error('receipt');
+    if(data.cases.length){
+     const [item]=data.cases;
+     if(data.cases.length!==1||item.id!=='ACC-20261201100000-a00001'||item.car!=='TEST-0001'||item.name!=='検証 太郎')throw Error('receipt');
+     receipts=[{id:item.id,receivedAt:String(item.receivedAt||''),fields:item}];
+    }
+    authorized=true;
+   }
+  }
+  showReceipts();
+ }catch(error){
+  if(expected!==generation)return;
+  hideCases();
+  $('connection').textContent=error?.status===403||error?.code==='42501'||error?.message==='access_denied'||error?.message==='access'
+   ?'このアカウントで表示できる事故受付はありません。'
+   :'事故受付を読み込めませんでした。「受付を再取得」からお試しください。';
+ }finally{
+  if(expected===generation){busy=false;$('reloadReceipts').disabled=false;render();}
+ }
+}
+function openAccount(type){
+ generation++;
+ mode=type;busy=false;
+ const sample=type==='sample';
+ $('authPanel').hidden=true;$('account').hidden=false;$('results').hidden=false;
+ $('accountMode').textContent=sample?'架空サンプル':'登録アカウント';
+ $('storageNote').textContent=sample?'操作内容はこの画面を開いている間だけ表示されます。':'受付情報は読み取り専用です。チェックや申し送りは共有されます。';
+ $('actor').disabled=!sample;$('reset').hidden=!sample;
+ $('logout').focus();
+ void refreshReceipts();
+}
+function closeAccount(){
+ generation++;mode='';busy=false;sampleState=null;
+ hideCases();
+ $('account').hidden=true;$('results').hidden=true;$('authPanel').hidden=false;
+ resetForms();$('emailForm').reset();$('email').focus();
+}
+function resetForms(){
+ pendingEmail='';loginClient=null;
+ $('emailForm').hidden=false;$('codeForm').hidden=true;$('codeForm').reset();
+ $('authTitle').textContent='メールでログイン';
+ $('authHint').textContent='メールアドレスに認証コードを送ります。';
+ $('authMessage').textContent='';
+}
+function authError(error,fallback){
+ if(error?.status===429||error?.code==='over_email_send_rate_limit')return 'しばらく待ってから、もう一度お試しください。';
+ return fallback;
+}
+$('caseSelect').onchange=()=>chooseCase($('caseSelect').value);
+$('reloadReceipts').onclick=refreshReceipts;
+$('back').onclick=()=>{resetForms();$('email').focus();};
+$('emailForm').onsubmit=async event=>{
+ event.preventDefault();
+ if($('login').disabled)return;
+ $('login').disabled=true;$('authMessage').textContent='認証コードを送っています…';
+ try{
+  pendingEmail=$('email').value.trim();
+  loginClient=client;
+  if(!loginClient)throw Error('unavailable');
+  let {error}=await loginClient.auth.signInWithOtp({email:pendingEmail,options:{shouldCreateUser:false}});
+  if(error?.code==='signup_disabled'||error?.message==='Signups not allowed for otp'){
+   if(!demoClient){
+    $('authMessage').textContent='ゲスト用のログインは準備中です。登録済みのメールアドレスでお試しください。';
+    return;
+   }
+   loginClient=demoClient;
+   ({error}=await loginClient.auth.signInWithOtp({email:pendingEmail,options:{shouldCreateUser:true}}));
+  }
+  if(error)throw error;
+  $('emailForm').hidden=true;$('codeForm').hidden=false;
+  $('authTitle').textContent='認証コードを入力';
+  $('authHint').textContent=pendingEmail+' に送信したコードを入力してください。';
+  $('authMessage').textContent='';$('otp').focus();
+ }catch(error){
+  $('authMessage').textContent=authError(error,'認証コードを送れませんでした。メールアドレスを確認して、もう一度お試しください。');
+ }finally{$('login').disabled=false;}
+};
+$('codeForm').onsubmit=async event=>{
+ event.preventDefault();
+ if(!loginClient||$('verify').disabled)return;
+ const selected=loginClient;
+ $('verify').disabled=true;$('back').disabled=true;
+ $('authMessage').textContent='認証コードを確認しています…';
+ try{
+  const {data,error}=await selected.auth.verifyOtp({email:pendingEmail,token:$('otp').value.trim(),type:'email'});
+  if(error||!data?.session)throw error||Error('session');
+  openAccount(selected===client?'existing':'sample');
+ }catch(error){
+  $('authMessage').textContent=authError(error,'認証コードを確認できませんでした。メールに届いた最新のコードをお試しください。');
+ }finally{$('verify').disabled=false;$('back').disabled=false;}
+};
+$('logout').onclick=async()=>{
+ const selected=mode==='existing'?client:demoClient;
+ $('logout').disabled=true;$('connection').textContent='ログアウトしています…';
+ try {
+  const {error}=await selected.auth.signOut({scope:'local'});
+  if(error)throw error;
+  if(mode)closeAccount();
+ }catch{$('connection').textContent='ログアウトできませんでした。もう一度お試しください。';}
+ finally{$('logout').disabled=false;}
+};
+client?.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'&&mode==='existing')closeAccount();});
+demoClient?.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'&&mode==='sample')closeAccount();});
+async function restoreAccount(){
+ $('login').disabled=true;
+ try{
+  for(const [selected,type] of [[client,'existing'],[demoClient,'sample']]){
+   if(!selected)continue;
+   const {data}=await selected.auth.getSession();
+   if(data?.session){
+    const {data:identity,error}=await selected.auth.getUser();
+    if(!error&&identity?.user){openAccount(type);return;}
+   }
+  }
+ }catch{$('authMessage').textContent='メールアドレスを入力してログインしてください。';}
+ finally{$('login').disabled=false;}
+}
+void restoreAccount();
 </script></html>
