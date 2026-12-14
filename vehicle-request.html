@@ -1285,7 +1285,7 @@
     document.head.appendChild(script);
     setTimeout(GFVehicleEntryCheckFailed, 12000);
   }
-  window.addEventListener('DOMContentLoaded', GFVehicleEntryCheckOnOpen);
+  window.addEventListener('DOMContentLoaded', async ()=>{ await liffInitialized; GFVehicleEntryCheckOnOpen(); });
 
   // This is progress feedback, NOT a fabricated receipt or proof of server success.
   let gfProgressTick = null;
