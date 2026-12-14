@@ -719,7 +719,7 @@
         document.getElementById('liffLoginButton').style.display = 'block';
       }
     } catch (err) {
-      console.error('LIFF初期化エラー:', err && err.message ? err.message : 'unknown');
+      
       setLiffStatus('LINE連携を確認できませんでした。LIFF URLから開き直してください。（デモ入力は可能です）');
     }
   }
@@ -732,7 +732,7 @@
     if (!liff.isLoggedIn()) liff.login();
   }
 
-  window.addEventListener('DOMContentLoaded', initializeLiff);
+  const liffInitialized=new Promise(resolve=>window.addEventListener('DOMContentLoaded',()=>initializeLiff().finally(resolve)));
 
   const APP_ENV = 'DEMO';
   // GASをWebアプリとしてデプロイした後、/exec URLをここに貼る。
@@ -900,6 +900,7 @@
   }
 
   function showPage(n) {
+    draft.change(n);
     document.querySelectorAll('.page').forEach(el => el.classList.remove('on'));
     document.querySelectorAll('.step').forEach(el => el.classList.remove('on'));
     document.getElementById('page' + n).classList.add('on');
@@ -1242,7 +1243,7 @@
     gfEntryVerified = valid;
     if (valid) {
       document.getElementById('entryGate').style.display = 'none';
-      document.getElementById('vehicleForm').style.display = 'block';
+      draft.open();
       return;
     }
     document.getElementById('entryGateTitle').textContent = 'フォームの有効期限が切れています';
@@ -1331,12 +1332,122 @@
       form.style.display='none';document.body.appendChild(form);btn.textContent='送信中…';
       document.getElementById('gfSubmitTitle').textContent='車両依頼を送信しています';
       GF_submitProgress('受付番号が表示されるまで、そのままお待ちください。');
+      if(draft.active){
+        const rev=await draft.flush();
+        if(!rev && !confirm('下書きの更新に失敗しました。正式送信を続けますか？'))throw Error('正式送信を中止しました。');
+        if(rev){const r=document.createElement('input');r.type='hidden';r.name='draftRevision';r.value=rev;form.appendChild(r)}
+      }
       form.submit();
     } catch(e) {GF_resetSubmitProgress();alert(e.message||'送信の準備に失敗しました。');gfSubmitting=false;btn.disabled=false;btn.textContent='車両依頼を送信する';}
   }
 
   window.addEventListener('pagehide', stopCamera);
   window.addEventListener('beforeunload', stopCamera);
+const draft = (()=>{
+ const ids='name kana phone email emailConfirm referrer company area deliveryDate startDate guarantorName guarantorPhone guarantorEmail guarantorEmailConfirm'.split(' '), radios=['deliveryChoice','startChoice'];
+ const el=id=>document.getElementById(id), form=el('vehicleForm');
+ const notice='安全性確保のため、免許証・住民票は下書きに保存されません。改めて撮影・添付してください。';
+ let active=false, revision=null, timer, queue=Promise.resolve(), page=1;
+ function status(s){form.querySelectorAll('.draftStatus').forEach(x=>x.textContent=s)}
+ async function request(op,fields){
+   const id_token=window.liff?.getIDToken();
+   if(!id_token) throw Error();
+   const response=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-vehicle-draft',{method:'POST',cache:'no-store',referrerPolicy:'no-referrer',
+    signal:AbortSignal.timeout(22000),headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({op,revision,fields,id_token,entry:new URLSearchParams(location.search).get('gf_entry')})});
+   if(!response.ok) throw Error();
+   const result=await response.json();
+   if(result.ok!==true) throw Error();
+   return result.data;
+ }
+ function flush(){
+   clearTimeout(timer);timer=null;
+   if(!active) return Promise.resolve(null);
+   const fields={page:String(page)};
+   ids.forEach(k=>fields[k]=el(k).value);
+   radios.forEach(k=>fields[k]=form.querySelector('input[name="'+k+'"]:checked').value);
+   queue=queue.then(async()=>{
+    status('下書きを保存中…');
+    const saved=await request('save',fields);
+    if(!saved?.revision||!saved.saved_at) throw Error();
+    revision=saved.revision;
+    status('下書き保存済み '+new Date(saved.saved_at).toLocaleTimeString('ja-JP'));
+    return revision;
+   }).catch(()=>{status('保存できませんでした。通信状況や他の画面での変更をご確認ください。');return null});
+   return queue;
+ }
+ function change(n){
+   if(n) page=n;
+   if(!active||gfSubmitting)return;
+   clearTimeout(timer);
+   status('未保存の変更があります');
+   timer=setTimeout(flush,850);
+ }
+ async function exit(){
+   if(gfSubmitting||form.inert)return;
+   form.inert=true;
+   if(!await flush()){form.inert=false;alert('保存できませんでした。画面を閉じずに再度お試しください。');return}
+   stopCamera();
+   form.inert=false;form.textContent='下書きを保存しました。公式LINEから再開できます。この画面を閉じてください。';
+   active=false;
+   if(window.liff?.isInClient()){alert('下書きを保存しました。');liff.closeWindow()}
+ }
+ async function open(){
+   const panel=document.createElement('div');
+   form.before(panel);
+   panel.textContent='入力途中の車両依頼を確認しています…';
+   function start(enabled,n=1){
+     panel.remove();form.style.display='block';
+     form.querySelectorAll('.draftSave').forEach(b=>b.disabled=!enabled);
+     showPage(n);active=enabled;
+     if(!enabled)status('下書き保存は利用できません。公式LINEから開き直してください。');
+   }
+   try{
+     await Promise.race([liffInitialized,new Promise((_,reject)=>setTimeout(reject,12000))]);
+     const data=await request('load');
+     if(!data)return start(true);
+     revision=data.revision;
+     panel.innerHTML='<h2>入力途中の車両依頼があります</h2><p></p><button type="button" class="primary">続きから入力する</button><button type="button" class="secondary">新しく入力する</button>';
+     panel.querySelector('p').textContent=notice+' 契約内容にも再度同意が必要です。最終保存 '+new Date(data.saved_at).toLocaleString('ja-JP');
+     const [resume,fresh]=panel.querySelectorAll('button');
+     resume.onclick=()=>{
+       const f=data.fields;
+       ids.forEach(k=>el(k).value=f[k]||'');
+       radios.forEach(k=>form.querySelectorAll('input[name="'+k+'"]').forEach(r=>{if(r.value===f[k])r.checked=true}));
+       deliveryChoiceChanged();startChoiceChanged();
+       el('contractConfirmed').checked=false;contractConfirmedAt='';
+       el('residentFile').value='';licenseFrontData=licenseBackData='';residentMethod='';
+       start(true,Math.min(3,Number(f.page)));
+     };
+     fresh.onclick=async()=>{
+       if(!confirm('保存されている下書きを破棄して新しく入力しますか？'))return;
+       panel.inert=true;
+       try{if(!(await request('discard'))?.removed)throw Error();revision=null;start(true)}
+       catch{panel.inert=false;alert('破棄できませんでした。再度お試しください。')}
+     };
+   }catch{
+     panel.innerHTML='<p>下書きを確認できませんでした。</p><button class="primary">再試行</button><button class="secondary">下書きを使わずに入力する</button>';
+     const retry=panel.firstElementChild.nextElementSibling;
+     if(liffReady && window.liff && !liff.isLoggedIn()){
+       retry.textContent='LINEログインして下書きを確認する';
+       retry.onclick=()=>liff.login({redirectUri:location.origin+location.pathname+'?gf_entry='+encodeURIComponent(new URLSearchParams(location.search).get('gf_entry'))});
+     }else retry.onclick=()=>location.reload();
+     panel.lastElementChild.onclick=()=>start(false);
+   }
+ }
+ form.querySelectorAll('.page').forEach(p=>{
+   const box=document.createElement('div');
+   box.innerHTML='<p class="draftStatus" role="status"></p><button type="button" class="secondary draftSave">下書き保存して終了</button><p></p>';
+   box.lastElementChild.textContent=notice;
+   box.querySelector('button').onclick=exit;p.append(box);
+ });
+ const changed=e=>{if(ids.includes(e.target.id)||radios.includes(e.target.name))change()};
+ form.addEventListener('input',changed);
+ form.addEventListener('change',changed);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer&&active&&!gfSubmitting&&!form.inert)flush()});
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+ return {open,change,flush,get active(){return active}};
+})();
 </script>
 </body>
 </html>
