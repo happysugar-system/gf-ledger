@@ -1421,18 +1421,19 @@ const draft = (()=>{
    const closeHelp=document.createElement('p');
    closeHelp.className='draftResumeLead';
    closeHelp.style.margin='16px 0 0';
-   const manualClose=()=>{
-     closeButton.hidden=true;
-     closeButton.style.display='none';
-     closeHelp.textContent=/Line\//i.test(navigator.userAgent)?'画面右上の「×」を押してLINEのトークに戻ってください。':'この画面を閉じて、公式LINEのトークに戻ってください。';
-   };
    done.querySelector('.draftResumeCard').append(closeHelp);
+   closeButton.textContent='LINEに戻る';
+   const goToChats=()=>{window.location.assign('https://line.me/R/nv/chat');};
+   const manualClose=()=>{
+     closeButton.onclick=goToChats;
+     closeHelp.textContent='LINEのトーク一覧に戻ります。';
+   };
    if(window.liff?.isInClient()){
      closeButton.onclick=()=>{
-       try{liff.closeWindow();}catch{manualClose();return;}
+       try{liff.closeWindow();}catch{goToChats();return;}
        setTimeout(manualClose,800);
      };
-     closeHelp.textContent='閉じるボタンが動かない場合は、画面右上の「×」を押してください。';
+     closeHelp.textContent='LINEのトークに戻ります。';
    }else{manualClose();}
    window.scrollTo(0,0);
  }
