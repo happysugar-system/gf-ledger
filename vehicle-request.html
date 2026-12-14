@@ -1417,10 +1417,24 @@ const draft = (()=>{
    done.className='draftResumeScreen';
    done.innerHTML='<div class="draftResumeCard"><div class="draftResumeBrand">GOLDFIRST</div><div class="draftResumeIcon" aria-hidden="true">✓</div><h2>下書きを保存しました</h2><p class="draftResumeLead">次回、公式LINEから車両依頼を開くと、続きから入力できます。</p><div class="draftResumeActions"><button type="button" class="primary">閉じる</button></div></div>';
    form.before(done);
-   done.querySelector('button').onclick=()=>{
-     if(window.liff?.isInClient())liff.closeWindow();
-     else {done.querySelector('button').disabled=true;done.querySelector('p').textContent='保存が完了しました。このタブを閉じてください。';}
+   const closeButton=done.querySelector('button');
+   const closeHelp=document.createElement('p');
+   closeHelp.className='draftResumeLead';
+   closeHelp.style.margin='16px 0 0';
+   const manualClose=()=>{
+     closeButton.hidden=true;
+     closeButton.style.display='none';
+     closeHelp.textContent=/Line\//i.test(navigator.userAgent)?'画面右上の「×」を押してLINEのトークに戻ってください。':'この画面を閉じて、公式LINEのトークに戻ってください。';
    };
+   done.querySelector('.draftResumeCard').append(closeHelp);
+   if(window.liff?.isInClient()){
+     closeButton.onclick=()=>{
+       try{liff.closeWindow();}catch{manualClose();return;}
+       setTimeout(manualClose,800);
+     };
+     closeHelp.textContent='閉じるボタンが動かない場合は、画面右上の「×」を押してください。';
+   }else{manualClose();}
+   window.scrollTo(0,0);
  }
  async function open(){
    const panel=document.createElement('div');
