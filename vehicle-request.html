@@ -1370,11 +1370,14 @@ const draft = (()=>{
  function status(s){form.querySelectorAll('.draftStatus').forEach(x=>x.textContent=s)}
  async function request(op,fields){
    const id_token=window.liff?.getIDToken();
-   if(!id_token) throw Error();
+   if(!id_token) throw Object.assign(new Error('LINE_REAUTH_REQUIRED'),{reauth:true});
    const response=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-vehicle-draft',{method:'POST',cache:'no-store',referrerPolicy:'no-referrer',
     signal:AbortSignal.timeout(22000),headers:{'Content-Type':'application/json'},
     body:JSON.stringify({op,revision,fields,id_token,entry:new URLSearchParams(location.search).get('gf_entry')})});
-   if(!response.ok) throw Error();
+   if(!response.ok) {
+     const failure=await response.json().catch(()=>({}));
+     throw Object.assign(new Error('DRAFT_REQUEST_FAILED'),{reauth:failure.code==='LINE_REAUTH_REQUIRED',reason:failure.reason||''});
+   }
    const result=await response.json();
    if(result.ok!==true) throw Error();
    return result.data;
@@ -1449,9 +1452,26 @@ const draft = (()=>{
        try{if(!(await request('discard'))?.removed)throw Error();revision=null;start(true)}
        catch{panel.inert=false;alert('破棄できませんでした。再度お試しください。')}
      };
-   }catch{
-     // Draft lookup is optional; never block verified vehicle intake.
+   }catch(err){
      start(false);
+     if(err?.reauth){
+       status('LINEの本人確認が必要です。入力を始める前に再認証してください。');
+       form.querySelectorAll('.draftSave').forEach(b=>{
+         b.disabled=false;
+         b.textContent='LINE本人確認をやり直す';
+         b.onclick=()=>{
+           if(!confirm('入力途中の内容は保存されません。LINE本人確認をやり直しますか？'))return;
+           try{
+             const url=new URL('https://liff.line.me/'+LIFF_ID);
+             const entry=new URLSearchParams(location.search).get('gf_entry');
+             if(entry)url.searchParams.set('gf_entry',entry);
+             if(window.liff?.isLoggedIn()&&!liff.isInClient()){liff.logout();location.assign(url.href);}
+             else if(window.liff?.isInClient()){alert('LINEアプリを完全に終了し、公式LINEから車両依頼を開き直してください。');}
+             else location.assign(url.href);
+           }catch{alert('公式LINEから車両依頼を開き直してください。');}
+         };
+       });
+     }
    }
  }
  form.querySelectorAll('.page').forEach(p=>{
