@@ -852,7 +852,7 @@
     const btn=document.querySelector('#docs146Panel button');btn.disabled=true;btn.textContent='書類を準備しています…';
     try {
       const resident=residentMethod==='upload'?await GF146_prepareResidentPdf(file,btn):'';
-      GF_submitProgress('準備した情報をGOLD FIRSTの受付へ送信しています…');
+      GF_submitProgress('準備した情報をGOLDFIRSTの受付へ送信しています…');
       const fields={demo_action:'save_146_docs_v1',id_token:token,receipt,front:licenseFrontData,back:licenseBackData,residentMethod,resident};
       if(fields.front.length>2800000||fields.back.length>2800000){alert('免許証画像が大きすぎます。撮り直してください（各2MB以内）');return;}
       const form=document.createElement('form');form.method='POST';form.action=LINE_VERIFY_TEST_URL;form.target='_blank';
