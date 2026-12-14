@@ -1374,17 +1374,49 @@
       fields.startWish=sc==='undecided'?'未定':document.getElementById('startDate').value;
       if(fields.email!==value('emailConfirm')||fields.guarantorEmail!==value('guarantorEmailConfirm'))throw new Error('メールアドレスの確認欄が一致しません。');
       if(fields.front.length>2800000||fields.back.length>2800000)throw new Error('免許証の画像が大きすぎます。撮り直してください。');
-      const form=document.createElement('form');form.method='POST';form.action=GF_VEHICLE_SUBMIT_URL;form.target='_self';
-      Object.entries(fields).forEach(([name,val])=>{const input=document.createElement('input');input.type='hidden';input.name=name;input.value=val;form.appendChild(input);});
-      form.style.display='none';document.body.appendChild(form);btn.textContent='送信中…';
+      btn.textContent='送信中…';
       document.getElementById('gfSubmitTitle').textContent='車両依頼を送信しています';
       GF_submitProgress('受付番号が表示されるまで、そのままお待ちください。');
       if(draft.active){
         const rev=await draft.flush();
         if(!rev && !confirm('下書きの更新に失敗しました。正式送信を続けますか？'))throw Error('正式送信を中止しました。');
-        if(rev){const r=document.createElement('input');r.type='hidden';r.name='draftRevision';r.value=rev;form.appendChild(r)}
+        if(rev)fields.draftRevision=rev;
       }
-      form.submit();
+      if(GF_OFFICIAL_ENTRY_MODE){
+        let response,result;
+        try{
+          response=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-vehicle-official-submit',{
+            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields),
+            cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(125000)
+          });
+          result=await response.json();
+        }catch(_){
+          throw Error('受付結果を確認できませんでした。入力内容・書類はこの画面に残っています。同じ内容のまま再確認するか、公式LINEへお問い合わせください。');
+        }
+        if(!response.ok||result.ok!==true||result.accepted!==true||typeof result.receipt!=='string'||!/^GF-\d{14}-[A-F0-9]{12}$/.test(result.receipt)){
+          throw Error(typeof result.message==='string'&&result.message.length<=200?result.message:'受付結果を確認できませんでした。同じ内容のまま再確認するか、公式LINEへお問い合わせください。');
+        }
+        GF_resetSubmitProgress();
+        document.getElementById('vehicleForm').style.display='none';
+        // Render verified success even if browser storage is unavailable.
+        const done=document.createElement('section');done.className='card';done.style.cssText='text-align:center;line-height:1.8';
+        const brand=document.createElement('p');brand.textContent='GOLDFIRST';brand.style.letterSpacing='3px';
+        const mark=document.createElement('div');mark.textContent='✓';mark.style.cssText='color:#16834b;font-size:54px';
+        const heading=document.createElement('h1');heading.textContent='受付が完了しました';
+        const message=document.createElement('p');message.textContent='車両のご依頼ありがとうございます。担当者からのご案内をお待ちください。';
+        const receipt=document.createElement('p');receipt.textContent='受付番号：'+result.receipt;receipt.style.overflowWrap='anywhere';
+        const guide=document.createElement('p');guide.textContent='お申し込み状況や車両情報は、専用マイページから確認できます。';
+        const link=document.createElement('a');link.href='https://liff.line.me/2012058414-v4n3pGAf?register=driver';link.textContent='マイページの初回登録へ進む';link.style.cssText='display:block;background:#06c755;color:white;padding:17px 10px;border-radius:12px;text-decoration:none;font-weight:bold';
+        done.append(brand,mark,heading,message,receipt,guide,link);document.querySelector('.wrap').append(done);window.scrollTo(0,0);
+        try{
+          sessionStorage.setItem('GF_VEHICLE_ACCEPTED_V1',JSON.stringify({receipt:result.receipt,at:Date.now()}));
+          location.replace('/vehicle-request-complete.html');
+        }catch(_){}
+        return;
+      }
+      const form=document.createElement('form');form.method='POST';form.action=GF_VEHICLE_SUBMIT_URL;form.target='_self';
+      Object.entries(fields).forEach(([name,val])=>{const input=document.createElement('input');input.type='hidden';input.name=name;input.value=val;form.appendChild(input);});
+      form.style.display='none';document.body.appendChild(form);form.submit();
     } catch(e) {GF_resetSubmitProgress();alert(e.message||'送信の準備に失敗しました。');gfSubmitting=false;btn.disabled=false;btn.textContent='車両依頼を送信する';}
   }
 
