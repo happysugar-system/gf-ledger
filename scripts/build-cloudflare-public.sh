@@ -20,3 +20,6 @@ for file in "${files[@]}"; do
   cp -- "$file" "public/$file"
 done
 # No internal index or admin pages are copied.
+
+printf 'GOLDFIRST public assets: %s\n' "${#files[@]}"
+printf '%s\n' "${files[@]}"
