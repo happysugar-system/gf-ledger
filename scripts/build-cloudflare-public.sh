@@ -6,6 +6,9 @@ mkdir -p public
 files=(
   vehicle-request.html
   driver-mypage.html
+  company-mypage/index.html
+  company-mypage/member-apply.html
+  company-mypage/member-vehicles.html
   vehicle-request-complete.html
   replacement-car-request.html
   accident-report.html
@@ -18,6 +21,7 @@ files=(
 )
 for file in "${files[@]}"; do
   test -f "$file"
+  mkdir -p "public/$(dirname "$file")"
   cp -- "$file" "public/$file"
 done
 # No internal index or admin pages are copied.
