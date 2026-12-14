@@ -1421,7 +1421,17 @@
     const accepted=await GF_fastUploadCall('accept',token,payload);
     if(accepted.accepted!==true||typeof accepted.receipt!=='string'||!/^GF-\d{14}-[A-F0-9]{12}$/.test(accepted.receipt))
       throw new Error('受付結果を確認できませんでした。同じ画面から受付状況を再確認してください。');
-    return accepted;
+    let postprocessQueued=false;
+    try{
+      const response=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-vehicle-official-submit',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'postprocess',gf_entry:token,receipt:accepted.receipt}),
+        cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000)
+      });
+      const queued=await response.json();
+      postprocessQueued=response.ok&&queued?.ok===true&&(queued.queued===true||queued.completed===true);
+    }catch(_){}
+    return {...accepted,postprocessQueued};
   }
 
   let gfSubmitting = false;
@@ -1472,7 +1482,7 @@
         const brand=document.createElement('p');brand.textContent='GOLDFIRST';brand.style.letterSpacing='3px';
         const mark=document.createElement('div');mark.textContent='✓';mark.style.cssText='color:#16834b;font-size:54px';
         const heading=document.createElement('h1');heading.textContent='受付が完了しました';
-        const message=document.createElement('p');message.textContent='車両のご依頼ありがとうございます。担当者からのご案内をお待ちください。';
+        const message=document.createElement('p');message.textContent=result.postprocessQueued?'車両のご依頼ありがとうございます。書類のDrive保存と管理台帳への反映をバックグラウンドで進めています。担当者からのご案内をお待ちください。':'受付は完了しましたが、書類・管理台帳への反映開始を確認できませんでした。受付番号を控えて公式LINEへお問い合わせください。';
         const receipt=document.createElement('p');receipt.textContent='受付番号：'+result.receipt;receipt.style.overflowWrap='anywhere';
         const guide=document.createElement('p');guide.textContent='お申し込み状況や車両情報は、専用マイページから確認できます。';
         const link=document.createElement('a');link.href='https://liff.line.me/2012058414-v4n3pGAf?register=driver';link.textContent='マイページの初回登録へ進む';link.style.cssText='display:block;background:#06c755;color:white;padding:17px 10px;border-radius:12px;text-decoration:none;font-weight:bold';
