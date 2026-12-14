@@ -1423,7 +1423,7 @@
     try{
       const response=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-vehicle-official-submit',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'postprocess',gf_entry:token,receipt:accepted.receipt}),
+        body:JSON.stringify({action:'postprocess',gf_entry:token,receipt:accepted.receipt,draftRevision:fields.draftRevision||''}),
         cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000)
       });
       const queued=await response.json();
