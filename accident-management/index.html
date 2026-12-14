@@ -35,6 +35,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 <button id="back" type="button">メールアドレスを変更</button>
 </form>
 <p id="authMessage" role="status"></p>
+<div style="border-top:1px solid #494235;margin-top:20px;padding-top:18px"><button id="openSample" type="button" style="width:100%">デモを体験する</button><p class="muted" style="font-size:13px">登録不要・架空の事故データのみ。操作内容は実際の事故受付には反映されません。</p></div>
 </section>
 <div id="account" class="row account" hidden><strong id="accountMode"></strong><button id="logout" type="button">ログアウト</button></div><section id="results" hidden><div class="row"><h2>事故受付一覧</h2><button id="reloadReceipts">受付を再取得</button></div><p><span id="connection" role="status"></span></p><select id="caseSelect" aria-label="事故案件" hidden></select><div id="receiptDetails"></div></section><section data-case hidden><div class="row"><h2 id="caseTitle">事故案件 A-001</h2><strong id="status"></strong></div><p id="caseCar">品川 480 あ 12-34（架空）｜事故日 2026/11/19</p><div class="row"><label>操作する担当者 <select id="actor"><option>GF担当A</option><option>GF担当B</option><option>代理店担当A</option><option>代理店担当B</option></select></label><strong id="progressText"></strong></div><div class="progress"><div class="bar" id="bar"></div></div></section>
 <section data-case hidden><h2>事故ステータス</h2><div class="stages" id="stages"></div><p class="muted">工程の閲覧と実際の進行状況は別です。前工程の必須項目が完了すると次工程に進めます。</p><button class="primary" id="advance">次の工程へ進む</button></section>
@@ -240,6 +241,7 @@ function authError(error,fallback){
 $('caseSelect').onchange=()=>chooseCase($('caseSelect').value);
 $('reloadReceipts').onclick=refreshReceipts;
 $('back').onclick=()=>{resetForms();$('email').focus();};
+$('openSample').onclick=()=>{if($('login').disabled||$('verify').disabled)return;resetForms();openAccount('sample');};
 $('emailForm').onsubmit=async event=>{
  event.preventDefault();
  if($('login').disabled)return;
@@ -251,7 +253,7 @@ $('emailForm').onsubmit=async event=>{
   let {error}=await loginClient.auth.signInWithOtp({email:pendingEmail,options:{shouldCreateUser:false}});
   if(error?.code==='signup_disabled'||error?.message==='Signups not allowed for otp'){
    if(!demoClient){
-    $('authMessage').textContent='ゲスト用のログインは準備中です。登録済みのメールアドレスでお試しください。';
+    $('authMessage').textContent='登録済みのメールアドレスでログインするか、デモを体験するボタンからお試しください。';
     return;
    }
    loginClient=demoClient;
@@ -281,6 +283,7 @@ $('codeForm').onsubmit=async event=>{
  }finally{$('verify').disabled=false;$('back').disabled=false;}
 };
 $('logout').onclick=async()=>{
+ if(mode==='sample'&&!demoClient){closeAccount();return;}
  const selected=mode==='existing'?client:demoClient;
  $('logout').disabled=true;$('connection').textContent='ログアウトしています…';
  try {
