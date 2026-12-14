@@ -1417,28 +1417,8 @@ const draft = (()=>{
    form.style.display='none';
    const done=document.createElement('section');
    done.className='draftResumeScreen';
-   done.innerHTML='<div class="draftResumeCard"><div class="draftResumeBrand">GOLDFIRST</div><div class="draftResumeIcon" aria-hidden="true">✓</div><h2>下書きを保存しました</h2><p class="draftResumeLead">次回、公式LINEから車両依頼を開くと、続きから入力できます。</p><div class="draftResumeActions"><button type="button" class="primary">閉じる</button></div></div>';
+   done.innerHTML='<div class="draftResumeCard"><div class="draftResumeBrand">GOLDFIRST</div><div class="draftResumeIcon" aria-hidden="true">✓</div><h2 style="margin:0">下書きを保存しました</h2></div>';
    form.before(done);
-   const actions=done.querySelector('.draftResumeActions');
-   actions.replaceChildren();
-   const returnLink=document.createElement('a');
-   returnLink.href='https://line.me/R/nv/chat';
-   returnLink.textContent='LINEに戻る';
-   returnLink.className='draftReturnLink';
-   actions.append(returnLink);
-   const closeHelp=document.createElement('p');
-   closeHelp.className='draftResumeLead';
-   closeHelp.style.margin='16px 0 0';
-   closeHelp.textContent='LINEに戻れない場合は、スマートフォンのホーム画面に戻り、LINEを開いてください。下書きは保存済みです。';
-   done.querySelector('.draftResumeCard').append(closeHelp);
-   if(window.liff?.isInClient()){
-     const closeButton=document.createElement('button');
-     closeButton.type='button';
-     closeButton.className='secondary';
-     closeButton.textContent='この画面を閉じる';
-     closeButton.onclick=()=>{try{liff.closeWindow();}catch{}};
-     actions.prepend(closeButton);
-   }
    window.scrollTo(0,0);
  }
  async function open(){
