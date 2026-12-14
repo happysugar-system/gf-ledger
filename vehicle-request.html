@@ -1388,7 +1388,7 @@ const draft = (()=>{
    form.inert=true;
    if(!await flush()){form.inert=false;alert('保存できませんでした。画面を閉じずに再度お試しください。');return}
    stopCamera();
-   form.textContent='下書きを保存しました。公式LINEから再開できます。この画面を閉じてください。';
+   form.inert=false;form.textContent='下書きを保存しました。公式LINEから再開できます。この画面を閉じてください。';
    active=false;
    if(window.liff?.isInClient()){alert('下書きを保存しました。');liff.closeWindow()}
  }
@@ -1403,7 +1403,7 @@ const draft = (()=>{
      if(!enabled)status('下書き保存は利用できません。公式LINEから開き直してください。');
    }
    try{
-     await liffInitialized;
+     await Promise.race([liffInitialized,new Promise((_,reject)=>setTimeout(reject,12000))]);
      const data=await request('load');
      if(!data)return start(true);
      revision=data.revision;
@@ -1427,7 +1427,11 @@ const draft = (()=>{
      };
    }catch{
      panel.innerHTML='<p>下書きを確認できませんでした。</p><button class="primary">再試行</button><button class="secondary">下書きを使わずに入力する</button>';
-     panel.firstElementChild.nextElementSibling.onclick=()=>location.reload();
+     const retry=panel.firstElementChild.nextElementSibling;
+     if(liffReady && window.liff && !liff.isLoggedIn()){
+       retry.textContent='LINEログインして下書きを確認する';
+       retry.onclick=()=>liff.login({redirectUri:location.origin+location.pathname+'?gf_entry='+encodeURIComponent(new URLSearchParams(location.search).get('gf_entry'))});
+     }else retry.onclick=()=>location.reload();
      panel.lastElementChild.onclick=()=>start(false);
    }
  }
@@ -1437,7 +1441,9 @@ const draft = (()=>{
    box.lastElementChild.textContent=notice;
    box.querySelector('button').onclick=exit;p.append(box);
  });
- form.addEventListener('input',e=>{if(ids.includes(e.target.id)||radios.includes(e.target.name))change()});
+ const changed=e=>{if(ids.includes(e.target.id)||radios.includes(e.target.name))change()};
+ form.addEventListener('input',changed);
+ form.addEventListener('change',changed);
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer&&active&&!gfSubmitting&&!form.inert)flush()});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
  return {open,change,flush,get active(){return active}};
