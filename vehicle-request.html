@@ -719,7 +719,7 @@
       return;
     }
     try {
-      await liff.init({ liffId: LIFF_ID });
+      await liff.init({ liffId: LIFF_ID, withLoginOnExternalBrowser: true });
       liffReady = true;
       if (liff.isLoggedIn()) {
         if (LINE_VERIFY_TEST_URL.startsWith('https://script.google.com/macros/s/')) {
@@ -1285,7 +1285,7 @@
     document.head.appendChild(script);
     setTimeout(GFVehicleEntryCheckFailed, 12000);
   }
-  window.addEventListener('DOMContentLoaded', async ()=>{ await liffInitialized; GFVehicleEntryCheckOnOpen(); });
+  window.addEventListener('DOMContentLoaded', async ()=>{ await Promise.race([liffInitialized,new Promise(resolve=>setTimeout(resolve,12000))]); GFVehicleEntryCheckOnOpen(); });
 
   // This is progress feedback, NOT a fabricated receipt or proof of server success.
   let gfProgressTick = null;
@@ -1465,21 +1465,29 @@ const draft = (()=>{
        catch{panel.inert=false;alert('破棄できませんでした。再度お試しください。')}
      };
    }catch(err){
-     active=false;
-     form.style.display='none';
-     panel.className='draftResumeScreen';
-     panel.innerHTML='<section class="draftResumeCard"><div class="draftResumeBrand">GOLDFIRST</div><h2>車両依頼を開けませんでした</h2><p class="draftResumeLead" role="status"></p><div class="draftResumeActions"><button type="button" class="primary">もう一度確認する</button><button type="button" class="secondary">公式LINEから開き直す</button></div></section>';
-     panel.querySelector('p').textContent=err?.reauth?'LINEの認証を確認できませんでした。入力前にもう一度お試しください。':'下書きの確認ができませんでした。通信環境をご確認ください。';
-     const [retry,reopen]=panel.querySelectorAll('button');
-     retry.onclick=()=>{retry.disabled=true;panel.remove();open();};
-     reopen.onclick=()=>{
-       if(window.liff?.isInClient()){liff.closeWindow();return;}
-       const url=new URL('https://liff.line.me/'+LIFF_ID);
-       const entry=new URLSearchParams(location.search).get('gf_entry');
-       if(entry)url.searchParams.set('gf_entry',entry);
-       try{if(window.liff?.isLoggedIn())liff.logout();}catch{}
-       location.assign(url.href);
-     };
+     start(false);
+     status('下書き保存を確認できませんでした。通常の車両依頼は入力できます。');
+     form.querySelectorAll('.draftSave').forEach(b=>{
+       b.disabled=false;
+       b.onclick=async()=>{
+         if(gfSubmitting||form.inert)return;
+         form.inert=true;
+         try{
+           const data=await request('load');
+           if(data?.revision&&data?.fields&&Object.keys(data.fields).some(k=>k!=='page'&&!radios.includes(k)&&String(data.fields[k]??'').trim()!=='')){
+             alert('保存済みの下書きがあります。上書きを防ぐため、公式LINEから開き直して続きから入力してください。');return;
+           }
+           revision=data?.revision||null;
+           active=true;
+           form.querySelectorAll('.draftSave').forEach(x=>x.onclick=exit);
+         }catch(e){
+           status('下書きはまだ保存されていません。LINE認証または通信状況をご確認ください。');
+           alert('下書き保存ができませんでした。入力内容は画面に残っています。');
+           return;
+         }finally{form.inert=false;}
+         if(active)await exit();
+       };
+     });
    }
  }
  form.querySelectorAll('.page').forEach(p=>{
