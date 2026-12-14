@@ -1395,7 +1395,7 @@ const draft = (()=>{
  async function open(){
    const panel=document.createElement('div');
    form.before(panel);
-   panel.textContent='入力途中の車両依頼を確認しています…';
+   panel.textContent='車両依頼フォームを読み込んでいます…';
    function start(enabled,n=1){
      panel.remove();form.style.display='block';
      form.querySelectorAll('.draftSave').forEach(b=>b.disabled=!enabled);
@@ -1405,7 +1405,10 @@ const draft = (()=>{
    try{
      await Promise.race([liffInitialized,new Promise((_,reject)=>setTimeout(reject,12000))]);
      const data=await request('load');
-     if(!data)return start(true);
+     if(!data || !data.revision || !data.fields || !Object.keys(data.fields).some(k=>k!=='page' && !radios.includes(k) && String(data.fields[k]??'').trim()!=='')){
+       revision=data?.revision||null;
+       return start(true);
+     }
      revision=data.revision;
      panel.innerHTML='<h2>入力途中の車両依頼があります</h2><p></p><button type="button" class="primary">続きから入力する</button><button type="button" class="secondary">新しく入力する</button>';
      panel.querySelector('p').textContent=notice+' 契約内容にも再度同意が必要です。最終保存 '+new Date(data.saved_at).toLocaleString('ja-JP');
