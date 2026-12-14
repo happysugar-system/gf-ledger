@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p public
+# Explicit allowlist. Do not publish admin, test, backup or source folders.
+files=(
+  vehicle-request.html
+  vehicle-request-complete.html
+  replacement-car-request.html
+  accident-report.html
+  wrecker-request.html
+  return-request.html
+  insurance-form.html
+  insurance-request.html
+  insurance-status-check.html
+  return-example-{1,2,3,4,5,6,7,8}.jpg
+)
+for file in "${files[@]}"; do
+  test -f "$file"
+  cp -- "$file" "public/$file"
+done
+# No internal index or admin pages are copied.
