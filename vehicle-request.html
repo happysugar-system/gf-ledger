@@ -1296,12 +1296,7 @@
         gfOfficialEntry=result.entry;
         GFVehicleEntryCheck({valid:true});
       } catch (_) {
-        // Preserve the previously tested flow until the JSON-capable GAS is deployed.
-        const f=document.createElement('form');f.method='POST';f.action=GF_VEHICLE_SUBMIT_URL;f.target='_self';f.style.display='none';
-        for(const [name,value] of Object.entries({action:'gf214_official_entry_v1',access_token:token})){
-          const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;f.appendChild(input);
-        }
-        document.body.appendChild(f);f.submit();
+        GFVehicleEntryCheckFailed();
       }
       return;
     }
@@ -1344,6 +1339,91 @@
     document.getElementById('gfSubmitElapsed').textContent='';
   }
 
+  const GF_FAST_UPLOAD_URL='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-fast-upload-prod';
+  function GF_fastError(code) {
+    const messages={
+      invalid_or_expired:'フォームの有効期限が切れました。公式LINEから車両依頼を開き直してください。',
+      invalid_size:'免許証画像の容量が大きすぎます。撮り直してください。',
+      invalid_signature:'書類の形式を確認してください。免許証は画像、住民票はPDFで送信してください。',
+      intake_documents_pending:'必要な書類がすべて保存できていません。書類を確認して再送信してください。',
+      intake_driver_review:'氏名・電話番号と既存登録の照合が必要です。GOLDFIRSTへお問い合わせください。',
+      terms_required:'車両利用条件への同意を確認できません。利用条件を確認して同意してください。',
+      already_accepted:'この車両依頼はすでに受付済みです。マイページで受付状況をご確認ください。',
+      resident_method_locked:'住民票の提出方法を変更できません。フォームを開き直してください。'
+    };
+    return messages[code]||'送信を完了できませんでした。通信環境を確認して、同じ画面からもう一度お試しください。';
+  }
+  async function GF_fastUploadCall(action,token,body,kind) {
+    const headers={Authorization:'Bearer '+token};
+    let requestBody;
+    if(body instanceof Blob){
+      headers['Content-Type']=body.type||'application/octet-stream';
+      headers['x-document-type']=kind;
+      requestBody=body;
+    }else if(body!==undefined){
+      headers['Content-Type']='application/json';
+      requestBody=JSON.stringify(body);
+    }
+    let response,result;
+    try{
+      response=await fetch(GF_FAST_UPLOAD_URL+'?action='+encodeURIComponent(action),{
+        method:'POST',headers,body:requestBody,cache:'no-store',referrerPolicy:'no-referrer',
+        signal:AbortSignal.timeout(65000)
+      });
+      result=await response.json();
+    }catch(_){throw new Error('Supabaseとの通信を確認できませんでした。入力内容は画面に残っています。同じ画面から再送信できます。');}
+    if(!response.ok||result?.ok===false)throw new Error(GF_fastError(result?.error));
+    return result;
+  }
+  function GF_dataUrlToBlob(dataUrl) {
+    const match=/^data:([^;,]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(String(dataUrl||''));
+    if(!match)throw new Error('書類データを読み込めませんでした。もう一度撮影または選択してください。');
+    const binary=atob(match[2].replace(/\s/g,''));
+    const bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    return new Blob([bytes],{type:match[1]});
+  }
+  async function GF_licenseBlob(dataUrl) {
+    const blob=GF_dataUrlToBlob(dataUrl);
+    if(blob.type==='image/jpeg'||blob.type==='image/png')return blob;
+    const objectUrl=URL.createObjectURL(blob);
+    try{
+      const img=new Image();img.src=objectUrl;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+      canvas.getContext('2d').drawImage(img,0,0);
+      const converted=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.9));
+      if(!converted)throw new Error('画像を変換できませんでした。JPEGまたはPNGで撮影してください。');
+      return converted;
+    }finally{URL.revokeObjectURL(objectUrl);}
+  }
+  async function GF_directVehicleAccept(fields,residentData) {
+    const token=gfOfficialEntry;
+    if(!/^[a-f0-9]{64}$/i.test(token))throw new Error('フォームの有効期限が切れました。公式LINEから車両依頼を開き直してください。');
+    await GF_fastUploadCall('configure',token,{residentMethod});
+    const front=await GF_licenseBlob(licenseFrontData);
+    const back=await GF_licenseBlob(licenseBackData);
+    if(front.size>2100000||back.size>2100000)throw new Error('免許証画像は表・裏それぞれ約2.1MB以内にしてください。撮り直すと容量を小さくできます。');
+    GF_submitProgress('免許証の表面をSupabaseへ直接保存しています…');
+    await GF_fastUploadCall('upload',token,front,'license_front');
+    GF_submitProgress('免許証の裏面をSupabaseへ直接保存しています…');
+    await GF_fastUploadCall('upload',token,back,'license_back');
+    if(residentMethod==='upload'){
+      const pdf=GF_dataUrlToBlob(residentData);
+      if(pdf.type!=='application/pdf'||pdf.size>4000000)throw new Error('住民票PDFは4MB以内のPDFを選択してください。');
+      GF_submitProgress('住民票PDFをSupabaseへ直接保存しています…');
+      await GF_fastUploadCall('upload',token,pdf,'resident_pdf');
+    }
+    const status=await GF_fastUploadCall('status',token);
+    if(status.documents_verified!==true)throw new Error('必要書類の保存確認ができませんでした。書類を確認して再送信してください。');
+    const payload={};
+    ['name','kana','phone','referrer','company','area','email','guarantorName','guarantorPhone','guarantorEmail','deliveryWish','startWish','vehicleTermsAgreedAt','vehicleTermsVersion'].forEach(k=>payload[k]=fields[k]||'');
+    GF_submitProgress('Supabaseで受付番号とDriverIDを確定しています…');
+    const accepted=await GF_fastUploadCall('accept',token,payload);
+    if(accepted.accepted!==true||typeof accepted.receipt!=='string'||!/^GF-\d{14}-[A-F0-9]{12}$/.test(accepted.receipt))
+      throw new Error('受付結果を確認できませんでした。同じ画面から受付状況を再確認してください。');
+    return accepted;
+  }
+
   let gfSubmitting = false;
   async function demoSubmit() {
     if (!gfEntryVerified) { alert('公式LINEから「車両依頼」を開き直してください。'); return; }
@@ -1354,7 +1434,7 @@
     }
     const entry = gfOfficialEntry || new URLSearchParams(location.search).get('gf_entry') || '';
     if (!/^[a-f0-9]{64}$/i.test(entry)) {alert('公式LINEから「車両依頼」を開き直してください。');return;}
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(GF_VEHICLE_SUBMIT_URL)) {
+    if (!GF_OFFICIAL_ENTRY_MODE && !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(GF_VEHICLE_SUBMIT_URL)) {
       alert('送信先の設定がまだ完了していません。管理者にご連絡ください。'); return;
     }
     if (!licenseFrontData || !licenseBackData || !residentMethod) {alert('書類の入力を確認してください。');showPage(3);return;}
@@ -1372,6 +1452,8 @@
       const sc=document.querySelector('input[name="startChoice"]:checked').value;
       fields.deliveryWish=dc==='asap'?'最短希望':document.getElementById('deliveryDate').value;
       fields.startWish=sc==='undecided'?'未定':document.getElementById('startDate').value;
+      fields.vehicleTermsAgreedAt=contractConfirmedAt;
+      fields.vehicleTermsVersion=CONTRACT_DEMO_VERSION;
       if(fields.email!==value('emailConfirm')||fields.guarantorEmail!==value('guarantorEmailConfirm'))throw new Error('メールアドレスの確認欄が一致しません。');
       if(fields.front.length>2800000||fields.back.length>2800000)throw new Error('免許証の画像が大きすぎます。撮り直してください。');
       btn.textContent='送信中…';
@@ -1383,22 +1465,9 @@
         if(rev)fields.draftRevision=rev;
       }
       if(GF_OFFICIAL_ENTRY_MODE){
-        let response,result;
-        try{
-          response=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-vehicle-official-submit',{
-            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields),
-            cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(125000)
-          });
-          result=await response.json();
-        }catch(_){
-          throw Error('受付結果を確認できませんでした。入力内容・書類はこの画面に残っています。同じ内容のまま再確認するか、公式LINEへお問い合わせください。');
-        }
-        if(!response.ok||result.ok!==true||result.accepted!==true||typeof result.receipt!=='string'||!/^GF-\d{14}-[A-F0-9]{12}$/.test(result.receipt)){
-          throw Error(typeof result.message==='string'&&result.message.length<=200?result.message:'受付結果を確認できませんでした。同じ内容のまま再確認するか、公式LINEへお問い合わせください。');
-        }
+        const result=await GF_directVehicleAccept(fields,resident);
         GF_resetSubmitProgress();
         document.getElementById('vehicleForm').style.display='none';
-        // Render verified success even if browser storage is unavailable.
         const done=document.createElement('section');done.className='card';done.style.cssText='text-align:center;line-height:1.8';
         const brand=document.createElement('p');brand.textContent='GOLDFIRST';brand.style.letterSpacing='3px';
         const mark=document.createElement('div');mark.textContent='✓';mark.style.cssText='color:#16834b;font-size:54px';
