@@ -1410,9 +1410,17 @@ const draft = (()=>{
    form.inert=true;
    if(!await flush()){form.inert=false;alert('保存できませんでした。画面を閉じずに再度お試しください。');return}
    stopCamera();
-   form.inert=false;form.textContent='下書きを保存しました。公式LINEから再開できます。この画面を閉じてください。';
    active=false;
-   if(window.liff?.isInClient()){alert('下書きを保存しました。');liff.closeWindow()}
+   form.inert=false;
+   form.style.display='none';
+   const done=document.createElement('section');
+   done.className='draftResumeScreen';
+   done.innerHTML='<div class="draftResumeCard"><div class="draftResumeBrand">GOLDFIRST</div><div class="draftResumeIcon" aria-hidden="true">✓</div><h2>下書きを保存しました</h2><p class="draftResumeLead">次回、公式LINEから車両依頼を開くと、続きから入力できます。</p><div class="draftResumeActions"><button type="button" class="primary">閉じる</button></div></div>';
+   form.before(done);
+   done.querySelector('button').onclick=()=>{
+     if(window.liff?.isInClient())liff.closeWindow();
+     else {done.querySelector('button').disabled=true;done.querySelector('p').textContent='保存が完了しました。このタブを閉じてください。';}
+   };
  }
  async function open(){
    const panel=document.createElement('div');
@@ -1426,7 +1434,11 @@ const draft = (()=>{
    }
    try{
      await Promise.race([liffInitialized,new Promise((_,reject)=>setTimeout(reject,12000))]);
-     const data=await request('load');
+     let data;
+     for(let attempt=0;attempt<3;attempt++){
+       try{data=await request('load');break;}
+       catch(err){if(attempt===2)throw err;await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));}
+     }
      if(!data || !data.revision || !data.fields || !Object.keys(data.fields).some(k=>k!=='page' && !radios.includes(k) && String(data.fields[k]??'').trim()!=='')){
        revision=data?.revision||null;
        return start(true);
@@ -1453,25 +1465,21 @@ const draft = (()=>{
        catch{panel.inert=false;alert('破棄できませんでした。再度お試しください。')}
      };
    }catch(err){
-     start(false);
-     if(err?.reauth){
-       status('LINEの本人確認が必要です。入力を始める前に再認証してください。');
-       form.querySelectorAll('.draftSave').forEach(b=>{
-         b.disabled=false;
-         b.textContent='LINE本人確認をやり直す';
-         b.onclick=()=>{
-           if(!confirm('入力途中の内容は保存されません。LINE本人確認をやり直しますか？'))return;
-           try{
-             const url=new URL('https://liff.line.me/'+LIFF_ID);
-             const entry=new URLSearchParams(location.search).get('gf_entry');
-             if(entry)url.searchParams.set('gf_entry',entry);
-             if(window.liff?.isLoggedIn()&&!liff.isInClient()){liff.logout();location.assign(url.href);}
-             else if(window.liff?.isInClient()){alert('LINEアプリを完全に終了し、公式LINEから車両依頼を開き直してください。');}
-             else location.assign(url.href);
-           }catch{alert('公式LINEから車両依頼を開き直してください。');}
-         };
-       });
-     }
+     active=false;
+     form.style.display='none';
+     panel.className='draftResumeScreen';
+     panel.innerHTML='<section class="draftResumeCard"><div class="draftResumeBrand">GOLDFIRST</div><h2>車両依頼を開けませんでした</h2><p class="draftResumeLead" role="status"></p><div class="draftResumeActions"><button type="button" class="primary">もう一度確認する</button><button type="button" class="secondary">公式LINEから開き直す</button></div></section>';
+     panel.querySelector('p').textContent=err?.reauth?'LINEの認証を確認できませんでした。入力前にもう一度お試しください。':'下書きの確認ができませんでした。通信環境をご確認ください。';
+     const [retry,reopen]=panel.querySelectorAll('button');
+     retry.onclick=()=>{retry.disabled=true;panel.remove();open();};
+     reopen.onclick=()=>{
+       if(window.liff?.isInClient()){liff.closeWindow();return;}
+       const url=new URL('https://liff.line.me/'+LIFF_ID);
+       const entry=new URLSearchParams(location.search).get('gf_entry');
+       if(entry)url.searchParams.set('gf_entry',entry);
+       try{if(window.liff?.isLoggedIn())liff.logout();}catch{}
+       location.assign(url.href);
+     };
    }
  }
  form.querySelectorAll('.page').forEach(p=>{
