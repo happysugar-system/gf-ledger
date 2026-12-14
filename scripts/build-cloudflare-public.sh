@@ -5,6 +5,7 @@ mkdir -p public
 # Explicit allowlist. Do not publish admin, test, backup or source folders.
 files=(
   vehicle-request.html
+  driver-mypage.html
   vehicle-request-complete.html
   replacement-car-request.html
   accident-report.html
