@@ -425,6 +425,8 @@
     .draftResumeActions button { width:100%; min-height:56px; display:block; position:relative; font-size:17px; }
     .draftResumeActions .primary span { position:absolute; right:14px; font-size:23px; line-height:1; }
     .draftResumeActions .secondary { background:#fff; border:1px solid #c9cdd2; }
+    .draftReturnLink { display:flex; align-items:center; justify-content:center; min-height:56px; width:100%; padding:12px; border-radius:12px; background:#008b42; color:#fff; text-decoration:none; font-size:17px; font-weight:800; touch-action:manipulation; pointer-events:auto; }
+    .draftReturnLink:focus-visible { outline:3px solid #92712b; outline-offset:3px; }
     .draftResumeActions button:focus-visible { outline:3px solid #92712b; outline-offset:3px; }
     .draftResumeNotice { background:#fff8e8; color:#70551e; border:1px solid #eddfbd; border-radius:14px; padding:16px; margin-top:16px; font-size:14px; line-height:1.75; }
     .draftResumeNotice h3 { margin:0 0 6px; font-size:15px; }
@@ -1417,24 +1419,26 @@ const draft = (()=>{
    done.className='draftResumeScreen';
    done.innerHTML='<div class="draftResumeCard"><div class="draftResumeBrand">GOLDFIRST</div><div class="draftResumeIcon" aria-hidden="true">✓</div><h2>下書きを保存しました</h2><p class="draftResumeLead">次回、公式LINEから車両依頼を開くと、続きから入力できます。</p><div class="draftResumeActions"><button type="button" class="primary">閉じる</button></div></div>';
    form.before(done);
-   const closeButton=done.querySelector('button');
+   const actions=done.querySelector('.draftResumeActions');
+   actions.replaceChildren();
+   const returnLink=document.createElement('a');
+   returnLink.href='https://line.me/R/nv/chat';
+   returnLink.textContent='LINEに戻る';
+   returnLink.className='draftReturnLink';
+   actions.append(returnLink);
    const closeHelp=document.createElement('p');
    closeHelp.className='draftResumeLead';
    closeHelp.style.margin='16px 0 0';
+   closeHelp.textContent='LINEに戻れない場合は、スマートフォンのホーム画面に戻り、LINEを開いてください。下書きは保存済みです。';
    done.querySelector('.draftResumeCard').append(closeHelp);
-   closeButton.textContent='LINEに戻る';
-   const goToChats=()=>{window.location.assign('https://line.me/R/nv/chat');};
-   const manualClose=()=>{
-     closeButton.onclick=goToChats;
-     closeHelp.textContent='LINEのトーク一覧に戻ります。';
-   };
    if(window.liff?.isInClient()){
-     closeButton.onclick=()=>{
-       try{liff.closeWindow();}catch{goToChats();return;}
-       setTimeout(manualClose,800);
-     };
-     closeHelp.textContent='LINEのトークに戻ります。';
-   }else{manualClose();}
+     const closeButton=document.createElement('button');
+     closeButton.type='button';
+     closeButton.className='secondary';
+     closeButton.textContent='この画面を閉じる';
+     closeButton.onclick=()=>{try{liff.closeWindow();}catch{}};
+     actions.prepend(closeButton);
+   }
    window.scrollTo(0,0);
  }
  async function open(){
