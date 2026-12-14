@@ -1400,7 +1400,7 @@ const draft = (()=>{
      panel.remove();form.style.display='block';
      form.querySelectorAll('.draftSave').forEach(b=>b.disabled=!enabled);
      showPage(n);active=enabled;
-     if(!enabled)status('下書き保存は利用できません。公式LINEから開き直してください。');
+     if(!enabled)status('下書き保存を利用できない状態です。通常の車両依頼はそのまま入力できます。');
    }
    try{
      await Promise.race([liffInitialized,new Promise((_,reject)=>setTimeout(reject,12000))]);
@@ -1429,13 +1429,8 @@ const draft = (()=>{
        catch{panel.inert=false;alert('破棄できませんでした。再度お試しください。')}
      };
    }catch{
-     panel.innerHTML='<p>下書きを確認できませんでした。</p><button class="primary">再試行</button><button class="secondary">下書きを使わずに入力する</button>';
-     const retry=panel.firstElementChild.nextElementSibling;
-     if(liffReady && window.liff && !liff.isLoggedIn()){
-       retry.textContent='LINEログインして下書きを確認する';
-       retry.onclick=()=>liff.login({redirectUri:location.origin+location.pathname+'?gf_entry='+encodeURIComponent(new URLSearchParams(location.search).get('gf_entry'))});
-     }else retry.onclick=()=>location.reload();
-     panel.lastElementChild.onclick=()=>start(false);
+     // Draft lookup is optional; never block verified vehicle intake.
+     start(false);
    }
  }
  form.querySelectorAll('.page').forEach(p=>{
