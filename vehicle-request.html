@@ -1437,7 +1437,7 @@ const draft = (()=>{
    const box=document.createElement('div');
    box.innerHTML='<p class="draftStatus" role="status"></p><button type="button" class="secondary draftSave">下書き保存して終了</button><p></p>';
    box.lastElementChild.textContent=notice;
-   box.querySelector('button').onclick=exit;p.append(box);
+   const saveButton=box.querySelector('button');saveButton.style.width='100%';saveButton.style.minHeight='48px';saveButton.style.display='block';saveButton.onclick=exit;p.append(box);
  });
  const changed=e=>{if(ids.includes(e.target.id)||radios.includes(e.target.name))change()};
  form.addEventListener('input',changed);
