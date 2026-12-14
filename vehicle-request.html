@@ -1230,7 +1230,10 @@
   }
 
   // GAS100のデプロイURLを設定してください。空欄なら送信しません。
-  const GF_VEHICLE_SUBMIT_URL = 'https://script.google.com/macros/s/AKfycbx90uDpmZUquizH10Uq93g9rt5GGT5UDAEjKtcbIEYg05uWdOzATyLAe-D5POfsrmGO_A/exec';
+  const GF_OFFICIAL_ENTRY_MODE = new URLSearchParams(location.search).get('gf_mode') === 'official';
+  const GF_VEHICLE_SUBMIT_URL = GF_OFFICIAL_ENTRY_MODE
+    ? 'https://script.google.com/macros/s/AKfycbyl6ZvZMtbKNMBZZSgol-sI8BbRI9c3K_a0oGX6Z6hzekP5Lio_lLFOfKSPYUd4prbccw/exec'
+    : 'https://script.google.com/macros/s/AKfycbx90uDpmZUquizH10Uq93g9rt5GGT5UDAEjKtcbIEYg05uWdOzATyLAe-D5POfsrmGO_A/exec';
   // 期限判定はサーバーのキャッシュを正本とする（ブラウザの時刻では判定しない）。
   let gfEntryVerified = false;
   let gfEntryCheckFinished = false;
@@ -1257,6 +1260,17 @@
   }
   function GFVehicleEntryCheckOnOpen() {
     const entry = new URLSearchParams(location.search).get('gf_entry') || '';
+    if (GF_OFFICIAL_ENTRY_MODE && !entry) {
+      if (!liffReady || !window.liff || !liff.isLoggedIn()) { GFVehicleEntryCheckFailed(); return; }
+      const token = liff.getAccessToken();
+      if (!token) { GFVehicleEntryCheckFailed(); return; }
+      const f = document.createElement('form');
+      f.method = 'POST'; f.action = GF_VEHICLE_SUBMIT_URL; f.target = '_self'; f.style.display = 'none';
+      for (const [name,value] of Object.entries({action:'gf214_official_entry_v1',access_token:token})) {
+        const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; f.appendChild(input);
+      }
+      document.body.appendChild(f); f.submit(); return;
+    }
     if (!/^[a-f0-9]{64}$/i.test(entry)) { GFVehicleEntryCheck({valid:false}); return; }
     const script = document.createElement('script');
     script.src = GF_VEHICLE_SUBMIT_URL + '?action=gf_vehicle_entry_check&gf_entry=' + encodeURIComponent(entry);
