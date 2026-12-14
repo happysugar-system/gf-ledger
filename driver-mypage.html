@@ -263,7 +263,7 @@ async function init(){
   const invite=searchParams.get('invite')||stateParams.get('invite');
   if(invite){
    if(!/^[A-Za-z0-9_-]{43}$/.test(invite)){status.textContent='招待リンクの形式が不正です。';return;}
-   const target=new URL('./existing-driver-line-invite-demo.html',location.href);
+   const target=new URL('https://liff.line.me/2012058414-9wPp65Lt');
    target.searchParams.set('invite',invite);
    location.replace(target.href);
    return;
@@ -277,7 +277,7 @@ async function init(){
    const response=await fetch(DEMO_LINK_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'complete',challenge,line_id_token:idToken})});
    const result=await response.json();
    if(!response.ok||result.linked!==true)throw Error('本人確認を完了できませんでした');
-   status.textContent='本人確認が完了しました。';const link=document.createElement('a');link.href='./demo-existing-mypage-integration.html';link.textContent='マイページを開く';link.style.cssText='display:block;margin-top:14px;text-align:center;padding:14px;background:#176b55;color:white;border-radius:9px;font-weight:700;text-decoration:none';status.after(link);
+   status.textContent='本人確認が完了しました。';const link=document.createElement('a');link.href='https://happysugar-system.github.io/gf-mypage-demo/demo-existing-mypage-integration.html';link.textContent='マイページを開く';link.style.cssText='display:block;margin-top:14px;text-align:center;padding:14px;background:#176b55;color:white;border-radius:9px;font-weight:700;text-decoration:none';status.after(link);
   }catch(e){status.textContent=e.message||'通信エラーが発生しました';}
  }catch(e){status.textContent='LINE認証の初期化に失敗しました。LINEから開き直してください。';}
 }
