@@ -411,7 +411,26 @@
     #gfSubmitOverlay p {line-height:1.8;margin:0 0 12px}
     #gfSubmitOverlay small {display:block;line-height:1.6;color:#52635e}
 
-  </style>
+    /* Draft resume screen only */
+    .draftResumeScreen { max-width: 480px; margin: 0 auto; padding: 24px 16px 32px; }
+    .draftResumeCard { background:#fff; border:1px solid #e3e5e8; border-radius:20px; padding:24px 18px; box-shadow:0 4px 18px rgba(0,0,0,.06); text-align:center; }
+    .draftResumeBrand { color:#806526; font-size:13px; font-weight:800; letter-spacing:.15em; margin-bottom:20px; }
+    .draftResumeIcon { display:grid; place-items:center; width:60px; height:60px; margin:0 auto 16px; border-radius:50%; background:#e8f5ed; color:#247343; font-size:30px; font-weight:800; }
+    .draftResumeCard h2 { font-size:21px; line-height:1.5; margin:0 0 8px; overflow-wrap:anywhere; }
+    .draftResumeLead { color:#555; font-size:15px; line-height:1.7; margin:0 0 20px; }
+    .draftResumeDate { background:#f5f6f8; border-radius:12px; padding:14px 8px; display:grid; gap:5px; margin-bottom:22px; }
+    .draftResumeDate span { font-size:13px; color:#555; }
+    .draftResumeDate strong { font-size:16px; font-variant-numeric:tabular-nums; }
+    .draftResumeActions { display:grid; gap:12px; }
+    .draftResumeActions button { width:100%; min-height:56px; display:block; position:relative; font-size:17px; }
+    .draftResumeActions .primary span { position:absolute; right:14px; font-size:23px; line-height:1; }
+    .draftResumeActions .secondary { background:#fff; border:1px solid #c9cdd2; }
+    .draftResumeActions button:focus-visible { outline:3px solid #92712b; outline-offset:3px; }
+    .draftResumeNotice { background:#fff8e8; color:#70551e; border:1px solid #eddfbd; border-radius:14px; padding:16px; margin-top:16px; font-size:14px; line-height:1.75; }
+    .draftResumeNotice h3 { margin:0 0 6px; font-size:15px; }
+    .draftResumeNotice p { margin:0 0 6px; }
+    .draftResumeNotice ul { margin:0; padding-left:1.3em; }
+    </style>
 </head>
 
 <body>
@@ -1410,8 +1429,10 @@ const draft = (()=>{
        return start(true);
      }
      revision=data.revision;
-     panel.innerHTML='<h2>入力途中の車両依頼があります</h2><p></p><button type="button" class="primary">続きから入力する</button><button type="button" class="secondary">新しく入力する</button>';
-     panel.querySelector('p').textContent=notice+' 契約内容にも再度同意が必要です。最終保存 '+new Date(data.saved_at).toLocaleString('ja-JP');
+     panel.className='draftResumeScreen';
+     panel.innerHTML='<section class="draftResumeCard" aria-labelledby="draftResumeTitle"><div class="draftResumeBrand">GOLD FIRST</div><div class="draftResumeIcon" aria-hidden="true">✓</div><h2 id="draftResumeTitle">下書きが保存されています</h2><p class="draftResumeLead">前回の続きから入力できます。</p><div class="draftResumeDate"><span>最終保存日時</span><strong></strong></div><div class="draftResumeActions"><button type="button" class="primary">続きから入力する <span aria-hidden="true">›</span></button><button type="button" class="secondary">新しく入力する</button></div></section><aside class="draftResumeNotice"><h3>再開時のご注意</h3><p>安全のため、以下の項目は再入力が必要です。</p><ul><li>運転免許証の撮影・添付</li><li>住民票の撮影・添付</li><li>契約内容への同意</li></ul></aside>';
+     const savedDate=new Date(data.saved_at);
+     panel.querySelector('.draftResumeDate strong').textContent=data.saved_at && Number.isFinite(savedDate.getTime()) ? new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(savedDate) : '日時不明';
      const [resume,fresh]=panel.querySelectorAll('button');
      resume.onclick=()=>{
        const f=data.fields;
