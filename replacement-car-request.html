@@ -22,7 +22,7 @@
   timer = setTimeout(function () { if (!received && el.textContent.indexOf('読み込み中') === 0) el.textContent = '取得失敗（時間切れ）'; }, 12000);
   document.head.appendChild(script);
 })();
-</script><div class="warn" id="notice">ご登録済みの情報は自動表示されます。表示されない場合は、お名前と電話番号をご入力ください。お申し込み後、担当者が空き状況を確認します。代車の予約はこの時点では確定しません。</div><form id="form"><label for="name">お名前</label><input id="name" autocomplete="name" required maxlength="80" placeholder="お名前を入力してください"><div class="muted" id="identity">登録情報を確認しています。マイページ未登録の方も入力できます。</div><label for="phone">電話番号</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required placeholder="電話番号を入力してください"><label id="phoneChangedLabel" style="font-weight:400;display:none"><input id="phoneChanged" type="checkbox" style="width:auto"> 登録済みの電話番号を変更したい</label><div class="muted" id="phoneHelp">電話番号が表示されない場合はご入力ください。入力した電話番号は今回のお申し込みに使用します。登録情報の変更は担当者が確認します。</div><label for="lease">現在GOLDFIRSTのリースをご利用中ですか？</label><select id="lease" required><option value="">選択してください</option><option>はい</option><option>いいえ</option><option>わからない</option></select><label for="repair">GOLDFIRSTへ修理入庫予定はありますか？</label><select id="repair" required><option value="">選択してください</option><option>はい</option><option>いいえ</option><option>未定</option></select><label for="start">利用開始希望日</label><input id="start" type="date" required><label style="font-weight:400"><input id="startUnknown" type="checkbox" style="width:auto"> 利用開始日はまだ決まっていない</label><label for="period">利用予定期間</label><select id="period" required><option value="">選択してください</option><option>1日</option><option>2〜3日</option><option>4〜7日</option><option>1週間以上</option><option>未定</option></select><label for="memo">その他のご希望（任意）</label><textarea id="memo"></textarea><button id="login" type="button" hidden>LINEで本人確認して申し込む</button><button id="submit" disabled>確認中…</button><div id="status" role="status"></div></form></section></main><script>
+</script><div class="warn" id="notice">ご登録済みの情報は自動表示されます。表示されない場合は、お名前と電話番号をご入力ください。お申し込み後、担当者が空き状況を確認します。代車の予約はこの時点では確定しません。</div><form id="form"><label for="name">お名前</label><input id="name" autocomplete="name" required maxlength="80" placeholder="お名前を入力してください"><div class="muted" id="identity">登録情報を確認しています。マイページ未登録の方も入力できます。</div><label for="phone">電話番号</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required placeholder="電話番号を入力してください"><label id="phoneChangedLabel" style="font-weight:400;display:none"><input id="phoneChanged" type="checkbox" style="width:auto"> 登録済みの電話番号を変更したい</label><div class="muted" id="phoneHelp">電話番号が表示されない場合はご入力ください。登録済みの方は、新しい電話番号をマイページにも反映できます。</div><label for="lease">現在GOLDFIRSTのリースをご利用中ですか？</label><select id="lease" required><option value="">選択してください</option><option>はい</option><option>いいえ</option><option>わからない</option></select><label for="repair">GOLDFIRSTへ修理入庫予定はありますか？</label><select id="repair" required><option value="">選択してください</option><option>はい</option><option>いいえ</option><option>未定</option></select><label for="start">利用開始希望日</label><input id="start" type="date" required><label style="font-weight:400"><input id="startUnknown" type="checkbox" style="width:auto"> 利用開始日はまだ決まっていない</label><label for="period">利用予定期間</label><select id="period" required><option value="">選択してください</option><option>1日</option><option>2〜3日</option><option>4〜7日</option><option>1週間以上</option><option>未定</option></select><label for="memo">その他のご希望（任意）</label><textarea id="memo"></textarea><button id="login" type="button" hidden>LINEで本人確認して申し込む</button><button id="submit" disabled>確認中…</button><div id="status" role="status"></div></form></section></main><script>
 // 初期化エラーを可視化（個人情報・トークンは表示しない）
 window.addEventListener('error', function (ev) {
   var button = document.getElementById('submit');
@@ -66,12 +66,13 @@ let readyForSubmit=false;
 let pendingRequestId='';
 function gfEnableSubmit(){readyForSubmit=true;submitButton.disabled=false;submitButton.textContent='代車依頼を送信する';loginButton.hidden=true;}
 function gfRequireLogin(){readyForSubmit=false;submitButton.disabled=true;submitButton.textContent='LINE本人確認後に申込できます';loginButton.hidden=false;}
-let originalPhone='';
+let originalPhone='',contactBase=null,contactRequest=null,submitting=false;
 phoneChanged.addEventListener('change',()=>{
   phoneInput.readOnly=!!originalPhone&&!phoneChanged.checked;
   if(originalPhone&&!phoneChanged.checked)phoneInput.value=originalPhone;
 });
 function gfManualEntry(message){
+ contactBase=null;contactRequest=null;originalPhone='';
  nameInput.readOnly=false;
  phoneInput.readOnly=false;
  phoneChanged.checked=false;
@@ -89,21 +90,23 @@ async function gfLoadVerifiedDriver(){
   }
   const token=liff.getIDToken();
   if(!token)throw Error('LINE本人確認情報がありません');
-  gfEnableSubmit();
-  const response=await fetch(PROFILE_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'read',line_id_token:token})});
+  const response=await fetch(PROFILE_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'contact_read',line_id_token:token})});
   const data=await response.json();
   if(!response.ok||!data.driver)throw Error(data.error||'本人情報を取得できませんでした');
   const driver=data.driver;
+  contactBase=driver;
   nameInput.value=driver.full_name||'';
   nameInput.readOnly=!!driver.full_name;
   originalPhone=String(driver.phone_number||'').trim();
   phoneInput.value=originalPhone;
   phoneInput.readOnly=!!originalPhone;
   phoneChanged.checked=false;
-  phoneChanged.disabled=!originalPhone;
+  phoneChanged.disabled=!originalPhone||!!data.sync_pending;
   phoneChangedLabel.style.display=originalPhone?'block':'none';
   identity.textContent='マイページの登録情報を表示しています。';
-  document.getElementById('phoneHelp').textContent=originalPhone?'電話番号は登録済みです。変更する場合はチェックを入れてください。登録情報の変更は担当者が確認します。':'電話番号が未登録です。ご連絡先を入力してください。';
+  document.getElementById('phoneHelp').textContent=originalPhone?'電話番号を変更する場合はチェックを入れてください。送信時にマイページの登録番号も変更し、台帳へ自動反映します。':'電話番号が未登録です。ご連絡先を入力してください。';
+  if(data.sync_pending){document.getElementById('phoneHelp').textContent='前回の連絡先変更を台帳へ反映中です。再変更は反映後にお願いします。';if(!originalPhone)throw Error('連絡先の同期中');}
+  gfEnableSubmit();
   notice.textContent='ご登録済みの情報を表示しました。未登録の項目はご入力ください。お申し込み後、担当者が空き状況を確認します。代車の予約はこの時点では確定しません。';
  }catch(err){
   gfManualEntry('登録情報を自動表示できませんでした。マイページ未登録の方も、お名前と電話番号を入力できます。');
@@ -116,13 +119,26 @@ loginButton.addEventListener('click',()=>{if(window.liff)liff.login({redirectUri
 document.getElementById('form').addEventListener('input',()=>{pendingRequestId='';});
 document.getElementById('form').addEventListener('submit',async e=>{
  e.preventDefault();
+ if(submitting)return;
  if(!readyForSubmit||!window.liff||!liff.isLoggedIn()||!liff.getIDToken()){gfRequireLogin();return;}
  if(!e.currentTarget.reportValidity())return;
  const phone=phoneInput.value.replace(/[\s()\-]/g,'');
  if(!/^0\d{9,10}$/.test(phone)){statusBox.textContent='電話番号を確認してください。';return;}
  if(!pendingRequestId)pendingRequestId=crypto.randomUUID();
- submitButton.disabled=true;statusBox.textContent='お申し込み内容を送信しています…';
+ submitting=true;submitButton.disabled=true;statusBox.textContent='お申し込み内容を送信しています…';
+ const controls=[...e.currentTarget.querySelectorAll('input,select,textarea')].filter(x=>!x.disabled);controls.forEach(x=>x.disabled=true);
+ let contactSaved=false;
  try{
+  const oldPhone=originalPhone.replace(/[\s()\-]/g,'');
+  if(contactBase&&phone!==oldPhone&&(phoneChanged.checked||!oldPhone)){
+   if(!contactRequest||contactRequest.phone!==phone)contactRequest={id:crypto.randomUUID(),phone};
+   statusBox.textContent='登録電話番号を更新しています…';
+   const contactResponse=await fetch(PROFILE_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'contact_save',line_id_token:liff.getIDToken(),request_id:contactRequest.id,phone_number:phone,email:contactBase.email||'',expected_phone:contactBase.phone_number||'',expected_email:contactBase.email||''})});
+   const result=await contactResponse.json();
+   if(!contactResponse.ok||!['saved','unchanged'].includes(result.status))throw Error(result.error||'電話番号を更新できませんでした');
+   contactSaved=true;originalPhone=phone;contactBase={...contactBase,phone_number:phone};phoneChanged.checked=false;phoneInput.readOnly=true;
+  }
+  statusBox.textContent='お申し込み内容を送信しています…';
   const response=await fetch(INTAKE_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
    action:'submit',request_id:pendingRequestId,line_id_token:liff.getIDToken(),
    name:nameInput.value,phone,lease:document.getElementById('lease').value,
@@ -132,8 +148,8 @@ document.getElementById('form').addEventListener('submit',async e=>{
   })});
   const data=await response.json();
   if(!response.ok||!data.ok)throw Error(data.error||'保存できませんでした');
-  statusBox.textContent='お申し込み内容を保存しました。\n受付番号：'+data.request_id+'\n担当者による受付確認・代車の予約確定はまだ完了していません。';
+  statusBox.textContent='お申し込み内容を保存しました。\n受付番号：'+data.request_id+'\n担当者による受付確認・代車の予約確定はまだ完了していません。'+(contactSaved?'\n登録電話番号を更新しました。台帳へ自動反映します。':'');
   submitButton.textContent='送信済み';submitButton.disabled=true;readyForSubmit=false;
- }catch(err){statusBox.textContent=String(err.message||err);submitButton.disabled=false;}
+ }catch(err){statusBox.textContent=(contactSaved?'登録電話番号は更新済みです。代車依頼の送信を再試行してください。\n':'')+String(err.message||err);submitButton.disabled=false;}finally{submitting=false;controls.forEach(x=>x.disabled=false);}
 });
 </script></body></html>
