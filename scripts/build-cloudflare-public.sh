@@ -7,6 +7,7 @@ files=(
   vehicle-request.html
   driver-mypage.html
   company-mypage/index.html
+  accident-management/index.html
   company-mypage/member-apply.html
   company-mypage/member-vehicles.html
   vehicle-request-complete.html
