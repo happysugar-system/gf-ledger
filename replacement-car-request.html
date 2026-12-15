@@ -154,4 +154,37 @@ document.getElementById('form').addEventListener('submit',async e=>{
   submitButton.textContent='送信済み';submitButton.disabled=true;readyForSubmit=false;
  }catch(err){statusBox.textContent=(contactSaved?'登録電話番号は更新済みです。代車依頼の送信を再試行してください。\n':'')+String(err.message||err);submitButton.disabled=false;}finally{submitting=false;controls.forEach(x=>x.disabled=false);gfPhoneButton();}
 });
-</script><script>(function(){let seq=0;async function update(){const n=++seq;const e=document.getElementById('gfRealCount');if(!e)return;e.textContent='台数確認中';try{const r=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-replacement-available-count',{cache:'no-store',signal:AbortSignal.timeout(10000)});const d=await r.json();if(!r.ok||!Number.isSafeInteger(d.count)||d.count<0)throw Error();if(n===seq)e.textContent='現在の代車可能台数：'+d.count+'台';}catch{}}window.addEventListener('pageshow',update);window.addEventListener('hashchange',update);update()})();</script></body></html>
+</script><script>(function(){let seq=0;async function update(){const n=++seq;const e=document.getElementById('gfRealCount');if(!e)return;e.textContent='台数確認中';try{const r=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-replacement-available-count',{cache:'no-store',signal:AbortSignal.timeout(10000)});const d=await r.json();if(!r.ok||!Number.isSafeInteger(d.count)||d.count<0)throw Error();if(n===seq)e.textContent='現在の代車可能台数：'+d.count+'台';}catch{}}window.addEventListener('pageshow',update);window.addEventListener('hashchange',update);update()})();</script><script>
+// Local confirmation only. Actual submission still uses the original authenticated handler.
+(function(){
+const form=document.getElementById('form'),send=document.getElementById('submit');
+const review=document.createElement('button');review.type='button';review.id='review';review.textContent='希望内容を確認する';send.before(review);send.hidden=true;
+const panel=document.createElement('section');panel.id='confirmation';panel.hidden=true;panel.setAttribute('aria-labelledby','confirmationTitle');
+panel.innerHTML='<h2 id="confirmationTitle" tabindex="-1" style="font-size:22px">ご希望内容の確認</h2><dl id="confirmationFields" style="margin:0"></dl><p class="muted">まだ送信されていません。お申し込み後、担当者が空き状況を確認します。</p><button type="button" id="confirmSend">この内容で申し込む</button><button type="button" id="backToInput" style="background:white;color:#222;border:1px solid #ccd1d6">入力内容を修正する</button>';
+form.after(panel);
+let confirmed=false;
+function openReview(){
+ if(submitting||send.textContent==='送信済み')return;
+ if(!form.reportValidity())return;
+ const phone=document.getElementById('phone').value.replace(/[\s()\-]/g,'');
+ if(!/^0\d{9,10}$/.test(phone)){document.getElementById('status').textContent='電話番号を確認してください。';document.getElementById('phone').focus();return;}
+ const fields=[['name','お名前'],['phone','電話番号'],['lease','リースのご利用'],['repair','修理入庫予定'],['start','利用開始希望日'],['period','利用予定期間'],['memo','その他のご希望']];
+ const list=panel.querySelector('dl');list.replaceChildren();
+ for(const [id,label] of fields){
+ const row=document.createElement('div');row.style.cssText='padding:12px 0;border-bottom:1px solid #e4e8eb;overflow-wrap:anywhere';
+ const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dt.className='muted';dd.style.cssText='margin:4px 0 0;white-space:pre-wrap';
+ dd.textContent=id==='start'&&document.getElementById('startUnknown').checked?'未定':document.getElementById(id).value||'なし';row.append(dt,dd);list.append(row);
+ }
+ const canSend=readyForSubmit;
+ panel.querySelector('#confirmSend').hidden=!canSend;
+ panel.querySelector('p').textContent=canSend?'まだ送信されていません。お申し込み後、担当者が空き状況を確認します。':'内容の確認ができました。送信にはLINE本人確認・登録情報の確認が必要です。入力画面に戻ってご確認ください。';
+ form.hidden=true;panel.hidden=false;panel.querySelector('h2').focus();panel.scrollIntoView({block:'start'});
+}
+review.addEventListener('click',openReview);
+form.addEventListener('submit',e=>{if(!confirmed){e.preventDefault();e.stopImmediatePropagation();openReview();}},true);
+function back(){panel.hidden=true;form.hidden=false;review.focus();}
+panel.querySelector('#backToInput').onclick=back;
+panel.querySelector('#confirmSend').onclick=()=>{back();confirmed=true;try{form.requestSubmit(send);}finally{confirmed=false;}};
+new MutationObserver(()=>{review.disabled=submitting||send.textContent==='送信済み';}).observe(send,{attributes:true,childList:true,subtree:true});
+})();
+</script></body></html>
