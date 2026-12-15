@@ -1276,12 +1276,13 @@
     gfEntryCheckFinished = true;
     document.getElementById('entryGateTitle').textContent = 'フォームを確認できませんでした';
     document.getElementById('entryGateMessage').textContent =
+      String(reason).endsWith('_LINE_FRIEND_REQUIRED') ? 'GOLDFIRST公式LINEを友だち追加し、ブロックを解除してから「車両依頼」を開いてください。' :
       '確認エラー：' + String(reason || 'ENTRY_CHECK_FAILED').slice(0, 140) + '。公式LINEから「車両依頼」を開き直してください。';
   }
   let gfOfficialEntry = '';
   async function GFVehicleEntryCheckOnOpen() {
     const entry = new URLSearchParams(location.search).get('gf_entry') || '';
-    if (GF_OFFICIAL_ENTRY_MODE && !entry) {
+    if (GF_OFFICIAL_ENTRY_MODE) {
       if (!liffReady || !window.liff) { GFVehicleEntryCheckFailed('LIFF_NOT_READY ' + (liffInitError || '')); return; }
       if (!liff.isLoggedIn()) { GFVehicleEntryCheckFailed('LINE_NOT_LOGGED_IN'); return; }
       const token = liff.getAccessToken();
@@ -1289,7 +1290,7 @@
       try {
         const response = await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-vehicle-official-entry', {
           method:'POST', headers:{'Content-Type':'application/json'}, cache:'no-store', referrerPolicy:'no-referrer',
-          body:JSON.stringify({access_token:token}), signal:AbortSignal.timeout(28000)
+          body:JSON.stringify({access_token:token}), signal:AbortSignal.timeout(35000)
         });
         const result=await response.json();
         if (!response.ok || result.ok!==true || !/^[a-f0-9]{64}$/i.test(result.entry)) throw Error('ENTRY_HTTP_' + response.status + '_' + String(result.code || 'UNKNOWN'));
