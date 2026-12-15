@@ -696,6 +696,7 @@
   // 別GASプロジェクトの「認証テスト専用」URL。/exec を貼るまでテストボタンは出しません。
   const LINE_VERIFY_TEST_URL = 'https://script.google.com/macros/s/AKfycbztpbpy0mCDl0Ev8nVTnEz4fFK6gp5qlJyt6dQGcTiZpohozJT-Wz5yT81RzVZgAN1EPA/exec';
   let liffReady = false;
+  let liffInitError = '';
 
   function setLiffStatus(message) {
     const el = document.getElementById('liffStatus');
@@ -717,7 +718,7 @@
         document.getElementById('liffLoginButton').style.display = 'block';
       }
     } catch (err) {
-      
+      liffInitError = String(err && (err.message || err.name) || 'LIFF_INIT_FAILED').slice(0, 120);
       setLiffStatus('LINE連携を確認できませんでした。LIFF URLから開き直してください。');
     }
   }
@@ -1270,31 +1271,32 @@
     document.getElementById('entryGateMessage').textContent =
       'このフォームは使用できません。公式LINEのメニューから「車両依頼」を選び直し、新しいフォームを開いてください。';
   }
-  function GFVehicleEntryCheckFailed() {
+  function GFVehicleEntryCheckFailed(reason) {
     if (gfEntryCheckFinished) return;
     gfEntryCheckFinished = true;
     document.getElementById('entryGateTitle').textContent = 'フォームを確認できませんでした';
     document.getElementById('entryGateMessage').textContent =
-      '通信環境をご確認のうえ、公式LINEから「車両依頼」を開き直してください。';
+      '確認エラー：' + String(reason || 'ENTRY_CHECK_FAILED').slice(0, 140) + '。公式LINEから「車両依頼」を開き直してください。';
   }
   let gfOfficialEntry = '';
   async function GFVehicleEntryCheckOnOpen() {
     const entry = new URLSearchParams(location.search).get('gf_entry') || '';
     if (GF_OFFICIAL_ENTRY_MODE && !entry) {
-      if (!liffReady || !window.liff || !liff.isLoggedIn()) { GFVehicleEntryCheckFailed(); return; }
+      if (!liffReady || !window.liff) { GFVehicleEntryCheckFailed('LIFF_NOT_READY ' + (liffInitError || '')); return; }
+      if (!liff.isLoggedIn()) { GFVehicleEntryCheckFailed('LINE_NOT_LOGGED_IN'); return; }
       const token = liff.getAccessToken();
-      if (!token) { GFVehicleEntryCheckFailed(); return; }
+      if (!token) { GFVehicleEntryCheckFailed('ACCESS_TOKEN_EMPTY'); return; }
       try {
         const response = await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-vehicle-official-entry', {
           method:'POST', headers:{'Content-Type':'application/json'}, cache:'no-store', referrerPolicy:'no-referrer',
           body:JSON.stringify({access_token:token}), signal:AbortSignal.timeout(28000)
         });
         const result=await response.json();
-        if (!response.ok || result.ok!==true || !/^[a-f0-9]{64}$/i.test(result.entry)) throw Error('ENTRY_FAILED');
+        if (!response.ok || result.ok!==true || !/^[a-f0-9]{64}$/i.test(result.entry)) throw Error('ENTRY_HTTP_' + response.status + '_' + String(result.code || 'UNKNOWN'));
         gfOfficialEntry=result.entry;
         GFVehicleEntryCheck({valid:true});
-      } catch (_) {
-        GFVehicleEntryCheckFailed();
+      } catch (err) {
+        GFVehicleEntryCheckFailed(String(err && (err.message || err.name) || 'ENTRY_FETCH_FAILED'));
       }
       return;
     }
