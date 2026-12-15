@@ -11,6 +11,7 @@ on:
       - 'company-admin/**'
       - 'portal/**'
       - 'mobile-management/**'
+      - 'accident-management/index.html'
       - '.github/workflows/deploy-gold-first-pages.yml'
   workflow_dispatch:
 permissions:
@@ -34,6 +35,8 @@ jobs:
           cp -R company-admin _site/company-admin
           cp -R portal _site/portal
           cp -R mobile-management _site/mobile-management
+          mkdir -p _site/accident-management
+          cp accident-management/index.html _site/accident-management/index.html
           test -f _site/index.html
           test -f _site/company-admin/index.html
           test -f _site/company-admin/ledger.html
