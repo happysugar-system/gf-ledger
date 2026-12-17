@@ -42,9 +42,15 @@ Deno.serve(async req=>{
    db.from("gf_driver_vehicle_progress").select("*").eq("driver_id",driverId).maybeSingle()
  ]);
  if(ae||assignError||ce)return send(503,{error:"progress_validation_unavailable"});
- if(apps?.length!==1)return send(409,{error:"receipt_driver_link_mismatch"});
- const verifiedReceipt=apps[0].receipt_id;
- if(!["契約完了","契約締結済","契約締結済み"].includes(clean(apps[0].contract_status)))
+ const legacy=!receiptId&&!!requestedVehicle&&apps?.length===0;
+ if(!legacy&&apps?.length!==1)return send(409,{error:"receipt_driver_link_mismatch"});
+ if(legacy){
+   const {data:master,error:me}=await db.from("gf_driver_match_master_prod").select("driver_id").eq("driver_id",driverId).maybeSingle();
+   if(me)return send(503,{error:"progress_validation_unavailable"});
+   if(!master)return send(409,{error:"receipt_driver_link_mismatch"});
+ }
+ const verifiedReceipt=legacy?null:apps![0].receipt_id;
+ if(!legacy&&!["契約完了","契約締結済","契約締結済み"].includes(clean(apps![0].contract_status)))
    return send(409,{error:"contract_not_completed"});
  if(!assignments||assignments.length>1)return send(409,{error:"multiple_vehicles_need_review"});
  const vehicleId=requestedVehicle||null;
@@ -53,7 +59,7 @@ Deno.serve(async req=>{
    return send(409,{error:"progress_belongs_to_another_receipt"});
  if(current?.vehicle_id&&current.vehicle_id!==vehicleId)
    return send(409,{error:"vehicle_reassignment_needs_review"});
- if(current&&!current.receipt_id){
+ if(current&&!current.receipt_id&&!legacy){
    const {count,error}=await db.from("gf_mypage_applications_prod").select("receipt_id",{count:"exact",head:true})
      .eq("driver_id",driverId);
    if(error)return send(503,{error:"progress_validation_unavailable"});
@@ -72,7 +78,7 @@ Deno.serve(async req=>{
    for(const k of Object.keys(dates))if(STAGES.indexOf(k)>stageIndex)delete dates[k];
    dates[stage]=new Date().toISOString();
  }
- const update={receipt_id:verifiedReceipt,vehicle_id:vehicleId,ledger_pending:vehicleId!==null,reception_sheet_pending:true,stage,stage_dates:dates,delivery_available_date:available,delivery_confirmed_date:confirmed,updated_at:new Date().toISOString()};
+ const update={receipt_id:verifiedReceipt,vehicle_id:vehicleId,ledger_pending:vehicleId!==null,reception_sheet_pending:!legacy,stage,stage_dates:dates,delivery_available_date:available,delivery_confirmed_date:confirmed,updated_at:new Date().toISOString()};
  let saved:any=null,saveError:any=null;
  if(current){
    const result=await db.from("gf_driver_vehicle_progress").update(update)
