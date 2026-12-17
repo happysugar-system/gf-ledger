@@ -30,7 +30,7 @@ Deno.serve(async req=>{
  const driverId=clean(body.driver_id), requestedVehicle=clean(body.vehicle_id);
  const receiptId=clean(body.receipt_id), stage=clean(body.stage);
  if(!/^D\d{6,7}$/.test(driverId)||receiptId.length>150||requestedVehicle.length>100||
-   (!receiptId&&(!requestedVehicle||body.action==="read")))return send(400,{error:"invalid_progress"});
+   (!receiptId&&!requestedVehicle))return send(400,{error:"invalid_progress"});
  if(body.action==="save"&&(!STAGES.includes(stage)||!validDate(body.delivery_available_date)||
     !validDate(body.delivery_confirmed_date)))return send(400,{error:"invalid_progress"});
 
