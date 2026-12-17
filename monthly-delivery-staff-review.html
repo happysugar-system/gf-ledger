@@ -31,9 +31,7 @@ async function init(){
   const access=await client.rpc('gf_staff_access_self');
   if(leaving)return;
   if(access.error||!access.data?.[0]?.access_granted){el('status').textContent='スタッフ権限を確認できません。業務システムへ戻ってください。';return;}
-  const h=await read({action:'health'});
-  if(leaving)return;
-  el('status').textContent=h.connected===true?'スタッフ認証済み / GF200署名接続成功 / GAS書込 '+(h.gasWriteEnabled?'ON':'OFF'):'スタッフ認証済み / GF200接続未確認';
+  el('status').textContent='スタッフ認証済み';
   dispose=mountMonthlyDelivery(el('report'),()=>read(),async body=>{if(!/^V\d{6}$/.test(body.vehicleId)||!/^D\d{6,7}$/.test(body.driverId)||!body.receiptId)throw Error('登録対象外');return read(body);});
  }catch(e){if(!leaving)el('status').textContent='接続を確認できません。再読み込みしてください。 '+e.message;}
 }
