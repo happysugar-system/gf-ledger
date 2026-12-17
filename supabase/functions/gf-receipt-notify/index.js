@@ -19,19 +19,24 @@ function message(j){
   return j.payload.name+"様\n\n車両依頼を受け付けました。\nお申し込みいただきありがとうございます。\n\n受付番号："+j.receipt+
     "\n受付日時："+j.payload.jst+"（日本時間）\n受付状況：受付完了\n\n担当者が内容を確認し、順次ご案内いたします。\n\n今後の進捗状況はマイページよりご確認いただけます。";
 }
+function buildPayload(j){
+  const line=j.channel==='line';
+
+  const body=message(j);
+  return line ? {to:j.destination,messages:[{type:"flex",altText:subject,contents:{
+    type:"bubble",body:{type:"box",layout:"vertical",spacing:"md",contents:[
+      {type:"text",text:subject,wrap:true,weight:"bold"},
+      {type:"text",text:body,wrap:true,size:"sm"},
+      {type:"button",style:"primary",action:{type:"uri",uri:mypage,label:"マイページを開く"}}
+    ]}}}]} : {from,to:[j.destination],subject,text:body+"\n\nマイページ\n"+mypage};
+}
 async function deliver(j,account){
   const line=j.channel==="line";
   if(line && account!=="verified") return {ok:false,error:"LINE_"+account};
   if(!line && (!mailKey||!from)) return {ok:false,error:"MAIL_CONFIG"};
   if(!(line ? /^U[0-9a-f]{32}$/i : /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/).test(j.destination))
     return {ok:false,permanent:true,error:"INVALID_RECIPIENT"};
-  const body=message(j);
-  const payload=line ? {to:j.destination,messages:[{type:"flex",altText:subject,contents:{
-    type:"bubble",body:{type:"box",layout:"vertical",spacing:"md",contents:[
-      {type:"text",text:subject,wrap:true,weight:"bold"},
-      {type:"text",text:body,wrap:true,size:"sm"},
-      {type:"button",style:"primary",action:{type:"uri",uri:mypage,label:"マイページを開く"}}
-    ]}}}]} : {from,to:[j.destination],subject,text:body+"\n\nマイページ\n"+mypage};
+  const payload=buildPayload(j);
   const r=await api(line?"https://api.line.me/v2/bot/message/push":"https://api.resend.com/emails",{
     method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+(line?lineToken:mailKey),
     [line?"X-Line-Retry-Key":"Idempotency-Key"]:j.id},body:JSON.stringify(payload)});
@@ -54,7 +59,16 @@ Deno.serve(async req=>{
     await rpc("probe");
     const {mode}=await req.json();
     if(mode==="health"){
-      await rpc("health",{official:await official(),mailKey:!!mailKey,from:!!from,
+      const account=await official();
+      let validation=0;
+      if(account==="verified"){
+        const {messages}=buildPayload({channel:"line",event_type:"vehicle.accepted",receipt:"GF-20000101000000-ABCD12345678",payload:{name:"検証",jst:"2000年01月01日 09:00:00"}});
+        const test=await api("https://api.line.me/v2/bot/message/validate/push",{
+          method:"POST",headers:{Authorization:"Bearer "+lineToken,"Content-Type":"application/json"},
+          body:JSON.stringify({messages})});
+        validation=test.status;
+      }
+      await rpc("health",{official:account,validation,mailKey:!!mailKey,from:!!from,
         mailSettings:Object.keys(Deno.env.toObject()).filter(k=>/SMTP|RESEND|SENDGRID|MAILGUN|POSTMARK|GMAIL|BREVO|SES_|NOTIFY_TEST/.test(k))});
     }else if(mode==="work"){
       const jobs=await rpc("claim");
