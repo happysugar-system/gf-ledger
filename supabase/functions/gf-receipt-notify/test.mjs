@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const src=readFileSync(new URL('./index.js',import.meta.url),'utf8');
+const requests=[];
+let status=200;
+const mockFetch=async (url,options)=>{
+  requests.push({url,options,body:JSON.parse(options.body)});
+  return new Response('{"id":"test"}',{status,headers:{"x-line-accepted-request-id":"test"}});
+};
+const send=Function('Deno','fetch',src+'\nreturn deliver')({serve(){},env:{get:()=> 'test'}},mockFetch);
+const j={event_type:'vehicle.accepted',id:'00000000-0000-4000-8000-000000000001',receipt:'GF-20000101000000-ABCD12345678',payload:{name:'検証',jst:'2000年01月01日 09:00:00'}};
+for(const channel of ['line','email']){
+ const line=channel==='line';
+ const job={...j,channel,destination:line?'U'+'0'.repeat(32):'test@example.invalid'};
+ status=503;
+ assert.equal((await send(job,'verified')).ok,false);
+ status=200;
+ assert.equal((await send(job,'verified')).ok,true);
+ const req=requests.at(-1);
+ assert.deepEqual(req.body,requests.at(-2).body);
+ assert.equal(req.options.headers[line?'X-Line-Retry-Key':'Idempotency-Key'],j.id);
+ assert.equal(req.options.headers[line?'X-Line-Retry-Key':'Idempotency-Key'],requests.at(-2).options.headers[line?'X-Line-Retry-Key':'Idempotency-Key']);
+ for(const s of ['検証様',j.receipt,j.payload.jst,'受付状況：受付完了','https://liff.line.me/2012058414-v4n3pGAf'])assert.ok(JSON.stringify(req.body).includes(s));
+ if(line){
+   status=409;
+   assert.equal((await send(job,'verified')).ok,true);
+   assert.equal((await send(job,'mismatch')).ok,false);
+ }
+}
+console.log('PASS: mock LINE + email, payload, retry key, 409, account guard');
