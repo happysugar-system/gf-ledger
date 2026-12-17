@@ -440,9 +440,9 @@
   <div class="gf-progress-card">
     <div class="gf-spinner" aria-hidden="true"></div>
     <h2 id="gfSubmitTitle">車両依頼を送信しています</h2>
-    <p id="gfSubmitProgressText" hidden>書類の準備を進めています。</p>
+    <p id="gfSubmitProgressText" hidden style="display:none!important">書類の準備を進めています。</p>
     <small>受付完了は、次の画面に受付番号が表示された時点です。表示されるまでこの画面を閉じないでください。</small>
-    <small id="gfSubmitElapsed" hidden style="margin-top:8px"></small>
+    <small id="gfSubmitElapsed" hidden style="display:none!important"></small>
   </div>
 </div>
 <div class="wrap">
@@ -1325,7 +1325,7 @@
         el.textContent=seconds>=10?'処理中：'+seconds+'秒経過': '';
         // Request is still running; never call it completed before GAS confirms.
         if(seconds>=30){
-          document.getElementById('gfSubmitTitle').textContent='安全に送信処理を続けています';
+          document.getElementById('gfSubmitTitle').textContent='車両依頼を送信しています';
           document.getElementById('gfSubmitProgressText').textContent=
             '通信状況や書類の保存に時間がかかっています。受付番号の表示をお待ちください。';
         }
@@ -1336,7 +1336,7 @@
     if(gfProgressTick)clearInterval(gfProgressTick);
     gfProgressTick=null;gfProgressStarted=0;
     document.getElementById('gfSubmitOverlay').classList.remove('is-open');
-    document.getElementById('gfSubmitTitle').textContent='送信の準備をしています';
+    document.getElementById('gfSubmitTitle').textContent='車両依頼を送信しています';
     document.getElementById('gfSubmitElapsed').textContent='';
   }
 
