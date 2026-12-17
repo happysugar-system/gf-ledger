@@ -25,7 +25,7 @@ Deno.serve(async req=>{
    const {data:vehicles,error:ve}=await db.from("gf_vehicles").select("vehicle_id,vehicle_number,vehicle_data").order("vehicle_number").limit(500);
    const {data:progress,error:pe}=await db.from("gf_driver_vehicle_progress").select("*").limit(500);
    if(ve||pe)return send(503,{error:"progress_list_failed"});
-   return send(200,{vehicles:(vehicles||[]).map(v=>({vehicle_id:v.vehicle_id,vehicle_number:v.vehicle_number,driver_id:clean(v.vehicle_data?.DriverID)})).filter(v=>/^D\d{6,7}$/.test(v.driver_id)),progress:progress||[]});
+   return send(200,{vehicles:(vehicles||[]).map(v=>({vehicle_id:v.vehicle_id,vehicle_number:v.vehicle_number,driver_id:clean(v.vehicle_data?.DriverID),driver_name:clean(v.vehicle_data?.['現在使用者']),vehicle_model:clean(v.vehicle_data?.['車種']),company_name:clean(v.vehicle_data?.['所属会社名']),plate_number:clean(v.vehicle_data?.['車番'])})).filter(v=>/^D\d{6,7}$/.test(v.driver_id)),progress:progress||[]});
  }
  const driverId=clean(body.driver_id), requestedVehicle=clean(body.vehicle_id);
  const receiptId=clean(body.receipt_id), stage=clean(body.stage);
