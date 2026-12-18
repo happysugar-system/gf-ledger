@@ -6,7 +6,7 @@
 <div class="wrap"><div class="card"><b>🔒 読込み専用・スタッフ限定</b><p class="small">現在のスマホ管理アプリとは別の検証画面です。車両の変更・保存はできません。既存ポータルと同じSupabaseログイン状態を使用します。認証情報の手入力は不要です。ログインしていない場合はポータルに戻ってください。</p>
 <p id="identity" class="small">ログイン状態を確認しています…</p><a href="../portal/">スタッフログイン画面に戻る</a>
 <button id="load" disabled>車両一覧を更新</button><p id="status" role="status" class="small">未接続</p></div>
-<div class="card"><label for="q">管轄・車番・使用者・車種・ステータスで検索（全件取得後に検索）</label><input id="q" placeholder="管轄・車番などを入力" disabled><label for="statusFilter">ステータス</label><select id="statusFilter" style="width:100%;padding:10px;font:inherit"><option value="">すべて</option><option>代車余剰</option><option>空車</option><option>貸出中</option></select><div class="row"><span id="count" class="small">0件</span><span id="more" class="small" hidden>残りを読み込み中…</span></div></div><div id="list"></div></div>
+<div class="card"><label for="q">管轄・車番・使用者・車種・ステータスで検索（全件取得後に検索）</label><input id="q" placeholder="管轄・車番などを入力" disabled><label for="statusFilter">ステータス</label><select id="statusFilter" style="width:100%;padding:10px;font:inherit"><option value="">すべて</option><option>代車余剰</option><option>空車</option><option>貸出中</option></select><div class="row"><span id="count" class="small">0件</span><span id="more" class="small" hidden>残りを読み込み中…</span></div></div><div id="list"></div><section id="detail" class="card" hidden><button id="back" type="button">← 一覧へ戻る</button><h2 id="detailTitle"></h2><div id="detailFields"></div><p class="small">開発確認用：編集内容は保存されません。</p></section></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script type="module">
 import { fetchAllVehicles, filterVehicles } from './vehicle-reader.mjs';
@@ -14,12 +14,16 @@ const endpoint='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-mobile-
 const $=id=>document.getElementById(id);
 const publishableKey='sb_publishable_Xu-kPNJqnHFGoGb9rI5SVg_h1B2f-dW';
 const client=window.supabase?.createClient('https://tgxrnrqxafytyqfwwsag.supabase.co',publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
-const rows=[];let busy=false,token='';
+const rows=[];let busy=false,token='';let selected=null;
 function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function render(){const found=filterVehicles(rows,$('q').value).filter(v=>!$('statusFilter').value||v['区分/ステータス']===$('statusFilter').value);$('count').textContent=found.length+'件表示（取得済み '+rows.length+'件）';$('list').innerHTML=found.map(v=>'<div class="card"><div class="row"><span class="plate">'+escapeHTML([v['管轄'],v['車番']].filter(Boolean).join(' '))+'</span><span class="tag">'+escapeHTML(v['区分/ステータス'])+'</span></div>'+(v['区分/ステータス']==='代車余剰'&&['1','2','3'].includes(String(v['代車優先順位']))?'<p class="tag">優先 '+escapeHTML(v['代車優先順位'])+'</p>':'')+'<p>使用者：'+escapeHTML(v['現在使用者']||'なし')+'</p><p class="small">'+escapeHTML(v.VehicleID)+' / '+escapeHTML(v['車種'])+' / '+escapeHTML(v['管理区分'])+'</p></div>').join('')||'<p class="small">該当車両がありません</p>';}
+function render(){const found=filterVehicles(rows,$('q').value).filter(v=>!$('statusFilter').value||v['区分/ステータス']===$('statusFilter').value);$('count').textContent=found.length+'件表示（取得済み '+rows.length+'件）';$('list').innerHTML=found.map(v=>'<div class="card"><div class="row"><span class="plate">'+escapeHTML([v['管轄'],v['車番']].filter(Boolean).join(' '))+'</span><span class="tag">'+escapeHTML(v['区分/ステータス'])+'</span></div>'+(v['区分/ステータス']==='代車余剰'&&['1','2','3'].includes(String(v['代車優先順位']))?'<p class="tag">優先 '+escapeHTML(v['代車優先順位'])+'</p>':'')+'<p>使用者：'+escapeHTML(v['現在使用者']||'なし')+'</p><p class="small">'+escapeHTML(v.VehicleID)+' / '+escapeHTML(v['車種'])+' / '+escapeHTML(v['管理区分'])+'</p><button type="button" data-vehicle="'+escapeHTML(v.VehicleID)+'">詳細を開く</button></div>').join('')||'<p class="small">該当車両がありません</p>';}
+const sections=[['基本情報',['管轄','車番','車種','車体番号','カラー','区分/ステータス','管理区分','所在地','現在使用者','メモ']],['予定・実績',['返却予定日','返却日',' 12点検予定日','12点検終了日',' 板金予定日','鈑金実施日','名変予定日','名義変更日','納車予定日','引渡し','車検予定日','車検満了日']],['代車管理',['代車予定日','代車開始日','代車返却予定日','代車返却日','代車優先順位','代車メモ']]];
+function closeDetail(){selected=null;$('detail').hidden=true;$('detailFields').replaceChildren();$('list').hidden=false;}
+function openDetail(v){selected=v;$('detailTitle').textContent=[v['管轄'],v['車番']].filter(Boolean).join(' ');const root=$('detailFields');root.replaceChildren();for(const [title,fields] of sections){const h=document.createElement('h3');h.textContent=title;root.append(h);for(const field of fields){const label=document.createElement('label');label.style.cssText='display:block;margin:12px 0';label.textContent=field.trim();const value=document.createElement('div');value.style.cssText='padding:10px;background:#f3f6fa;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere';value.textContent=String(v[field]??'')||'未設定';label.append(value);root.append(label);}}$('list').hidden=true;$('detail').hidden=false;$('detail').scrollIntoView({block:'start'});}
+$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-vehicle]');if(!b)return;const v=rows.find(x=>x.VehicleID===b.dataset.vehicle);if(v)openDetail(v);});$('back').addEventListener('click',closeDetail);
 async function load(reset=false){
  if(busy||!client)return;
- busy=true;$('load').disabled=true;$('q').disabled=true;
+ closeDetail();busy=true;$('load').disabled=true;$('q').disabled=true;
  $('status').className='small';$('status').textContent='認証・読込み中…';
  try{
   const {data:{session},error:sessionError}=await client.auth.getSession();
