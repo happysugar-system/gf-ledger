@@ -8,6 +8,7 @@ export function normalizeVehicle(row) {
   // Sheet headers for three schedule columns have leading spaces, but Supabase JSON keys do not.
   // Preserve the original 63 Sheet headers in the normalized result.
   const ledger = Object.fromEntries(VEHICLE_HEADERS.map(h => [h, data[h] ?? data[h.trimStart()] ?? '']));
+  for (const h of ['メモ','代車メモ','返却日','12点検終了日','鈑金実施日','代車優先順位']) ledger[h] = data[h] ?? '';
   ledger.VehicleID = row.vehicle_id ?? data.VehicleID ?? '';
   ledger['車番'] = row.vehicle_number ?? data['車番'] ?? '';
   ledger['更新日時'] = row.updated_at ?? data['更新日時'] ?? '';
@@ -16,7 +17,7 @@ export function normalizeVehicle(row) {
 export function filterVehicles(rows, search) {
   const q = String(search ?? '').trim().toLocaleLowerCase('ja');
   if (!q) return rows;
-  return rows.filter(v => [v['車番'], v.VehicleID, v['現在使用者'], v['車種']]
+  return rows.filter(v => [v['車番'], v.VehicleID, v['現在使用者'], v['車種'], v['管轄'], v['区分/ステータス'], v['管理区分'], `${v['管轄'] ?? ''} ${v['車番'] ?? ''}`]
     .some(x => String(x ?? '').toLocaleLowerCase('ja').includes(q)));
 }
 export async function fetchVehicles({ apiBase, accessToken, publishableKey, fetchImpl = fetch, signal, limit = 100, cursor = null }) {
