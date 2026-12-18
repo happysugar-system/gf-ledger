@@ -6,7 +6,7 @@
 <div class="wrap"><div class="card"><b>🔒 読込み専用・スタッフ限定</b><p class="small">現在のスマホ管理アプリとは別の検証画面です。車両の変更・保存はできません。既存ポータルと同じSupabaseログイン状態を使用します。認証情報の手入力は不要です。ログインしていない場合はポータルに戻ってください。</p>
 <p id="identity" class="small">ログイン状態を確認しています…</p><a href="../portal/">スタッフログイン画面に戻る</a>
 <button id="load" disabled>車両一覧を更新</button><p id="status" role="status" class="small">未接続</p></div>
-<div class="card"><label for="q">車番・使用者・車種・VehicleIDで検索（全件取得後に検索）</label><input id="q" placeholder="車番などを入力" disabled><div class="row"><span id="count" class="small">0件</span><span id="more" class="small" hidden>残りを読み込み中…</span></div></div><div id="list"></div></div>
+<div class="card"><label for="q">管轄・車番・使用者・車種・ステータスで検索（全件取得後に検索）</label><input id="q" placeholder="管轄・車番などを入力" disabled><label for="statusFilter">ステータス</label><select id="statusFilter" style="width:100%;padding:10px;font:inherit"><option value="">すべて</option><option>代車余剰</option><option>空車</option><option>貸出中</option></select><div class="row"><span id="count" class="small">0件</span><span id="more" class="small" hidden>残りを読み込み中…</span></div></div><div id="list"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script type="module">
 import { fetchAllVehicles, filterVehicles } from './vehicle-reader.mjs';
@@ -16,7 +16,7 @@ const publishableKey='sb_publishable_Xu-kPNJqnHFGoGb9rI5SVg_h1B2f-dW';
 const client=window.supabase?.createClient('https://tgxrnrqxafytyqfwwsag.supabase.co',publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
 const rows=[];let busy=false,token='';
 function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function render(){const found=filterVehicles(rows,$('q').value);$('count').textContent=found.length+'件表示（取得済み '+rows.length+'件）';$('list').innerHTML=found.map(v=>'<div class="card"><div class="row"><span class="plate">'+escapeHTML(v['車番'])+'</span><span class="tag">'+escapeHTML(v['区分/ステータス'])+'</span></div><p>使用者：'+escapeHTML(v['現在使用者']||'なし')+'</p><p class="small">'+escapeHTML(v.VehicleID)+' / '+escapeHTML(v['車種'])+' / '+escapeHTML(v['管理区分'])+'</p></div>').join('')||'<p class="small">該当車両がありません</p>';}
+function render(){const found=filterVehicles(rows,$('q').value).filter(v=>!$('statusFilter').value||v['区分/ステータス']===$('statusFilter').value);$('count').textContent=found.length+'件表示（取得済み '+rows.length+'件）';$('list').innerHTML=found.map(v=>'<div class="card"><div class="row"><span class="plate">'+escapeHTML([v['管轄'],v['車番']].filter(Boolean).join(' '))+'</span><span class="tag">'+escapeHTML(v['区分/ステータス'])+'</span></div>'+(v['区分/ステータス']==='代車余剰'&&['1','2','3'].includes(String(v['代車優先順位']))?'<p class="tag">優先 '+escapeHTML(v['代車優先順位'])+'</p>':'')+'<p>使用者：'+escapeHTML(v['現在使用者']||'なし')+'</p><p class="small">'+escapeHTML(v.VehicleID)+' / '+escapeHTML(v['車種'])+' / '+escapeHTML(v['管理区分'])+'</p></div>').join('')||'<p class="small">該当車両がありません</p>';}
 async function load(reset=false){
  if(busy||!client)return;
  busy=true;$('load').disabled=true;$('q').disabled=true;
@@ -46,5 +46,5 @@ async function init(){try{
  $('load').disabled=false;await load(true);
  }catch(e){$('identity').textContent='認証できませんでした';$('status').textContent=e.message||'認証エラー';$('status').className='small error';}}
 init();
-$('q').addEventListener('input',render);
+$('q').addEventListener('input',render);$('statusFilter').addEventListener('change',render);
 </script></body></html>
