@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {normalizeSheetDate,normalizeLegacyScheduleRow,validateLegacyScheduleBatch,LEGACY_SCHEDULE_HEADERS} from './vehicle-schedule-import-preview.mjs';
 assert.equal(LEGACY_SCHEDULE_HEADERS.length,18);
 assert.equal(normalizeSheetDate(45955),'2025-10-25');
+assert.equal(normalizeSheetDate('45955.5'),'2025-10-26');
 assert.equal(normalizeSheetDate('2026-12-19'),'2026-12-19');
 assert.equal(normalizeSheetDate('2026-02-30'),null);
 const mk=(id,vehicle='V000001',type='PLAN005',status='予定')=>['ID'+id,vehicle,'123',null,'利用者',type,'車検',46000,status,null,null,null,'貸出中','evt'+id,'GAS',null,null,''];
