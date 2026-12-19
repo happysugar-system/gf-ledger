@@ -64,7 +64,7 @@ function renderDashboard(){
 }
 function renderGroups(){
  const wrap=$('groups');wrap.replaceChildren();
- ['すべて','空車','代車余剰',...getManagementGroups().filter(g=>!['通常管理','空車','代車余剰'].includes(g))].forEach(g=>wrap.append(btn(g,g===selectedGroup,()=>{selectedGroup=g;selectedSubgroup='すべて';renderGroups();renderCars()})));
+ ['すべて','空車','代車余剰',...getManagementGroups().filter(g=>!['空車','代車余剰'].includes(g))].forEach(g=>wrap.append(btn(g,g===selectedGroup,()=>{selectedGroup=g;selectedSubgroup='すべて';renderGroups();renderCars()})));
  const sub=$('subgroups');sub.replaceChildren();sub.classList.toggle('hidden',selectedGroup!=='代車');
  if(selectedGroup==='代車') ['すべて','200積','その他の代車'].forEach(v=>sub.append(btn(v,v===selectedSubgroup,()=>{selectedSubgroup=v;renderGroups();renderCars()})));
 }
