@@ -16,5 +16,8 @@ assert.ok(invalid.report.invalid_count>0);
 assert.equal(invalid.report.duplicate_schedule_ids[0],'ID4');
 assert.ok(invalid.invalid.some(x=>x.errors.includes('unknown_vehicle_id')));
 const normalized=normalizeLegacyScheduleRow(mk(5),2,new Set(['V000001']));
+const excludedBatch=validateLegacyScheduleBatch([mk(10,'V000099','GF_VEHICLE_INSPECTION_EXPIRY')],new Set(['V000001']),new Set(['V000099']));
+assert.equal(excludedBatch.report.valid_count,1);
+assert.equal(excludedBatch.report.excluded_vehicle_schedule_count,1);
 assert.equal(normalized.idempotency_key,'legacy-sheet:ID5');
 console.log('Schedule import preview: dates, type/status validation, FK check, duplicate detection and idempotency OK');
