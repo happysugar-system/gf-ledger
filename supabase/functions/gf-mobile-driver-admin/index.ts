@@ -13,6 +13,16 @@ Deno.serve(async(req)=>{
  const {data:access,error:accessError}=await client.rpc("gf_staff_access_self");
  if(accessError||access?.length!==1||access[0].access_granted!==true)return reply(403,{error:"staff_required"});
  let body;try{body=await req.json()}catch{return reply(400,{error:"invalid_json"})}
+ if(["undo_assignment","cancel_request","revive_request"].includes(body?.action)){
+ if(Deno.env.get("GF_MOBILE_ASSIGNMENT_ENABLED")!=="true")return reply(503,{error:"assignment_not_enabled"});
+ if(typeof body.request_id!=="string"||!/^M-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.request_id))return reply(400,{error:"invalid_request"});
+ const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const args={p_request:body.request_id.slice(2),p_actor:user.user.id};
+ const {data,error}=body.action==="undo_assignment"?await db.rpc("gf_mobile_assignment_undo",args):await db.rpc("gf_mobile_request_transition",{...args,p_action:body.action==="cancel_request"?"依頼取消":"依頼復活"});
+ if(error)return reply(503,{error:"transition_failed"});
+ if(data?.status!=="ok")return reply(409,{error:data?.status||"transition_failed"});
+ return reply(200,data);
+ }
  if(body?.action==="assign_vehicle"){
  if(Deno.env.get("GF_MOBILE_ASSIGNMENT_ENABLED")!=="true")return reply(503,{error:"assignment_not_enabled"});
  if(typeof body.request_id!=="string"||!/^M-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.request_id)||typeof body.vehicle_id!=="string"||!body.vehicle_id.trim()||body.vehicle_id.length>100)return reply(400,{error:"invalid_assignment"});
