@@ -80,3 +80,18 @@ The source vehicle table currently contains 172 rows. Vehicle-ID referential rec
 ## Current migration gate
 
 The draft schema and nine-row type seed remain in GitHub only. No production SQL migration was applied, no schedule rows were copied, no Calendar event was created/deleted, and no existing GAS automation was disabled. The two rows without CalendarEventID must be checked against their source schedule type and calendar policy during import validation.
+
+## Vehicle ID reconciliation resolution (read-only source check, 2026-12-20)
+
+The 42 schedule rows whose VehicleID did not appear in `public.gf_vehicles` are not random missing imports. All 40 distinct VehicleIDs are present in the spreadsheet's `管理対象外車両` tab, each marked `他社所有車両・管理対象外`. None is present in the active `車両台帳` tab.
+
+Breakdown of those 42 schedule rows:
+- 40 `車検満了` system-generated expiry records, all state `予定` and all with CalendarEventID.
+- 1 `代車返却` record, state `取消`.
+- 1 `納車` record, state `取消`.
+
+The special expiry type ID is `GF_VEHICLE_INSPECTION_EXPIRY`. It is not one of the nine selectable mobile schedule types, but its records must be preserved for history and calendar continuity. The import validator now permits this special type. The SQL draft seeds it with `mobile_visible=false`.
+
+The schedule table draft no longer requires every historical schedule VehicleID to have a current `gf_vehicles` FK. Instead, it has `legacy_vehicle_excluded` so historical schedules for explicitly excluded vehicles can be retained without recreating those vehicles in the active vehicle ledger. The importer accepts an excluded-ID set and reports its count separately.
+
+Do not silently import these records as active operational vehicles, and do not delete their existing Calendar events. The 40 expiry events must be retained as legacy/system-generated schedule records; their existing event IDs remain unchanged. The two cancelled records remain history only.
