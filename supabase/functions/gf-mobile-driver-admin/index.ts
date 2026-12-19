@@ -13,6 +13,13 @@ Deno.serve(async(req)=>{
  const {data:access,error:accessError}=await client.rpc("gf_staff_access_self");
  if(accessError||access?.length!==1||access[0].access_granted!==true)return reply(403,{error:"staff_required"});
  let body;try{body=await req.json()}catch{return reply(400,{error:"invalid_json"})}
+ if(body?.action==="request_vehicle"){
+ if(typeof body.driver_id!=="string"||!body.driver_id)return reply(400,{error:"invalid_driver"});
+ const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data,error}=await db.rpc("gf_mobile_driver_request_vehicle",{p_driver:body.driver_id,p_staff:user.user.id});
+ if(error){const known=["invalid_driver","existing_vehicle_request","existing_intake_review"];return reply(known.includes(error.message)?409:503,{error:known.includes(error.message)?error.message:"request_failed"});}
+ return reply(200,{request_id:data});
+ }
  if(body?.action==="save"){
  const {driver_id,full_name,phone_number,email,expected}=body;
  if(typeof full_name!=="string"||typeof phone_number!=="string"||typeof email!=="string"||typeof driver_id!=="string"||(driver_id!==""&&typeof expected!=="string"))return reply(400,{error:"invalid_payload"});
