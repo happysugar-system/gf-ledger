@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {normalizeSheetDate,normalizeLegacyScheduleRow,validateLegacyScheduleBatch,LEGACY_SCHEDULE_HEADERS} from './vehicle-schedule-import-preview.mjs';
+assert.equal(LEGACY_SCHEDULE_HEADERS.length,18);
+assert.equal(normalizeSheetDate(45955),'2025-11-29');
+assert.equal(normalizeSheetDate('2026-12-19'),'2026-12-19');
+assert.equal(normalizeSheetDate('2026-02-30'),null);
+const mk=(id,vehicle='V000001',type='PLAN005',status='予定')=>['ID'+id,vehicle,'123',null,'利用者',type,'車検',46000,status,null,null,null,'貸出中','evt'+id,'GAS',null,null,''];
+const batch=validateLegacyScheduleBatch([mk(1),mk(2,'V000002'),mk(3,'V000001','PLAN001','完了')],new Set(['V000001','V000002']));
+assert.equal(batch.report.valid_count,3);
+assert.equal(batch.report.invalid_count,0);
+assert.equal(batch.report.duplicate_open_vehicle_type_pairs.length,0);
+const invalid=validateLegacyScheduleBatch([mk(4,'V999999'),mk(4)],new Set(['V000001']));
+assert.ok(invalid.report.invalid_count>0);
+assert.equal(invalid.report.duplicate_schedule_ids[0],'ID4');
+assert.ok(invalid.invalid.some(x=>x.errors.includes('unknown_vehicle_id')));
+const normalized=normalizeLegacyScheduleRow(mk(5),2,new Set(['V000001']));
+assert.equal(normalized.idempotency_key,'legacy-sheet:ID5');
+console.log('Schedule import preview: dates, type/status validation, FK check, duplicate detection and idempotency OK');
