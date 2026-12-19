@@ -61,3 +61,22 @@ The source also confirms the vehicle-status vocabulary: `空車`, `納車`, `貸
 The mobile schedule type list filters to rows where both `有効` and `スマホ表示` are true and sorts by `並び順`. The special `車検満了` / `GF_VEHICLE_INSPECTION_EXPIRY` record is not a mobile-startable schedule type; it must remain separate from ordinary `車検予定日`.
 
 The GAS start operation only proceeds when `開始操作を使う` is true and current state is `予定`. It records the vehicle's prior `区分/ステータス`, changes schedule state to `進行中`, and applies `予定中ステータス` when configured. Completion rejects already completed/cancelled records and applies `完了時動作` / `完了後ステータス`. Loaner return restoration must use the status captured at the original loaner start (looked up from the most recent completed `代車` schedule), not the current `代車` state.
+
+## Live source inventory completed (read-only, 2026-12-19)
+
+Source spreadsheet: `GOLDFIRST 車両・ドライバー管理` (read-only inspection; no cells modified).
+
+- `予定種類マスター`: 99 non-empty master rows; 9 are both active and mobile-visible. The mobile-visible set is exactly PLAN001–PLAN009 in sort order.
+- `予定管理`: 199 non-empty schedule records.
+- State counts: 予定 190, 取消 7, 完了 2, 進行中 0.
+- All 199 rows have a schedule ID and VehicleID.
+- No duplicate open VehicleID × schedule-type pairs were found.
+- 197 rows contain a CalendarEventID; 2 do not.
+- All 9 active/mobile-visible type definitions were transcribed into the draft SQL seed section. No inactive master rows were seeded into the mobile selector.
+- The sheet has no schedule record currently in 進行中, so in-progress transition behavior still needs controlled test fixtures rather than altering live records.
+
+The source vehicle table currently contains 172 rows. Vehicle-ID referential reconciliation should be run in the staging importer before any insert; do not silently drop schedule rows whose VehicleID is absent.
+
+## Current migration gate
+
+The draft schema and nine-row type seed remain in GitHub only. No production SQL migration was applied, no schedule rows were copied, no Calendar event was created/deleted, and no existing GAS automation was disabled. The two rows without CalendarEventID must be checked against their source schedule type and calendar policy during import validation.
