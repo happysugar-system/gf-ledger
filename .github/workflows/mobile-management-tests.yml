@@ -21,4 +21,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test mobile-management/vehicle-schema.test.mjs mobile-management/vehicle-reader.test.mjs mobile-management/vehicle-ui-map.test.mjs mobile-management/vehicle-schedule-rules.test.mjs mobile-management/vehicle-schedule-import-preview.test.mjs
+      - run: node --test mobile-management/vehicle-schema.test.mjs mobile-management/vehicle-reader.test.mjs mobile-management/vehicle-ui-map.test.mjs mobile-management/vehicle-schedule-rules.test.mjs mobile-management/vehicle-schedule-import-preview.test.mjs mobile-management/vehicle-schedule-view.test.mjs
