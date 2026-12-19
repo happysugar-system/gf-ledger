@@ -39,14 +39,14 @@ export function normalizeLegacyScheduleRow(row, rowNumber, knownVehicleIds) {
 }
 export function normalizeSheetDate(value) {
   if (value == null || value === '') return null;
-  if (typeof value === 'number' || /^\\d+(?:\\.\\d+)?$/.test(String(value))) {
+  if (typeof value === 'number' || /^\d+(?:\\.\d+)?$/.test(String(value))) {
     const serial = Number(value);
     if (!Number.isFinite(serial)) return null;
     const d = new Date(Date.UTC(1899,11,30) + Math.round(serial * 86400000));
     return d.toISOString().slice(0,10);
   }
   const s = String(value).trim();
-  const m = s.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})$/);
+  const m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
   if (!m) return null;
   const d = new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));
   return d.toISOString().slice(0,10) === `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`
