@@ -50,7 +50,7 @@ AI OCR is already a completed feature and must not be rewritten as part of the m
 
 - Authenticated list request returns the complete 172-row production set over cursor pages without duplicate VehicleIDs.
 - Missing/invalid JWT and staff without active GOLD FIRST access are rejected.
-- All 63 Sheet headers are mapped exactly once; leading-space header variants remain preserved.
+- All 66 UI fields (64 JSON keys plus VehicleID and 更新日時) are mapped exactly once; leading-space header variants remain preserved.
 - Manual save and OCR save enforce field allowlists, expected-value conflict checks, and idempotency.
 - Spreadsheet sync worker drains pending field updates, reports failures, and safely retries without overwriting newer revisions.
 - New vehicle creation blocks duplicate chassis/plate numbers and creates one stable VehicleID.
