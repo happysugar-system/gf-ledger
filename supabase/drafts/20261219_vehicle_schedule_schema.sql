@@ -23,7 +23,8 @@ create table if not exists public.gf_vehicle_schedule_types (
 
 create table if not exists public.gf_vehicle_schedules (
   schedule_id text primary key,
-  vehicle_id text not null references public.gf_vehicles(vehicle_id),
+  vehicle_id text not null, -- keep historical/system-generated schedules for intentionally excluded vehicles
+  legacy_vehicle_excluded boolean not null default false,
   vehicle_number_snapshot text,
   driver_id_snapshot text,
   current_user_snapshot text,
