@@ -47,3 +47,17 @@ The draft SQL adds RLS, staff-only reads, no direct authenticated mutations, and
 - Calendar create/delete, automatic actuals, loaner details, vehicle-date projection and next-schedule projection retry independently.
 - Missing/invalid JWT and inactive staff are rejected; outbox is not visible to authenticated clients.
 - GAS and Supabase monthly results reconcile before cutover.
+
+## Exact legacy column contracts confirmed from GAS source
+
+### 予定種類マスター (11 columns)
+`予定種類ID`, `予定種類名`, `スマホ表示`, `並び順`, `予定中ステータス`, `開始操作を使う`, `完了時動作`, `完了後ステータス`, `カレンダー種別`, `有効`, `備考`.
+
+### 予定管理 (18 columns)
+`予定ID`, `VehicleID`, `車番`, `DriverID`, `現在使用者`, `予定種類ID`, `予定種類名`, `予定日`, `状態`, `開始日時`, `完了日時`, `取消日時`, `直前ステータス`, `CalendarEventID`, `登録元`, `登録日時`, `更新日時`, `備考`.
+
+The source also confirms the vehicle-status vocabulary: `空車`, `納車`, `貸出中`, `返却`, `12点検`, `整備`, `板金`, `車検`, `代車`, `代車返却`, `名変`, `終了`. Schedule lifecycle values are `予定`, `進行中`, `完了`, `取消`.
+
+The mobile schedule type list filters to rows where both `有効` and `スマホ表示` are true and sorts by `並び順`. The special `車検満了` / `GF_VEHICLE_INSPECTION_EXPIRY` record is not a mobile-startable schedule type; it must remain separate from ordinary `車検予定日`.
+
+The GAS start operation only proceeds when `開始操作を使う` is true and current state is `予定`. It records the vehicle's prior `区分/ステータス`, changes schedule state to `進行中`, and applies `予定中ステータス` when configured. Completion rejects already completed/cancelled records and applies `完了時動作` / `完了後ステータス`. Loaner return restoration must use the status captured at the original loaner start (looked up from the most recent completed `代車` schedule), not the current `代車` state.
