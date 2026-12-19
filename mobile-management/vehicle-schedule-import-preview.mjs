@@ -39,7 +39,7 @@ export function normalizeLegacyScheduleRow(row, rowNumber, knownVehicleIds, excl
 }
 export function normalizeSheetDate(value) {
   if (value == null || value === '') return null;
-  if (typeof value === 'number' || /^\d+(?:\\.\d+)?$/.test(String(value))) {
+  if (typeof value === 'number' || /^\d+(?:\.\d+)?$/.test(String(value))) {
     const serial = Number(value);
     if (!Number.isFinite(serial)) return null;
     const d = new Date(Date.UTC(1899,11,30) + Math.round(serial * 86400000));
