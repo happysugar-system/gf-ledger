@@ -1,5 +1,6 @@
-// GOLD FIRST: vehicle ledger 63-column schema contract.
-// Header names were read from production sheet on 2026-11-18.
+// GOLD FIRST: current production vehicle-data field contract.
+// Reconciled against distinct JSON keys in public.gf_vehicles on 2026-12-19.
+// This is a 64-field UI contract; "更新日時" is supplied from the row timestamp.
 // Do not put personal data or service credentials in this file.
 export const VEHICLE_HEADERS = [
   "VehicleID",
@@ -41,9 +42,10 @@ export const VEHICLE_HEADERS = [
   "備考",
   "納車予定日",
   "返却予定日",
+  "返却日",
   "代車予定日",
   "代車返却予定日",
-  " 12点検予定日",
+  "12点検予定日",
   "車検予定日",
   "名変予定日",
   "引渡し",
@@ -52,8 +54,8 @@ export const VEHICLE_HEADERS = [
   "代車貸出エリア",
   "代車貸出備考",
   "代車返却日",
-  " 板金予定日",
-  " 整備予定日",
+  "板金予定日",
+  "整備予定日",
   "返却/12点検",
   "返却/12点検_備考",
   "予定反映状況",
@@ -70,12 +72,13 @@ export const VEHICLE_HEADERS = [
 export const FIELD_GROUPS = {
   system: ["VehicleID","DriverID","更新日時","予定反映状況"],
   loan: ["引渡し","代車開始日","代車貸出先","代車貸出エリア","代車貸出備考","代車返却日"],
-  schedule: ["納車予定日","返却予定日","代車予定日","代車返却予定日"," 12点検予定日","車検予定日","名変予定日"," 板金予定日"," 整備予定日","車検満了日"],
-  files: ["車両画像","車両フォルダ","📄 最新車両書類","📁 車両書類フォルダ"],
-  basic: ["名義変更日"]
+  schedule: ["納車予定日","返却予定日","返却日","代車予定日","代車返却予定日","12点検予定日","車検予定日","名変予定日","板金予定日","整備予定日","返却/12点検","車検満了日","名義変更日"],
+  files: ["車両画像","車両フォルダ","📄 最新車両書類","📁 車両書類フォルダ","フォルダ備考"],
+  basic: []
 };
 const claimed=new Set(Object.values(FIELD_GROUPS).flat());
 FIELD_GROUPS.basic.push(...VEHICLE_HEADERS.filter(h=>!claimed.has(h)));
+
 export function validateVehicleHeaders(actual) {
   const missing=VEHICLE_HEADERS.filter(h=>!actual.includes(h));
   const extra=actual.filter(h=>!VEHICLE_HEADERS.includes(h));
@@ -83,5 +86,5 @@ export function validateVehicleHeaders(actual) {
   const groupNames=Object.values(FIELD_GROUPS).flat();
   const duplicateAssignments=groupNames.filter((h,i)=>groupNames.indexOf(h)!==i);
   const unassigned=VEHICLE_HEADERS.filter(h=>!groupNames.includes(h));
-  return {ok:actual.length===63&&!missing.length&&!extra.length&&!duplicates.length&&!duplicateAssignments.length&&!unassigned.length,missing,extra,duplicates,duplicateAssignments,unassigned};
+  return {ok:actual.length===64&&!missing.length&&!extra.length&&!duplicates.length&&!duplicateAssignments.length&&!unassigned.length,missing,extra,duplicates,duplicateAssignments,unassigned};
 }
