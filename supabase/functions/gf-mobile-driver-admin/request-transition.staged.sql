@@ -4,7 +4,7 @@ create table if not exists public.gf_mobile_request_history (
  request_id uuid not null references public.gf_mobile_driver_vehicle_requests(request_id),
  actor_id uuid not null,
  action text not null check(action in ('依頼取消','依頼復活','割当','取消')),
- created_at timestamptz not null default now(),
+ created_at timestamptz not null default clock_timestamp(),
  before_data jsonb,
  after_data jsonb
 );
