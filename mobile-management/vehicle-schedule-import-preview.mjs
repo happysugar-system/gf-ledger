@@ -5,7 +5,7 @@ export const LEGACY_SCHEDULE_HEADERS = [
   '開始日時','完了日時','取消日時','直前ステータス','CalendarEventID','登録元','登録日時','更新日時','備考'
 ];
 const ALLOWED_STATES = new Set(['予定','進行中','完了','取消']);
-const ACTIVE_TYPE_IDS = new Set(['PLAN001','PLAN002','PLAN003','PLAN004','PLAN005','PLAN006','PLAN007','PLAN008','PLAN009']);
+const IMPORTABLE_TYPE_IDS = new Set(['PLAN001','PLAN002','PLAN003','PLAN004','PLAN005','PLAN006','PLAN007','PLAN008','PLAN009','GF_VEHICLE_INSPECTION_EXPIRY']);
 
 export function normalizeLegacyScheduleRow(row, rowNumber, knownVehicleIds) {
   const value = key => row[LEGACY_SCHEDULE_HEADERS.indexOf(key)];
@@ -21,7 +21,7 @@ export function normalizeLegacyScheduleRow(row, rowNumber, knownVehicleIds) {
   if (!vehicleId) errors.push('missing_vehicle_id');
   else if (knownVehicleIds && !knownVehicleIds.has(vehicleId)) errors.push('unknown_vehicle_id');
   if (!typeId) errors.push('missing_schedule_type_id');
-  else if (!ACTIVE_TYPE_IDS.has(typeId)) errors.push('inactive_or_unknown_schedule_type');
+  else if (!IMPORTABLE_TYPE_IDS.has(typeId)) errors.push('inactive_or_unknown_schedule_type');
   if (!date) errors.push('invalid_schedule_date');
   if (!ALLOWED_STATES.has(status)) errors.push('invalid_status');
   return {
