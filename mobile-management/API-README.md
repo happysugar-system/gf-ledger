@@ -1,17 +1,60 @@
-# Read-only vehicle API (deployed staging endpoint)
+# GOLD FIRST mobile management API status (staging)
 
-Endpoint: `https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-mobile-vehicles-read`
+Last checked: 2026-12-19
+Supabase project: `tgxrnrqxafytyqfwwsag`
 
-Deployed Edge Function: `gf-mobile-vehicles-read`, version 1, JWT verification enabled.
+## Existing deployed APIs
 
-Request: `GET ?limit=50&cursor=V000050` with `Authorization: Bearer <Supabase access token>` and standard Supabase publishable/anon `apikey` header when required by the gateway.
+| Function | Deployed version | Auth | Current role |
+|---|---:|---|---|
+| `gf-mobile-vehicles-read` | 29 | JWT + `gf_staff_access_self()` | Read-only production vehicle list from `public.gf_vehicles`; cursor pagination, max 100 rows/page |
+| `gf-vehicle-ledger-save` | 17 | JWT + staff access | Field-limited optimistic-concurrency save; feature flag `GF_LEDGER_SAVE_ENABLED=true` is required |
+| `gf-vehicle-create` | 16 | JWT + staff access | New vehicle registration; feature flag `GF_VEHICLE_CREATE_ENABLED=true` is required |
+| `gf-vehicle-document-stage` | 15 | JWT + staff access | Stage uploaded document images in private Supabase Storage |
+| `gf-vehicle-document-ocr` | 15 | JWT + staff access | Securely forwards images to the existing GAS `vehicle_ocr_v1` OCR handler |
+| `gf-vehicle-schedule` | 4 | JWT + staff access | Transitional schedule adapter; forwards schedule operations to the existing authenticated GAS OCR/schedule endpoint |
+| `gf-mobile-vehicle-links-read` | 29 | JWT + staff access | Read vehicle Drive-link metadata |
 
-Response: `{ "vehicles": [{ "vehicle_id": "...", "vehicle_number": "...", "vehicle_data": {}, "updated_at": "..." }], "nextCursor": "..." | null }`.
+All versions above were read from the live Supabase Edge Function registry on 2026-12-19. The Edge Function registry and SQL definitions were inspected; an end-user browser session was not available, so authenticated UI 200/401/403 and write round-trip tests have not yet been performed.
 
-Security: Edge Function independently verifies JWT via auth.getUser, checks `gf_staff_access_self` for `access_granted === true`, then reads `gf_vehicles` using server-only service role key. No direct browser table access or public personal data. Browser CORS origin restricted to `https://happysugar-system.github.io`.
+## Database state observed
 
-**Not yet end-to-end verified:** authenticated 200 response, unauthorized 401/403, CORS, all pages, and 63-field reconciliation. Production mobile UI is not connected. No write endpoint exists. Existing data, triggers, GAS, and portal remain untouched.
+- `public.gf_vehicles`: 172 production vehicle rows.
+- `public.gf_vehicles_test`: 210 test vehicle rows.
+- `public.gf_schedule_test` and `public.gf3_schedule_test` are explicitly test-named schedule tables. Do not treat either as the production schedule source.
+- Production vehicle writes update `gf_vehicles` and mark `sync_pending_fields` / `sync_revision`; the durable sync queue must be reconciled with the existing spreadsheet before considering a write complete.
+- The existing atomic save function restricts editable field names, compares expected prior values, uses request-id idempotency, and rejects stale edits.
+- The existing create function requires a vehicle chassis number and checks chassis/plate duplicates before allocating a new VehicleID.
 
-Reader module `mobile-management/vehicle-reader.mjs` now accepts the full function URL as `apiBase` and optional `cursor`. For browser use, pass a current Supabase access token; do not store service role secrets in client code.
+## Current staging UI
 
-Next steps: execute authenticated/unauthorized smoke tests, verify counts and headers, integrate staging UI behind staff login, and run reconciliation against the sheet before any writes.
+- `mobile-management/index.html` is a separate development page, not the live production mobile-management app.
+- It currently provides authenticated vehicle list/search/detail and a limited basic-information editor.
+- The editor can call `gf-vehicle-ledger-save`, but saving is only available when the server-side feature flag is enabled. The UI message must not imply spreadsheet sync is complete; the save API reports `sync_status: pending`.
+- It does not yet provide the complete production workflows for driver registration, vehicle registration, unified schedules, actuals, loans/returns, and saved document browsing.
+
+## AI OCR preservation rule
+
+AI OCR is already a completed feature and must not be rewritten as part of the mobile-management migration. Preserve the existing GAS `89_車検証AI読取.gs` / `vehicle_ocr_v1` implementation, Gemini model/settings, prompts, retries, field mapping, image preparation, and result handling. The Supabase UI must call the existing authenticated `gf-vehicle-document-ocr` Edge Function, which forwards the images to that existing GAS handler. Do not replace Gemini, change the prompts/model, or move OCR into a new implementation. Any OCR changes require a separate explicit request.
+
+## Safe migration boundaries
+
+1. Keep the existing production portal, GAS deployments, triggers, spreadsheet data, and current staff workflows unchanged while staging.
+2. Do not read from or write to `gf_vehicles_test`, `gf_schedule_test`, or `gf3_schedule_test` as a substitute for production data.
+3. Do not enable save/create feature flags or deploy a cutover until the existing Sheet/Drive synchronization worker, retry behavior, and reconciliation are verified.
+4. The schedule adapter currently still calls GAS. Direct Supabase schedule reads/writes are not complete; a production schedule schema and exact reconciliation mapping must be identified before replacing that bridge.
+5. Keep documents private. Continue server-side staff authorization and avoid exposing service-role credentials in frontend code.
+6. Existing production remains available and unchanged until explicit cutover approval.
+
+## Acceptance tests still required
+
+- Authenticated list request returns the complete 172-row production set over cursor pages without duplicate VehicleIDs.
+- Missing/invalid JWT and staff without active GOLD FIRST access are rejected.
+- All 63 Sheet headers are mapped exactly once; leading-space header variants remain preserved.
+- Manual save and OCR save enforce field allowlists, expected-value conflict checks, and idempotency.
+- Spreadsheet sync worker drains pending field updates, reports failures, and safely retries without overwriting newer revisions.
+- New vehicle creation blocks duplicate chassis/plate numbers and creates one stable VehicleID.
+- Existing OCR regression test confirms shuffled documents produce the same fields and form values as the existing GAS screen.
+- Schedule data is reconciled against the production source before any direct Supabase cutover.
+- Driver, schedule, actual, loan/return, and document workflows are tested with synthetic records.
+- Existing production app remains available and unchanged until explicit cutover approval.
