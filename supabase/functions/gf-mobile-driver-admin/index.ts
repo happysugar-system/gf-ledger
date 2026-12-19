@@ -8,11 +8,20 @@ Deno.serve(async(req)=>{
  if(!authorization.startsWith("Bearer "))return reply(401,{error:"unauthorized"});
  const url=Deno.env.get("SUPABASE_URL")!;
  const client=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false}});
- const {data:user,error:authError}=await client.auth.getUser();
+ const {data:user,error:authError}=await client.auth.getUser(authorization.slice(7));
  if(authError||!user.user)return reply(401,{error:"unauthorized"});
  const {data:access,error:accessError}=await client.rpc("gf_staff_access_self");
  if(accessError||access?.length!==1||access[0].access_granted!==true)return reply(403,{error:"staff_required"});
  let body;try{body=await req.json()}catch{return reply(400,{error:"invalid_json"})}
+ if(body?.action==="assign_vehicle"){
+ if(Deno.env.get("GF_MOBILE_ASSIGNMENT_ENABLED")!=="true")return reply(503,{error:"assignment_not_enabled"});
+ if(typeof body.request_id!=="string"||!/^M-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.request_id)||typeof body.vehicle_id!=="string"||!body.vehicle_id.trim()||body.vehicle_id.length>100)return reply(400,{error:"invalid_assignment"});
+ const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data,error}=await db.rpc("gf_mobile_assignment_reserve",{p_request:body.request_id.slice(2),p_vehicle:body.vehicle_id,p_actor:user.user.id});
+ if(error)return reply(503,{error:"assignment_failed"});
+ if(data?.status!=="reserved")return reply(409,{error:data?.status||"assignment_failed"});
+ return reply(200,data);
+ }
  if(body?.action==="request_vehicle"){
  if(typeof body.driver_id!=="string"||!body.driver_id)return reply(400,{error:"invalid_driver"});
  const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
