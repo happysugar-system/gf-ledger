@@ -102,3 +102,30 @@ revoke all on public.gf_vehicle_schedule_outbox from anon, authenticated;
 revoke insert, update, delete on public.gf_vehicle_schedule_types from anon, authenticated;
 revoke insert, update, delete on public.gf_vehicle_schedules from anon, authenticated;
 grant select on public.gf_vehicle_schedule_types, public.gf_vehicle_schedules to authenticated;
+
+-- Exact active/mobile-visible schedule types read from the current
+-- 予定種類マスター on 2026-12-19. Inactive historical master rows are
+-- intentionally not seeded into the mobile selector.
+insert into public.gf_vehicle_schedule_types
+(schedule_type_id,schedule_type_name,mobile_visible,sort_order,in_progress_vehicle_status,use_start_action,completion_action,completed_vehicle_status,calendar_kind,is_active)
+values
+('PLAN001','納車',true,1,'納車',false,'set_status','貸出中','納車',true),
+('PLAN002','返却',true,2,'返却',false,'set_status','空車','納車',true),
+('PLAN003','代車',true,3,'代車',false,'set_status','代車','代車',true),
+('PLAN004','代車返却',true,4,'代車返却',false,'restore_previous',null,'代車',true),
+('PLAN005','車検',true,5,'車検',true,'restore_previous',null,'車検',true),
+('PLAN006','名変',true,6,'名変',false,'restore_previous',null,'名変',true),
+('PLAN007','板金',true,7,'板金',true,'restore_previous',null,'整備・点検',true),
+('PLAN008','整備',true,8,'整備',true,'restore_previous',null,'整備・点検',true),
+('PLAN009','12点検',true,9,'12点検',true,'restore_previous',null,'整備・点検',true)
+on conflict (schedule_type_id) do update set
+  schedule_type_name=excluded.schedule_type_name,
+  mobile_visible=excluded.mobile_visible,
+  sort_order=excluded.sort_order,
+  in_progress_vehicle_status=excluded.in_progress_vehicle_status,
+  use_start_action=excluded.use_start_action,
+  completion_action=excluded.completion_action,
+  completed_vehicle_status=excluded.completed_vehicle_status,
+  calendar_kind=excluded.calendar_kind,
+  is_active=excluded.is_active,
+  updated_at=now();
