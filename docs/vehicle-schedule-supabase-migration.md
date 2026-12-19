@@ -95,3 +95,11 @@ The special expiry type ID is `GF_VEHICLE_INSPECTION_EXPIRY`. It is not one of t
 The schedule table draft no longer requires every historical schedule VehicleID to have a current `gf_vehicles` FK. Instead, it has `legacy_vehicle_excluded` so historical schedules for explicitly excluded vehicles can be retained without recreating those vehicles in the active vehicle ledger. The importer accepts an excluded-ID set and reports its count separately.
 
 Do not silently import these records as active operational vehicles, and do not delete their existing Calendar events. The 40 expiry events must be retained as legacy/system-generated schedule records; their existing event IDs remain unchanged. The two cancelled records remain history only.
+
+## Missing CalendarEventID rows reviewed (read-only, 2026-12-20)
+
+The two rows without `CalendarEventID` are:
+- `P0000178`: type `納車` / `PLAN001`, state `完了`, source `スマホ`.
+- `P0000179`: type `納車` / `PLAN001`, state `完了`, source `スマホ`.
+
+Both are completed historical records. The migration must preserve their empty CalendarEventID as null and must not create new Calendar events for them. This is a historical-data exception, not a validation failure.
