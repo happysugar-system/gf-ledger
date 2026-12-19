@@ -18,7 +18,7 @@ const toDate=v=>{const m=String(v||'').match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1
 const field=k=>{const v=draft?.[k]??'',disabled=locked.has(k),kind=dateKey(k)?'date':'text';return '<div class="field"><label>'+safe(k.trim())+(disabled?' 🔒':'')+'</label>'+(disabled?'<div class="locked">'+safe(v||'未登録')+'</div>':/備考/.test(k)?'<textarea data-field="'+safe(k)+'">'+safe(v)+'</textarea>':'<input data-field="'+safe(k)+'" type="'+kind+'" value="'+safe(kind==='date'?toDate(v):v)+'">')+'</div>';};
 const managementGroup=x=>String(x['管理区分']||'').trim()||'通常管理';
 const groupNames=()=>['すべて','空車','代車余剰',...new Set(cars.map(x=>String(x['管理区分']||'').trim()).filter(x=>x&&x!=='通常管理'&&x!=='空車'&&x!=='余剰'&&x!=='代車余剰'))];
-const matchesGroup=(x,name)=>name==='すべて'||name==='空車'?name==='すべて'||String(x['区分/ステータス']||'').trim()==='空車':name==='代車余剰'?String(x['区分/ステータス']||'').trim()==='代車余剰':String(x['管理区分']||'').trim()===name;
+const matchesGroup=(x,name)=>{if(name==='すべて')return true;if(name==='空車'||name==='代車余剰')return String(x['区分/ステータス']||'').trim()===name;return String(x['管理区分']||'').trim()===name;};
 const statusNames=()=>['すべて',...new Set(cars.map(x=>String(x['区分/ステータス']||'').trim()).filter(Boolean))];
 const matchesStatus=(x,name)=>name==='すべて'||String(x['区分/ステータス']||'').trim()===name;
 const planTypes=[['車検','車検予定日'],['12点検','12点検予定日'],['名義変更','名変予定日'],['整備','整備予定日'],['板金','板金予定日'],['納車予定','納車予定日'],['返却予定','返却予定日'],['代車開始予定','代車予定日'],['代車返却予定','代車返却予定日']];
