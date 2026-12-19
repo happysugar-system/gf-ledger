@@ -129,3 +129,18 @@ on conflict (schedule_type_id) do update set
   calendar_kind=excluded.calendar_kind,
   is_active=excluded.is_active,
   updated_at=now();
+
+-- Special expiry records are system-generated, not selectable mobile plans.
+insert into public.gf_vehicle_schedule_types
+(schedule_type_id,schedule_type_name,mobile_visible,sort_order,use_start_action,completion_action,calendar_kind,is_active,notes)
+values ('GF_VEHICLE_INSPECTION_EXPIRY','車検満了',false,999,false,'none','車検',true,'車検証の満了日から生成される特殊予定。通常の車検予定とは別管理。')
+on conflict (schedule_type_id) do update set
+ schedule_type_name=excluded.schedule_type_name,
+ mobile_visible=false,
+ sort_order=999,
+ use_start_action=false,
+ completion_action='none',
+ calendar_kind=excluded.calendar_kind,
+ is_active=true,
+ notes=excluded.notes,
+ updated_at=now();
