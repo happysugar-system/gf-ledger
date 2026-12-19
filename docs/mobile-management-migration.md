@@ -12,6 +12,7 @@ Status: design and integration preparation only. **Do not deploy to production**
 - 代車貸出先, 代車貸出エリア, 代車貸出備考 remain editable in the loan/return workflow; 代車返却日 is recorded by the action, not a second form.
 - 予定: one unified registration UI; 車検, 12点検, 名義変更, 整備, 納車予定, 貸出予定, 返却予定, 代車開始予定, 代車返却予定. No duplicated detailed schedule form.
 - Photos: camera continuous capture OR multiple-file upload. Documents (記録事項/免責/車検証; license front/back) accepted in arbitrary order; server-side AI classification + user confirmation required.
+- **AI OCR is an existing completed feature and is out of scope for rewrite.** Preserve the current GAS `89_車検証AI読取.gs` / `スマホから車検証を読み取る` implementation, Gemini model/settings, prompts, retry behavior, response mapping, and the HTML-side image preparation/result handling. The Supabase frontend must call the existing authenticated `gf-vehicle-document-ocr` Edge Function (currently deployed, JWT verification enabled), which securely forwards the images to the existing GAS `vehicle_ocr_v1` handler. Do not replace Gemini, alter OCR prompts/model, or move OCR logic into a new implementation. Any future OCR change requires a separate explicit request.
 - Existing Drive folders and document URLs remain accessible with server-side access checks.
 
 ## Performance and data safety
@@ -27,13 +28,14 @@ Status: design and integration preparation only. **Do not deploy to production**
 1. Exact 63 header names matched and each column has exactly one display or system mapping.
 2. All schedule date fields use date picker; registration updates only intended record.
 3. Loan/return/loaner actions produce exactly one history record; retries cannot duplicate.
-4. Document AI recognizes shuffled input; missing/ambiguous files block confirmation and allow retake.
-5. Camera multi-capture and file multi-select work on mobile HTTPS.
-6. New driver requires front and back license images.
-7. Photos and documents saved to correct Drive folder, accessible only to authorized staff.
-8. Supabase ↔ Sheet reconciliation reports zero unexpected diffs; errors are queued and visible.
-9. Unauthorized and revoked staff cannot read or write data.
-10. Existing production app remains available and unchanged until explicit cutover approval.
+4. Existing OCR regression test: shuffled document images produce the same recognized fields, image rotation metadata, and form values as the current GAS screen; do not change OCR model or prompts.
+5. Document AI recognizes shuffled input; missing/ambiguous files block confirmation and allow retake.
+6. Camera multi-capture and file multi-select work on mobile HTTPS.
+7. New driver requires front and back license images.
+8. Photos and documents saved to correct Drive folder, accessible only to authorized staff.
+9. Supabase ↔ Sheet reconciliation reports zero unexpected diffs; errors are queued and visible.
+10. Unauthorized and revoked staff cannot read or write data.
+11. Existing production app remains available and unchanged until explicit cutover approval.
 
 ## Next integration inputs
 - Existing GAS server source for vehicle CRUD, driver CRUD, event history, schedules, OCR, Drive.
