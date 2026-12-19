@@ -13,7 +13,15 @@ Deno.serve(async(req)=>{
  const {data:access,error:accessError}=await client.rpc("gf_staff_access_self");
  if(accessError||access?.length!==1||access[0].access_granted!==true)return reply(403,{error:"staff_required"});
  let body;try{body=await req.json()}catch{return reply(400,{error:"invalid_json"})}
- if(body?.action!=="search")return reply(409,{error:"writes_not_enabled"});
+ if(body?.action==="save"){
+ const {driver_id,full_name,phone_number,email,expected}=body;
+ if(typeof full_name!=="string"||typeof phone_number!=="string"||typeof email!=="string"||typeof driver_id!=="string"||(driver_id!==""&&typeof expected!=="string"))return reply(400,{error:"invalid_payload"});
+ const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data,error}=await db.rpc("gf_mobile_driver_save",{p_id:driver_id,p_name:full_name,p_phone:phone_number,p_email:email,p_expected:expected||null});
+ if(error){const known=["duplicate_candidate","concurrent_update","expected_version_required","invalid_driver"];return reply(known.includes(error.message)?409:503,{error:known.includes(error.message)?error.message:"save_failed"});}
+ return reply(200,{driver_id:data});
+ }
+ if(body?.action!=="search")return reply(400,{error:"invalid_action"});
  if(typeof body.query!=="string"||body.query.length>100)return reply(400,{error:"invalid_query"});
  const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
  const {data,error}=await db.from("gf_driver_match_master_prod").select("driver_id,full_name,phone_number,email,driver_status,synced_at").order("driver_id").limit(1000);
