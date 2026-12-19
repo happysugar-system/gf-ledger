@@ -1,6 +1,6 @@
 // GOLD FIRST: current production vehicle-data field contract.
 // Reconciled against distinct JSON keys in public.gf_vehicles on 2026-12-19.
-// This is a 64-field UI contract; "更新日時" is supplied from the row timestamp.
+// 64 JSON data keys + row-derived VehicleID and 更新日時 = 66 UI fields.
 // Do not put personal data or service credentials in this file.
 export const VEHICLE_HEADERS = [
   "VehicleID",
@@ -40,6 +40,8 @@ export const VEHICLE_HEADERS = [
   "保険会社",
   "免責",
   "備考",
+  "メモ",
+  "代車優先順位",
   "納車予定日",
   "返却予定日",
   "返却日",
@@ -74,7 +76,7 @@ export const FIELD_GROUPS = {
   loan: ["引渡し","代車開始日","代車貸出先","代車貸出エリア","代車貸出備考","代車返却日"],
   schedule: ["納車予定日","返却予定日","返却日","代車予定日","代車返却予定日","12点検予定日","車検予定日","名変予定日","板金予定日","整備予定日","返却/12点検","車検満了日","名義変更日"],
   files: ["車両画像","車両フォルダ","📄 最新車両書類","📁 車両書類フォルダ","フォルダ備考"],
-  basic: []
+  basic: ["メモ","代車優先順位"]
 };
 const claimed=new Set(Object.values(FIELD_GROUPS).flat());
 FIELD_GROUPS.basic.push(...VEHICLE_HEADERS.filter(h=>!claimed.has(h)));
@@ -86,5 +88,5 @@ export function validateVehicleHeaders(actual) {
   const groupNames=Object.values(FIELD_GROUPS).flat();
   const duplicateAssignments=groupNames.filter((h,i)=>groupNames.indexOf(h)!==i);
   const unassigned=VEHICLE_HEADERS.filter(h=>!groupNames.includes(h));
-  return {ok:actual.length===64&&!missing.length&&!extra.length&&!duplicates.length&&!duplicateAssignments.length&&!unassigned.length,missing,extra,duplicates,duplicateAssignments,unassigned};
+  return {ok:actual.length===66&&!missing.length&&!extra.length&&!duplicates.length&&!duplicateAssignments.length&&!unassigned.length,missing,extra,duplicates,duplicateAssignments,unassigned};
 }
