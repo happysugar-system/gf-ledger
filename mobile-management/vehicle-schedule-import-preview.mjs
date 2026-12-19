@@ -7,7 +7,7 @@ export const LEGACY_SCHEDULE_HEADERS = [
 const ALLOWED_STATES = new Set(['予定','進行中','完了','取消']);
 const IMPORTABLE_TYPE_IDS = new Set(['PLAN001','PLAN002','PLAN003','PLAN004','PLAN005','PLAN006','PLAN007','PLAN008','PLAN009','GF_VEHICLE_INSPECTION_EXPIRY']);
 
-export function normalizeLegacyScheduleRow(row, rowNumber, knownVehicleIds) {
+export function normalizeLegacyScheduleRow(row, rowNumber, knownVehicleIds, excludedVehicleIds = new Set()) {
   const value = key => row[LEGACY_SCHEDULE_HEADERS.indexOf(key)];
   const text = x => x == null ? '' : String(x).trim();
   const scheduleId = text(value('予定ID'));
@@ -19,13 +19,13 @@ export function normalizeLegacyScheduleRow(row, rowNumber, knownVehicleIds) {
   const errors = [];
   if (!scheduleId) errors.push('missing_schedule_id');
   if (!vehicleId) errors.push('missing_vehicle_id');
-  else if (knownVehicleIds && !knownVehicleIds.has(vehicleId)) errors.push('unknown_vehicle_id');
+  else if (knownVehicleIds && !knownVehicleIds.has(vehicleId) && !excludedVehicleIds.has(vehicleId)) errors.push('unknown_vehicle_id');
   if (!typeId) errors.push('missing_schedule_type_id');
   else if (!IMPORTABLE_TYPE_IDS.has(typeId)) errors.push('inactive_or_unknown_schedule_type');
   if (!date) errors.push('invalid_schedule_date');
   if (!ALLOWED_STATES.has(status)) errors.push('invalid_status');
   return {
-    schedule_id: scheduleId, vehicle_id: vehicleId, vehicle_number_snapshot: text(value('車番')),
+    schedule_id: scheduleId, vehicle_id: vehicleId, legacy_vehicle_excluded: Boolean(excludedVehicleIds?.has(vehicleId)), vehicle_number_snapshot: text(value('車番')),
     driver_id_snapshot: text(value('DriverID')), current_user_snapshot: text(value('現在使用者')),
     schedule_type_id: typeId, schedule_type_name_snapshot: text(value('予定種類名')),
     scheduled_on: date, status, started_at: text(value('開始日時')) || null,
@@ -52,8 +52,8 @@ export function normalizeSheetDate(value) {
   return d.toISOString().slice(0,10) === `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`
     ? d.toISOString().slice(0,10) : null;
 }
-export function validateLegacyScheduleBatch(rows, knownVehicleIds) {
-  const normalized = rows.map((r,i)=>normalizeLegacyScheduleRow(r,i+2,knownVehicleIds));
+export function validateLegacyScheduleBatch(rows, knownVehicleIds, excludedVehicleIds = new Set()) {
+  const normalized = rows.map((r,i)=>normalizeLegacyScheduleRow(r,i+2,knownVehicleIds,excludedVehicleIds));
   const ids = new Set(); const duplicateIds = [];
   for (const row of normalized) { if (row.schedule_id && ids.has(row.schedule_id)) duplicateIds.push(row.schedule_id); ids.add(row.schedule_id); }
   const openPairs = new Map(); const duplicateOpenPairs = [];
@@ -67,6 +67,7 @@ export function validateLegacyScheduleBatch(rows, knownVehicleIds) {
     invalid_count: invalid.length, duplicate_schedule_ids: [...new Set(duplicateIds)],
     duplicate_open_vehicle_type_pairs: [...new Set(duplicateOpenPairs)],
     calendar_event_id_missing_count: normalized.filter(r=>!r.calendar_event_id).length,
+    excluded_vehicle_schedule_count: normalized.filter(r=>r.legacy_vehicle_excluded).length,
     status_counts: normalized.reduce((a,r)=>(a[r.status]=(a[r.status]||0)+1,a),{}),
     error_counts: invalid.flatMap(r=>r._errors).reduce((a,e)=>(a[e]=(a[e]||0)+1,a),{})
   };
