@@ -1,4 +1,4 @@
-// GOLD FIRST: vehicle ledger 64-column schema contract.
+// GOLD FIRST: vehicle ledger 68-field schema contract.
 // Header names were read from production sheet on 2026-11-18.
 // Do not put personal data or service credentials in this file.
 export const VEHICLE_HEADERS = [
@@ -55,7 +55,7 @@ export const VEHICLE_HEADERS = [
   "代車返却日",
   " 板金予定日",
   " 整備予定日",
-  "返却/12点検",
+  "返却日",
   "返却/12点検_備考",
   "予定反映状況",
   "車検満了日",
@@ -65,7 +65,11 @@ export const VEHICLE_HEADERS = [
   "フォルダ備考",
   "更新日時",
   "📄 最新車両書類",
-  "📁 車両書類フォルダ"
+  "📁 車両書類フォルダ",
+  "12点検終了日",
+  "鈑金実施日",
+  "代車メモ",
+  "代車優先順位"
 ];
 
 export const FIELD_GROUPS = {
@@ -84,5 +88,5 @@ export function validateVehicleHeaders(actual) {
   const groupNames=Object.values(FIELD_GROUPS).flat();
   const duplicateAssignments=groupNames.filter((h,i)=>groupNames.indexOf(h)!==i);
   const unassigned=VEHICLE_HEADERS.filter(h=>!groupNames.includes(h));
-  return {ok:actual.length===64&&!missing.length&&!extra.length&&!duplicates.length&&!duplicateAssignments.length&&!unassigned.length,missing,extra,duplicates,duplicateAssignments,unassigned};
+  return {ok:actual.length===VEHICLE_HEADERS.length&&!missing.length&&!extra.length&&!duplicates.length&&!duplicateAssignments.length&&!unassigned.length,missing,extra,duplicates,duplicateAssignments,unassigned};
 }
