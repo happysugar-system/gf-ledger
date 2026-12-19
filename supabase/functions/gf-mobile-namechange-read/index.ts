@@ -20,10 +20,10 @@ Deno.serve(async req=>{
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const {data,error}=await admin.from("gf_name_change_waiting_snapshot").select("reception_id,record,synced_at").order("reception_id",{ascending:true}).limit(200);
  if(error)return respond(503,{error:"snapshot_read_failed"});
- const {data:mobile,error:mobileError}=await admin.from("gf_mobile_driver_vehicle_requests").select("request_id,driver_id,created_at,gf_driver_match_master_prod(full_name)").eq("status","名変待ち").order("created_at").limit(200);
+ const {data:mobile,error:mobileError}=await admin.from("gf_mobile_driver_vehicle_requests").select("request_id,driver_id,created_at,status,vehicle_id,gf_driver_match_master_prod(full_name)").in("status",["名変待ち","割当済み"]).order("created_at").limit(200);
  if(mobileError)console.error("mobile_requests_read_failed");
  const items=(data||[]).map(x=>x.record);
  const seen=new Set(items.map(x=>x.DriverID).filter(Boolean));
- for(const m of mobile||[]){if(seen.has(m.driver_id))continue;seen.add(m.driver_id);items.push({"受付ID":"M-"+m.request_id,DriverID:m.driver_id,"氏名":m.gf_driver_match_master_prod?.full_name??"","ステータス":"名変待ち","受付日時":m.created_at,"割当VehicleID":"","備考":"スマホ手配依頼（割当連携準備中）","mobile_request":true});}
+ for(const m of mobile||[]){if(seen.has(m.driver_id))continue;seen.add(m.driver_id);items.push({"受付ID":"M-"+m.request_id,DriverID:m.driver_id,"氏名":m.gf_driver_match_master_prod?.full_name??"","ステータス":m.status,"受付日時":m.created_at,"割当VehicleID":m.vehicle_id??"","備考":"スマホ手配依頼","mobile_request":true});}
  return respond(200,{items,syncedAt:data?.[0]?.synced_at??null,source:"名変待ち管理",snapshot:true,mobileRequestsUnavailable:!!mobileError});
 });
