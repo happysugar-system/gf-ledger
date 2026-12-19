@@ -1,0 +1,24 @@
+import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+const headers = {"Content-Type":"application/json","Cache-Control":"no-store","Access-Control-Allow-Origin":"https://goldfirst.pages.dev","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST,OPTIONS"};
+const reply=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers});
+Deno.serve(async(req)=>{
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
+ if(req.method!=="POST")return reply(405,{error:"method_not_allowed"});
+ const authorization=req.headers.get("Authorization")||"";
+ if(!authorization.startsWith("Bearer "))return reply(401,{error:"unauthorized"});
+ const url=Deno.env.get("SUPABASE_URL")!;
+ const client=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:user,error:authError}=await client.auth.getUser();
+ if(authError||!user.user)return reply(401,{error:"unauthorized"});
+ const {data:access,error:accessError}=await client.rpc("gf_staff_access_self");
+ if(accessError||access?.length!==1||access[0].access_granted!==true)return reply(403,{error:"staff_required"});
+ let body;try{body=await req.json()}catch{return reply(400,{error:"invalid_json"})}
+ if(body?.action!=="search")return reply(409,{error:"writes_not_enabled"});
+ if(typeof body.query!=="string"||body.query.length>100)return reply(400,{error:"invalid_query"});
+ const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data,error}=await db.from("gf_driver_match_master_prod").select("driver_id,full_name,phone_number,email,driver_status,synced_at").order("driver_id").limit(1000);
+ if(error)return reply(503,{error:"master_unavailable"});
+ const norm=(v:unknown)=>String(v??"").normalize("NFKC").toLowerCase().replace(/\s/g,"");
+ const q=norm(body.query);
+ return reply(200,{drivers:(data||[]).filter(v=>[v.driver_id,v.full_name,v.phone_number,v.email].some(x=>norm(x).includes(q))).slice(0,100)});
+});
