@@ -1,0 +1,24 @@
+name: Mobile management schema and reader tests
+on:
+  push:
+    branches:
+      - feature/mobile-management-supabase-v10
+    paths:
+      - 'mobile-management/**'
+      - '.github/workflows/mobile-management-tests.yml'
+  pull_request:
+    paths:
+      - 'mobile-management/**'
+      - '.github/workflows/mobile-management-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test mobile-management/vehicle-schema.test.mjs mobile-management/vehicle-reader.test.mjs
