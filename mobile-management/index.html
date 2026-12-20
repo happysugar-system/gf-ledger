@@ -15,8 +15,8 @@ const $=id=>document.getElementById(id),safe=v=>String(v??'').replace(/[&<>"']/g
 const idx=(...names)=>names.map(n=>VEHICLE_HEADERS.indexOf(n)).filter(i=>i>=0);
 const groups=[['基本・車両情報',idx('メモ','区分/ステータス','管理区分','管轄','車番','GPS番号','GPS','所在地','駆動','所有者','スペア','カギNo.','タイヤサイズ','走行距離(km)','仕入れ値','車体番号','車種','稼働拠点','カラー','仕入れ日/会場','保険会社','免責','備考','車検満了日','名義変更日')],['使用者・契約情報',idx('現在使用者','DriverID','前使用者','前々使用者','フリガナ','電話番号','紹介元','所属会社名','稼働エリア','契約者メールアドレス','緊急連絡先氏名','緊急連絡先メールアドレス','ドライバーステータス','ドライバー備考')]];
 const section={action:idx('引渡し','代車開始日','代車貸出先','代車貸出エリア','代車貸出備考','代車メモ','代車返却日','返却日','12点検終了日','鈑金実施日'),schedule:idx('納車予定日','返却予定日','代車予定日','代車返却予定日',' 12点検予定日','車検予定日','名変予定日',' 板金予定日',' 整備予定日','車検満了日'),files:idx('車両画像','車両フォルダ','フォルダ備考','📄 最新車両書類','📁 車両書類フォルダ'),history:idx('更新日時','予定反映状況')};
-const saveAllowed=new Set(["メモ","管理区分","管轄","車番","車体番号","車検満了日","所有者","車種","所在地","稼働拠点","走行距離(km)","カラー","駆動","スペア","カギNo.","タイヤサイズ","GPS番号","仕入れ値","仕入れ日/会場","保険会社","免責","備考","フォルダ備考","代車メモ","代車優先順位"]);
-const locked=new Set(['区分/ステータス','VehicleID','DriverID','車番','車体番号','現在使用者','更新日時','引渡し','代車開始日','代車返却日','返却日','12点検終了日','鈑金実施日','予定反映状況']);
+const saveAllowed=new Set(["メモ","管理区分","管轄","車番","車体番号","車検満了日","所有者","車種","所在地","稼働拠点","走行距離(km)","カラー","駆動","スペア","カギNo.","タイヤサイズ","GPS番号","GPS","仕入れ値","仕入れ日/会場","保険会社","免責","備考","フォルダ備考","代車メモ"]);
+const locked=new Set(['区分/ステータス','VehicleID','DriverID','車番','車体番号','現在使用者','更新日時','引渡し','代車開始日','代車返却日','返却日','12点検終了日','鈑金実施日','代車優先順位','予定反映状況']);
 let saving=false,pendingSave=null;
 let ocrFiles=[],ocrReturn='cars',ocrRows=[],ocrMatch=null,ocrBusy=false,ocrError='';
 let waiting=[],waitingHistory=[],historyUnavailable=false,waitingError='',waitingSyncedAt=null,carView='vehicles',selectedAssignments={},cars=[],page='cars',carId=null,detailTab='basic',ledgerSection=0,query='',filter='すべて',draft=null,ready=false,planDrafts=[];
