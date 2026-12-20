@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { normalizeVehicle, filterVehicles, fetchVehicles, fetchAllVehicles } from './vehicle-reader.mjs';
-const sample = normalizeVehicle({vehicle_id:'VTEST',vehicle_number:'品川 123',updated_at:'2026-11-18',vehicle_data:{'車種':'軽自動車','現在使用者':'テスト担当'}});
+import { VEHICLE_HEADERS } from './vehicle-schema.mjs';
+const sample = normalizeVehicle({vehicle_id:'VTEST',vehicle_number:'品川 123',updated_at:'2026-11-18',vehicle_data:{'車種':'軽自動車','現在使用者':'テスト担当','代車優先順位':'2','代車メモ':'legacy','12点検終了日':'2026-11-20'}});
 assert.equal(Object.keys(sample).length,66);
 assert.equal(sample.VehicleID,'VTEST');
 assert.equal(sample['車番'],'品川 123');
 assert.equal(sample['車種'],'軽自動車');
+assert.equal(sample['代車優先順位'],'2');
+assert.deepEqual(Object.keys(sample), VEHICLE_HEADERS);
+assert.equal(Object.hasOwn(sample,'代車メモ'), false, 'Legacy-only keys must not expand the UI record');
+assert.equal(Object.hasOwn(sample,'12点検終了日'), false, 'Legacy-only keys must not expand the UI record');
 const spaced = normalizeVehicle({vehicle_id:'V000001',vehicle_number:'123',vehicle_data:{'12点検予定日':'2026-12-01','板金予定日':'2026-12-02','整備予定日':'2026-12-03'}});
 assert.equal(spaced['12点検予定日'],'2026-12-01');
 assert.equal(spaced['板金予定日'],'2026-12-02');
