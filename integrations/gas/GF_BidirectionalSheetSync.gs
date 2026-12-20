@@ -9,7 +9,6 @@ const GF_BIDI_SUPABASE_URL_='https://tgxrnrqxafytyqfwwsag.supabase.co';
 
 function GF_BidirectionalSheetSync_installTriggers(){
  const p=PropertiesService.getScriptProperties();
- if(p.getProperty('GF_BIDIRECTIONAL_SYNC_ENABLED')!=='true')throw Error('BIDIRECTIONAL_SYNC_DISABLED');
  if(p.getProperty('GF_VEHICLE_INLINE_SYNC_ENABLED')!=='true')throw Error('VEHICLE_OUTBOUND_SYNC_DISABLED');
  if(p.getProperty('GF_LEDGER_QUEUE_SUPABASE_URL')!==GF_BIDI_SUPABASE_URL_||!p.getProperty('GF_LEDGER_QUEUE_SERVICE_KEY'))throw Error('SYNC_NOT_CONFIGURED');
  const ss=SpreadsheetApp.openById(GF_BIDI_SPREADSHEET_ID_);
@@ -21,10 +20,11 @@ function GF_BidirectionalSheetSync_installTriggers(){
 
 function GF_BidirectionalSheetSync_onEdit(e){
  const p=PropertiesService.getScriptProperties();
- if(p.getProperty('GF_BIDIRECTIONAL_SYNC_ENABLED')!=='true')return {enabled:false};
+ if(p.getProperty('GF_VEHICLE_INLINE_SYNC_ENABLED')!=='true')return {enabled:false};
  if(!e||!e.range)throw Error('INVALID_EDIT_EVENT');
  const sh=e.range.getSheet(),ss=sh.getParent();
  if(ss.getId()!==GF_BIDI_SPREADSHEET_ID_||e.range.getRow()===1)return {ignored:true};
+ if(!['車両台帳','ドライバーマスター'].includes(sh.getName()))return {ignored:true,reason:'SHEET_NOT_IN_SYNC_SCOPE'};
  const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw Error('SYNC_BUSY');
  try{
   const lastCol=sh.getLastColumn(),headers=sh.getRange(1,1,1,lastCol).getDisplayValues()[0];
@@ -102,11 +102,45 @@ function GF_BidirectionalSheetSync_rpc_(name,args){
 function GF_BidirectionalSheetSync_api_(path,body,method){
  const p=PropertiesService.getScriptProperties(),url=p.getProperty('GF_LEDGER_QUEUE_SUPABASE_URL'),key=p.getProperty('GF_LEDGER_QUEUE_SERVICE_KEY');
  if(url!==GF_BIDI_SUPABASE_URL_||!key)throw Error('SYNC_NOT_CONFIGURED');
- const headers={apikey:key,Authorization:'Bearer '+key};
+ const headers={apikey:key};
+ if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
  const opts={method:method|| (body===undefined?'get':'post'),headers,muteHttpExceptions:true};
  if(body!==undefined){opts.contentType='application/json';opts.payload=JSON.stringify(body);if(method==='patch')headers.Prefer='return=minimal';}
  const r=UrlFetchApp.fetch(url+path,opts),code=r.getResponseCode(),txt=r.getContentText();
  if(code<200||code>=300)throw Error('SUPABASE_SYNC_HTTP_'+code+':'+txt.slice(0,250));
  if(!txt)return null;
  return JSON.parse(txt);
+}
+
+/** Safe preflight: reports configuration presence only; never exposes credentials or writes data. */
+function GF_BidirectionalSheetSync_preflight(){
+ const p=PropertiesService.getScriptProperties();
+ const url=p.getProperty('GF_LEDGER_QUEUE_SUPABASE_URL')||'';
+ const key=p.getProperty('GF_LEDGER_QUEUE_SERVICE_KEY')||'';
+ const ss=SpreadsheetApp.openById(GF_BIDI_SPREADSHEET_ID_);
+ const vehicle=ss.getSheetByName('車両台帳'),driver=ss.getSheetByName('ドライバーマスター');
+ if(!vehicle||!driver)throw Error('REQUIRED_SHEET_NOT_FOUND');
+ const vh=vehicle.getRange(1,1,1,vehicle.getLastColumn()).getDisplayValues()[0];
+ const dh=driver.getRange(1,1,1,driver.getLastColumn()).getDisplayValues()[0];
+ const result={
+  spreadsheetIdMatches:ss.getId()===GF_BIDI_SPREADSHEET_ID_,
+  supabaseUrlMatches:url===GF_BIDI_SUPABASE_URL_,
+  serviceKeyPresent:!!key,
+  vehicleQueueEnabled:p.getProperty('GF_VEHICLE_INLINE_SYNC_ENABLED')==='true',
+  vehicleIdHeader:vh.includes('VehicleID'),
+  driverIdHeader:dh.includes('DriverID'),
+  driverFields:['氏名','電話番号','契約者メールアドレス','ステータス'].every(x=>dh.includes(x)),
+  existingOnEditTrigger:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='GF_BidirectionalSheetSync_onEdit'),
+  existingWorkerTrigger:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='GF_BidirectionalSheetSync_worker')
+ };
+ result.ready=Object.values(result).every(x=>x===true);
+ return result;
+}
+
+/** Read-only Supabase connectivity test. Does not modify Sheets or database rows. */
+function GF_BidirectionalSheetSync_testConnection(){
+ const p=PropertiesService.getScriptProperties();
+ if(p.getProperty('GF_LEDGER_QUEUE_SUPABASE_URL')!==GF_BIDI_SUPABASE_URL_||!p.getProperty('GF_LEDGER_QUEUE_SERVICE_KEY'))throw Error('SYNC_NOT_CONFIGURED');
+ const rows=GF_BidirectionalSheetSync_api_('/rest/v1/gf_vehicles?select=vehicle_id&limit=1');
+ return {ok:Array.isArray(rows),rowsReturned:Array.isArray(rows)?rows.length:0,readOnly:true};
 }
