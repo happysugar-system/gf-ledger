@@ -1,7 +1,7 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.4";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store"};
 const reply=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
-const allowed=new Set(["メモ","管理区分","管轄","車番","車体番号","車検満了日","所有者","車種","所在地","稼働拠点","走行距離(km)","カラー","駆動","スペア","カギNo.","タイヤサイズ","GPS番号","GPS有無","仕入れ値","仕入れ日/会場","保険会社","免責","備考","フォルダ備考"]);
+const allowed=new Set(["メモ","管理区分","管轄","車番","車体番号","車検満了日","所有者","車種","所在地","稼働拠点","走行距離(km)","カラー","駆動","スペア","カギNo.","タイヤサイズ","GPS番号","GPS","仕入れ値","仕入れ日/会場","保険会社","免責","備考","フォルダ備考","代車メモ"]);
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
  if(req.method!=="POST")return reply(405,{ok:false,error:"METHOD"});
