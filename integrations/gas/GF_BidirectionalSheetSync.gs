@@ -10,6 +10,7 @@ const GF_BIDI_SUPABASE_URL_='https://tgxrnrqxafytyqfwwsag.supabase.co';
 function GF_BidirectionalSheetSync_installTriggers(){
  const p=PropertiesService.getScriptProperties();
  if(p.getProperty('GF_BIDIRECTIONAL_SYNC_ENABLED')!=='true')throw Error('BIDIRECTIONAL_SYNC_DISABLED');
+ if(p.getProperty('GF_VEHICLE_INLINE_SYNC_ENABLED')!=='true')throw Error('VEHICLE_OUTBOUND_SYNC_DISABLED');
  if(p.getProperty('GF_LEDGER_QUEUE_SUPABASE_URL')!==GF_BIDI_SUPABASE_URL_||!p.getProperty('GF_LEDGER_QUEUE_SERVICE_KEY'))throw Error('SYNC_NOT_CONFIGURED');
  const ss=SpreadsheetApp.openById(GF_BIDI_SPREADSHEET_ID_);
  const triggers=ScriptApp.getProjectTriggers();
@@ -61,7 +62,7 @@ function GF_BidirectionalSheetSync_worker(){
  // App -> sheet: the existing revision-checked vehicle queue writer.
  if(typeof GF_VehicleInlineSync_run_==='function'&&p.getProperty('GF_VEHICLE_INLINE_SYNC_ENABLED')==='true')vehicles=GF_VehicleInlineSync_run_();
  // App -> sheet: driver master queue (limited to changed columns; preserves other columns).
- if(p.getProperty('GF_DRIVER_MASTER_INLINE_SYNC_ENABLED')==='true')drivers=GF_BidirectionalSheetSync_driverQueue_();
+ drivers=GF_BidirectionalSheetSync_driverQueue_();
  return {ok:true,inboxRetried:inbox,vehicles:vehicles,drivers:drivers};
 }
 
