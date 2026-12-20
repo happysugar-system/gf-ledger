@@ -129,3 +129,14 @@ GASの「25_車両実績.gs」「24_実績取消.gs」の業務ルールをGitHu
 - 車両、ドライバー、予定、実績、割当、名変待ち、納車管理、代車管理など各業務データでテストする。
 
 **現状**：今回完了したのは現行シートデータの初期取り込みと照合。双方向の即時同期機構そのものは未実装・未検証であり、実装完了を宣言しない。
+
+## 2026-12-20 双方向同期の第1実装（車両・ドライバー）
+- 正本IDを再確認：`17IzIUJeYQw3nO8GZsUSCgLfHVECNINZNkQdg38GW57o`（タイトル：GOLDFIRST 車両・ドライバー管理、最終確認 modified_time 2026-12-20 06:19:55 JST）。
+- 現行正本から車両172件・ドライバー195件を再読込。車両は172/172件がSupabaseと完全一致、差異0、sync_pending_fields 0。ドライバーはスナップショット195件・照合マスター195件。
+- `gf_sheet_sync_inbox` と `gf_sheet_sync_apply_row` を本番Supabaseへ適用。RPCは正本Spreadsheet IDを固定検証し、event_idで重複排除。車両はアプリ側未処理変更がある場合にconflictとして保留し、解消後再試行できる。ドライバーは全行スナップショットと照合用氏名/電話/メール/ステータスを反映し、既存DBの同期トリガーでスプシ反映キューへ流す。
+- RPCを既存車両V000015のデータでトランザクション内テストし、`status=applied` を確認後ROLLBACK。テスト変更は本番データに残していない。
+- GAS追加：`integrations/gas/GF_BidirectionalSheetSync.gs`。installable onEditから行単位でRPCへ即時送信、conflictイベントは1分ワーカーで再試行。アプリ起点の車両更新は既存 `GF_VehicleInlineSync_run_` を同ワーカーから実行。ドライバー更新は `gf_driver_master_sheet_sync_queue` を読み、DriverIDで一意照合・書込み後の再読込照合・source_updated_at条件付きACKを行う。
+- GASトリガーは `GF_BidirectionalSheetSync_installTriggers()` でインストールする設計。現時点でApps Script実プロジェクトへのファイル転送・Script Properties設定・トリガー実行は未実施。このため、シートonEditの本番即時反映とアプリ→シートの自動実行はまだ有効化されていない。
+- Apps Script workerは現状1分間隔のフォールバック。アプリ保存直後の秒単位リアルタイムpush（SupabaseからGASへのWebhook呼出し）は未実装。1分以内の同期を「即時」と偽って扱わない。
+- 対象外：予定・実績・名変待ち・代車/納車・割当履歴など、アプリ側更新のスプレッドシート反映は各業務テーブルのOutbox/Consumerを追加してから有効化する。現段階では各タブの編集行スナップショット保存までで、業務テーブル双方向同期は未完了。
+- 有効化前提：Script Propertiesに `GF_BIDIRECTIONAL_SYNC_ENABLED=true`、`GF_VEHICLE_INLINE_SYNC_ENABLED=true`、既存 `GF_LEDGER_QUEUE_SUPABASE_URL` と `GF_LEDGER_QUEUE_SERVICE_KEY` が必要。service keyはソースコードに書かずScript Propertiesに保持。Apps Scriptのinstallable triggerはオーナー権限で一度だけインストールする。
