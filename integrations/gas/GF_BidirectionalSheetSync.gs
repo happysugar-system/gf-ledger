@@ -33,8 +33,8 @@ function GF_BidirectionalSheetSync_onEdit(e){
   for(let i=0;i<values.length;i++){
    const row=values[i],record={};
    headers.forEach((h,j)=>{if(h)record[h]=row[j]??'';});
-   const id=String(record.VehicleID||record.DriverID||'').trim();
-   if(!id){results.push({row:start+i,ignored:true,reason:'NO_STABLE_ID'});continue;}
+   const id=String(record.VehicleID||record.DriverID||record.request_id||record.受付ID||record.予定ID||record.履歴ID||'').trim();
+   if(!id&&!row.some(v=>String(v??'').trim())){results.push({row:start+i,ignored:true,reason:'EMPTY_ROW'});continue;}
    const eventId=Utilities.getUuid();
    const body={p_event_id:eventId,p_sheet_name:sh.getName(),p_source_row:start+i,p_record:record,p_raw_cells:row,p_source_spreadsheet_id:ss.getId()};
    const result=GF_BidirectionalSheetSync_rpc_('gf_sheet_sync_apply_row',body);
@@ -87,7 +87,7 @@ function GF_BidirectionalSheetSync_driverQueue_(){
    SpreadsheetApp.flush();
    const after=sh.getRange(row,1,1,headers.length).getDisplayValues()[0];
    if(after[idCol]!==job.driver_id||Object.entries(job.payload||{}).some(([k,v])=>headers.indexOf(k)>=0&&after[headers.indexOf(k)]!==String(v??'')))throw Error('DRIVER_SHEET_VERIFY_FAILED');
-   const ack=GF_BidirectionalSheetSync_api_('/rest/v1/gf_driver_master_sheet_sync_queue?driver_id=eq.'+encodeURIComponent(job.driver_id)+'&status=eq.pending&source_updated_at=eq.'+encodeURIComponent(job.source_updated_at),{status:'synced',synced_at:new Date().toISOString(),last_error:null});
+   GF_BidirectionalSheetSync_api_('/rest/v1/gf_driver_master_sheet_sync_queue?driver_id=eq.'+encodeURIComponent(job.driver_id)+'&status=eq.pending&source_updated_at=eq.'+encodeURIComponent(job.source_updated_at),{status:'synced',synced_at:new Date().toISOString(),last_error:null},'patch');
    synced++;
   }catch(err){failed++;}
  }
@@ -98,12 +98,12 @@ function GF_BidirectionalSheetSync_rpc_(name,args){
  const result=GF_BidirectionalSheetSync_api_('/rest/v1/rpc/'+name,args);
  return result;
 }
-function GF_BidirectionalSheetSync_api_(path,body){
+function GF_BidirectionalSheetSync_api_(path,body,method){
  const p=PropertiesService.getScriptProperties(),url=p.getProperty('GF_LEDGER_QUEUE_SUPABASE_URL'),key=p.getProperty('GF_LEDGER_QUEUE_SERVICE_KEY');
  if(url!==GF_BIDI_SUPABASE_URL_||!key)throw Error('SYNC_NOT_CONFIGURED');
  const headers={apikey:key,Authorization:'Bearer '+key};
- const opts={method:body===undefined?'get':'post',headers,muteHttpExceptions:true};
- if(body!==undefined){opts.contentType='application/json';opts.payload=JSON.stringify(body);}
+ const opts={method:method|| (body===undefined?'get':'post'),headers,muteHttpExceptions:true};
+ if(body!==undefined){opts.contentType='application/json';opts.payload=JSON.stringify(body);if(method==='patch')headers.Prefer='return=minimal';}
  const r=UrlFetchApp.fetch(url+path,opts),code=r.getResponseCode(),txt=r.getContentText();
  if(code<200||code>=300)throw Error('SUPABASE_SYNC_HTTP_'+code+':'+txt.slice(0,250));
  if(!txt)return null;
