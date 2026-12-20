@@ -157,7 +157,7 @@ async function init(){
 }
 $('sendCode').addEventListener('click',async()=>{
  const email=$('loginEmail').value.trim().toLowerCase();
- if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){$('loginStatus').textContent='メールアドレスを確認してください。';return;}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){$('loginStatus').textContent='メールアドレスを確認してください。';return;}
  $('sendCode').disabled=true;$('loginStatus').textContent='認証コードを送信しています…';
  try{const {error}=await client.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(error)throw error;$('otpBox').hidden=false;$('loginStatus').textContent='認証コードを送信しました。メールを確認してください。';}
  catch(e){$('loginStatus').textContent='送信できませんでした：'+(e.message||'エラー');}
