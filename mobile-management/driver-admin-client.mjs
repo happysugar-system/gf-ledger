@@ -36,7 +36,7 @@ export async function saveDriver(options,{driver_id='',full_name,phone_number,em
 }
 
 export async function listDriverContactHistory(options,driverId){
-  if(!/^D\\d{6}$/.test(String(driverId||'')))throw new Error('DriverIDが正しくありません');
+  if(!/^D\d{6}$/.test(String(driverId||'')))throw new Error('DriverIDが正しくありません');
   const payload=await driverAdminAction({...options,body:{action:'history',driver_id:driverId}});
   if(!Array.isArray(payload.history))throw new Error('連絡先変更履歴の応答形式が不正です');
   return payload.history.map(row=>({
