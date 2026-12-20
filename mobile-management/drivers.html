@@ -94,7 +94,7 @@ async function load(query=''){
    DriverID:d.driver_id,氏名:d.full_name,電話番号:d.phone_number||'',契約者メールアドレス:d.email||'',
    ステータス:d.driver_status||'',_syncedAt:d.synced_at
   }));history=[];
-  $('identity').textContent='スタッフ認証済み';$('status').textContent=drivers.length+'名・履歴'+history.length+'件を取得しました（読取専用）';
+  $('identity').textContent='スタッフ認証済み';$('status').textContent=drivers.length+'名を取得しました（連絡先変更履歴は各ドライバーの詳細で表示）';
   $('q').disabled=false;render();if(selected){const d=drivers.find(x=>x.DriverID===selected.DriverID);if(d)open(d);}
  }catch(e){$('status').textContent=e.message||'通信エラー';$('status').className='muted error';}
  finally{busy=false;$('reload').disabled=false;}
@@ -103,7 +103,7 @@ $('reload').addEventListener('click',()=>load($('q').value.trim()));$('q').addEv
 $('previewChange').addEventListener('click',()=>{
  if(!selected)return;
  const phone=$('editPhone').value.trim(),email=$('editEmail').value.trim();
- if(phone&&!/^[0-9+()\-\s]{10,30}$/.test(phone)){$('changePreview').textContent='電話番号の形式を確認してください。';$('changePreview').className='muted error';return;}
+ if(!phone||!/^[0-9+()\-\s]{10,30}$/.test(phone)||phone.replace(/\D/g,'').length<10||phone.replace(/\D/g,'').length>15){$('changePreview').textContent='電話番号の形式を確認してください。';$('changePreview').className='muted error';return;}
  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){$('changePreview').textContent='メールアドレスの形式を確認してください。';$('changePreview').className='muted error';return;}
  const changes=[];
  if(phone!==(selected.電話番号||''))changes.push('電話番号：'+(selected.電話番号||'未登録')+' → '+(phone||'空欄'));
