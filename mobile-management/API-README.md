@@ -71,3 +71,12 @@ AI OCR is already a completed feature and must not be rewritten as part of the m
 - The current `mobile-management/drivers.html` is a staging UI. It displays master and existing sync-history data, and provides a local-only phone/email change preview. Its save button must remain disabled.
 - A future write release must atomically record actor, DriverID, before/after values, timestamp, and request/idempotency key; use optimistic concurrency; enqueue the master Sheet writeback; and report separate states for database-saved and Sheet-synced. Never claim completion while the queue remains pending.
 - Do not deploy the new `gf-mobile-drivers-read` source or enable driver writes in production as part of this staging-only change.
+
+### Driver UI integration follow-up (2026-12-20)
+
+- The staging `drivers.html` now calls the existing JWT/staff-authorized `gf-mobile-driver-admin-preview` endpoint with `action=search`; it no longer calls the unregistered `gf-mobile-drivers-read` URL.
+- The endpoint returns the first 100 matching rows from `gf_driver_match_master_prod`. The UI maps `driver_id/full_name/phone_number/email/driver_status/synced_at` to its display model and sends the search term to the server.
+- Contact edit inputs are local preview only. The save button remains disabled. Do not enable `gf-mobile-driver-admin` save or change the preview endpoint's save rejection until a verified GAS outbound writer and edit audit are in place.
+- There is no production driver-change audit/history table. `gf_line_driver_sync_history_test` and `gf3_line_driver_sync_history_test` are explicitly test tables and must not be presented as production history.
+- The inspected GAS importer `140_ドライバーマスターSupabase取込.js` only imports the sheet into Supabase. Its companion setup documentation explicitly targets development contract `C_TEST001` and prohibits connecting to production contract `C000001` before separate review. Do not repurpose this importer as an outbound writer.
+- The production driver sheet queue currently has zero rows and no worker/ACK RPC was found for it. A production save would therefore risk Supabase/Sheet divergence. Production writes remain disabled.
