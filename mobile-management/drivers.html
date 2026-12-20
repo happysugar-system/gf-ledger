@@ -34,7 +34,7 @@ a{color:#176cbd}
  <div class="grid"><label>電話番号<input id="editPhone" type="tel" autocomplete="tel" maxlength="30"></label><label>契約者メールアドレス<input id="editEmail" type="email" autocomplete="email" maxlength="254"></label></div>
  <div class="row" style="margin-top:12px"><button id="previewChange" type="button">変更内容を確認</button><button id="saveChange" type="button" disabled title="安全なスプレッドシート書戻し・変更履歴の検証後に有効化します">保存（準備中）</button></div>
  <div id="changePreview" class="muted" aria-live="polite">連絡先を編集すると変更内容を確認できます。まだ保存はされません。</div>
- <h3>登録・同期履歴</h3><p class="muted">現在、電話番号・メールアドレスの変更前後を記録する履歴テーブルは未実装です。最終同期日時は上の詳細に表示します。変更履歴は保存機能と同時に実装します。</p>
+ <h3>登録・同期履歴</h3><p class="muted">電話番号・メールアドレスの変更履歴を表示します。スプレッドシートへの反映状況も確認できます。保存ボタンはGAS書戻し処理の設置・検証が終わるまで無効です。</p>
  <div id="history"></div>
 </section>
 </main>
@@ -65,11 +65,24 @@ function open(d){
  $('profile').innerHTML=fields.map(k=>'<div><div class="muted">'+esc(k)+'</div><div>'+esc(display[k]||'—')+'</div></div>').join('');
  $('editPhone').value=d.電話番号||'';$('editEmail').value=d.契約者メールアドレス||'';$('changePreview').textContent='連絡先を編集すると変更内容を確認できます。まだ保存はされません。';
  const events=history.filter(h=>h.DriverID===d.DriverID).sort((a,b)=>String(b.処理日時||'').localeCompare(String(a.処理日時||'')));
- $('history').innerHTML=events.length?events.map(h=>'<div class="history"><b>'+esc(h.処理状態||'状態未設定')+'</b><div>'+esc(h.処理日時||'日時未記録')+'</div><div class="muted">受付番号：'+esc(h.受付番号||'—')+' ／ LINE受付ID：'+esc(h.LINE受付ID||'—')+'</div><div>'+esc(h.備考||'')+'</div></div>').join(''):'<p class="muted">このDriverIDに紐づく同期履歴はありません。</p>';
+ $('history').innerHTML='<p class="muted">変更履歴を取得中…</p>';
  $('detail').scrollIntoView({block:'start'});
+ loadHistory(d.DriverID);
 }
 $('people').addEventListener('click',e=>{const b=e.target.closest('[data-driver]');if(!b)return;const d=drivers.find(x=>x.DriverID===b.dataset.driver);if(d)open(d);});
 $('close').addEventListener('click',()=>{$('detail').hidden=true;$('people').parentElement.hidden=false;selected=null;});
+async function loadHistory(driverId){
+ try{
+  const {data:{session}}=await client.auth.getSession();
+  if(!session?.access_token)throw Error('認証が切れました。');
+  const r=await fetch(API,{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'history',driver_id:driverId}),cache:'no-store'});
+  const body=await r.json();if(!r.ok)throw Error(body.error||'履歴を取得できませんでした');
+  history=(body.history||[]).map(h=>({DriverID:h.driver_id,処理日時:h.changed_at,処理状態:h.sheet_synced_at?'スプレッドシート反映済み':h.sheet_sync_error?'書戻しエラー':'書戻し待ち',旧電話番号:h.old_phone_number,新電話番号:h.new_phone_number,旧メールアドレス:h.old_email,新メールアドレス:h.new_email,エラー:h.sheet_sync_error}));
+  if(selected?.DriverID!==driverId)return;
+  const events=history.filter(h=>h.DriverID===driverId);
+  $('history').innerHTML=events.length?events.map(h=>'<div class="history"><b>'+esc(h.処理状態)+'</b><div>'+esc(h.処理日時||'日時未記録')+'</div><div>電話番号：'+esc(h.旧電話番号||'未登録')+' → '+esc(h.新電話番号||'未登録')+'</div><div>メール：'+esc(h.旧メールアドレス||'未登録')+' → '+esc(h.新メールアドレス||'未登録')+'</div>'+(h.エラー?'<div class="muted error">'+esc(h.エラー)+'</div>':'')+'</div>').join(''):'<p class="muted">このDriverIDの連絡先変更履歴はありません。</p>';
+ }catch(e){$('history').innerHTML='<p class="muted error">'+esc(e.message||'履歴取得エラー')+'</p>';}
+}
 async function load(query=''){
  if(busy||!client)return;busy=true;$('reload').disabled=true;$('status').textContent='取得中…';
  try{
