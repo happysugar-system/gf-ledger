@@ -89,9 +89,18 @@ async function submitCreate(){
  saving=true;$('state').textContent='新規車両を保存中…';
  if(ocrFiles.length){await stageVehicleDocuments(createRequest.request_id);createRequest.document_request_id=createRequest.request_id;}
  const {data,error}=await client.functions.invoke('gf-vehicle-create',{body:createRequest});
- if(error||data?.ok!==true||!['saved','duplicate'].includes(data.status)||!/^V\d+$/.test(data.vehicle_id))throw Error('登録を確認できませんでした。同じ内容で再試行してください。');
- if(!cars.some(v=>v.VehicleID===data.vehicle_id))cars.push({...createRequest.fields,VehicleID:data.vehicle_id,'区分/ステータス':'空車','管理区分':'新規車両'});
- createRequest=null;createDraft={};ocrFiles=[];ocrRows=[];ocrMatch=null;query='';filter='すべて';go('cars');$('state').textContent='新規車両登録完了：'+data.vehicle_id+'／スプシ同期待ち';
+ if(error||data?.ok!==true||!['saved','duplicate'].includes(data.status)||!/^V\\d+$/.test(data.vehicle_id)){
+  if(data?.error==='CREATE_DISABLED')throw Error('新規車両登録APIは現在停止中です。安全確認が完了するまで登録できません。');
+  throw Error('登録を確認できませんでした。同じ内容で再試行してください。');
+ }
+ const {data:{session}}=await client.auth.getSession();
+ if(!session?.access_token)throw Error('登録要求は受け付けられましたが、再取得用セッションがありません。再ログインして台帳を確認してください。');
+ const refreshed=await fetchAllVehicles({apiBase:project+'/functions/v1/gf-mobile-vehicles-read',accessToken:session.access_token,publishableKey:key,limit:100});
+ const created=refreshed.find(v=>v.VehicleID===data.vehicle_id);
+ if(!created)throw Error('登録要求は受け付けられましたが、台帳から再取得できませんでした。ID '+data.vehicle_id+' を確認してください。');
+ for(const [k,v] of Object.entries(createRequest.fields))if(String(created[k]??'')!==String(v))throw Error('登録後の再取得値が一致しません：'+k+'。ID '+data.vehicle_id+' を確認してください。');
+ cars=refreshed;
+ createRequest=null;createDraft={};ocrFiles=[];ocrRows=[];ocrMatch=null;query='';filter='すべて';go('cars');$('state').textContent='新規車両登録・Supabase再取得確認完了：'+data.vehicle_id+'／スプレッドシート同期待ち';
  }catch(e){$('state').textContent=e.message||'登録失敗';}finally{saving=false;}
 }
 async function saveLedger(source){
@@ -107,9 +116,15 @@ async function saveLedger(source){
  if(source==='ocr'&&ocrFiles.length){await stageVehicleDocuments(pendingSave.request.request_id);pendingSave.request.document_request_id=pendingSave.request.request_id;}
  const {data,error}=await client.functions.invoke('gf-vehicle-ledger-save',{body:pendingSave.request});
  if(error||data?.ok!==true||!['saved','duplicate'].includes(data.status))throw Error('保存を確認できませんでした。同じ内容で再試行できます。');
- cars=cars.map(v=>v.VehicleID===current.VehicleID?{...v,...pendingSave.request.changes}:v);
+ const {data:{session}}=await client.auth.getSession();
+ if(!session?.access_token)throw Error('保存要求は受け付けられましたが、再取得用セッションがありません。再ログインして台帳を確認してください。');
+ const refreshed=await fetchAllVehicles({apiBase:project+'/functions/v1/gf-mobile-vehicles-read',accessToken:session.access_token,publishableKey:key,limit:100});
+ const verified=refreshed.find(v=>v.VehicleID===current.VehicleID);
+ if(!verified)throw Error('保存要求は受け付けられましたが、対象車両を再取得できませんでした。');
+ for(const [k,v] of Object.entries(pendingSave.request.changes))if(String(verified[k]??'')!==String(v))throw Error('保存後の再取得値が一致しません：'+k+'。再読み込みして確認してください。');
+ cars=refreshed;
  pendingSave=null;ocrFiles=[];ocrRows=[];ocrMatch=null;ocrError='';
- go('cars');$('state').textContent='保存完了・スプレッドシートは順次同期されます';
+ go('cars');$('state').textContent='Supabase保存・再取得確認完了／スプレッドシート同期待ち';
  }catch(e){$('state').textContent=e.message||'保存失敗';}finally{saving=false;}
 }
 function preview(){const x=car(),diff=changed();alert('【仮編集・保存なし】\n'+(diff.length?diff.map(k=>k.trim()+': '+String(x[k]??'')+' → '+String(draft[k]??'')).join('\n'):'変更なし')+'\n\nSupabase・スプレッドシートには保存されません');}
