@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GOLD FIRST ドライバー管理｜開発確認用</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#18304b;background:#f3f6fa}
+*{box-sizing:border-box}body{margin:0}header{background:#173b64;color:#fff;padding:18px}h1{font-size:20px;margin:0}
+main{max-width:900px;margin:auto;padding:16px}.card{background:#fff;border:1px solid #dce4ee;border-radius:14px;padding:16px;margin:12px 0}
+button,input{font:inherit;padding:11px;border:1px solid #c8d5e3;border-radius:9px}button{background:#176cbd;color:white;border:0;cursor:pointer}button:disabled{opacity:.5}
+input{width:100%}.muted{font-size:12px;color:#65798d}.error{color:#b32020}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.person{border:1px solid #dce4ee;border-radius:11px;padding:13px;margin:9px 0}.person h3{margin:0 0 6px;font-size:17px}.tag{display:inline-block;background:#e7f1ff;border-radius:20px;padding:3px 9px;font-size:12px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.history{border-left:3px solid #8ca9c7;padding:5px 0 8px 13px;margin:10px 0}
+a{color:#176cbd}
+</style></head>
+<body><header><h1>👤 GOLD FIRST ドライバー管理｜開発確認用</h1></header>
+<main>
+<section class="card">
+ <b>🔒 スタッフ限定・読取専用</b>
+ <p class="muted">ドライバーマスターと、既存の「GF_LINEドライバー同期履歴」を表示します。登録・編集・台帳への書き込みは行いません。</p>
+ <p id="identity" class="muted">ログイン状態を確認しています…</p>
+ <div class="row"><a href="./">車両管理へ戻る</a><button id="reload" disabled>最新情報を取得</button></div>
+ <p id="status" role="status" class="muted">接続確認中…</p>
+</section>
+<section class="card">
+ <div class="grid"><label>ドライバー検索<input id="q" placeholder="氏名・DriverID・電話番号・メール" disabled></label>
+ <label>ステータス<select id="filter" style="width:100%;padding:11px;border:1px solid #c8d5e3;border-radius:9px"><option value="">すべて</option><option value="稼働中">稼働中</option><option value="停止">停止</option></select></label></div>
+ <p id="count" class="muted">0名</p><div id="people"></div>
+</section>
+<section id="detail" class="card" hidden>
+ <div class="row"><h2 id="name"></h2><button id="close" type="button">一覧へ戻る</button></div>
+ <div id="profile" class="grid"></div>
+ <h3>登録・同期履歴</h3><p class="muted">既存GASの履歴シートをSupabaseへ取り込んだ記録です。過去の編集履歴ではなく、LINE受付からドライバーマスターへ登録・同期した履歴を表示します。</p>
+ <div id="history"></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script type="module">
+const URL='https://tgxrnrqxafytyqfwwsag.supabase.co';
+const KEY='sb_publishable_Xu-kPNJqnHFGoGb9rI5SVg_h1B2f-dW';
+const API=URL+'/functions/v1/gf-mobile-drivers-read';
+const $=id=>document.getElementById(id);
+const client=window.supabase?.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+let drivers=[],history=[],selected=null,busy=false;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(){
+ const q=$('q').value.trim().toLocaleLowerCase();
+ const status=$('filter').value;
+ const found=drivers.filter(d=>{
+  const text=[d.DriverID,d.氏名,d.フリガナ,d.電話番号,d.契約者メールアドレス,d.所属会社名].join(' ').toLocaleLowerCase();
+  return (!q||text.includes(q))&&(!status||String(d.ステータス||'').includes(status));
+ });
+ $('count').textContent=found.length+'名表示（取得済み '+drivers.length+'名）';
+ $('people').innerHTML=found.map(d=>'<article class="person"><div class="row"><h3>'+esc(d.氏名||'氏名未登録')+'</h3><span class="tag">'+esc(d.ステータス||'ステータス未設定')+'</span></div><p class="muted">'+esc(d.DriverID)+' ・ '+esc(d.電話番号||'電話番号未登録')+'</p><p>'+esc(d.所属会社名||'所属会社未登録')+'</p><button data-driver="'+esc(d.DriverID)+'">詳細・履歴を見る</button></article>').join('')||'<p class="muted">該当するドライバーがいません。</p>';
+}
+function open(d){
+ selected=d;$('detail').hidden=false;$('people').parentElement.hidden=true;
+ $('name').textContent=(d.氏名||'氏名未登録')+'（'+d.DriverID+'）';
+ const fields=['フリガナ','電話番号','契約者メールアドレス','所属会社名','稼働エリア','紹介元','緊急連絡先氏名','緊急連絡先電話番号','緊急連絡先メールアドレス','登録日','ステータス','割当車番'];
+ $('profile').innerHTML=fields.map(k=>'<div><div class="muted">'+esc(k)+'</div><div>'+esc(d[k]||'—')+'</div></div>').join('');
+ const events=history.filter(h=>h.DriverID===d.DriverID).sort((a,b)=>String(b.処理日時||'').localeCompare(String(a.処理日時||'')));
+ $('history').innerHTML=events.length?events.map(h=>'<div class="history"><b>'+esc(h.処理状態||'状態未設定')+'</b><div>'+esc(h.処理日時||'日時未記録')+'</div><div class="muted">受付番号：'+esc(h.受付番号||'—')+' ／ LINE受付ID：'+esc(h.LINE受付ID||'—')+'</div><div>'+esc(h.備考||'')+'</div></div>').join(''):'<p class="muted">このDriverIDに紐づく同期履歴はありません。</p>';
+ $('detail').scrollIntoView({block:'start'});
+}
+$('people').addEventListener('click',e=>{const b=e.target.closest('[data-driver]');if(!b)return;const d=drivers.find(x=>x.DriverID===b.dataset.driver);if(d)open(d);});
+$('close').addEventListener('click',()=>{$('detail').hidden=true;$('people').parentElement.hidden=false;selected=null;});
+async function load(){
+ if(busy||!client)return;busy=true;$('reload').disabled=true;$('status').textContent='取得中…';
+ try{
+  const {data:{session},error}=await client.auth.getSession();
+  if(error||!session?.access_token)throw Error('ログインが必要です。ポータルからログインしてください。');
+  const r=await fetch(API,{headers:{Authorization:'Bearer '+session.access_token,apikey:KEY},cache:'no-store'});
+  const body=await r.json();if(!r.ok)throw Error(body.error||'ドライバー情報を取得できませんでした');
+  drivers=Array.isArray(body.drivers)?body.drivers:[];history=Array.isArray(body.history)?body.history:[];
+  $('identity').textContent='スタッフ認証済み';$('status').textContent=drivers.length+'名・履歴'+history.length+'件を取得しました（読取専用）';
+  $('q').disabled=false;render();if(selected){const d=drivers.find(x=>x.DriverID===selected.DriverID);if(d)open(d);}
+ }catch(e){$('status').textContent=e.message||'通信エラー';$('status').className='muted error';}
+ finally{busy=false;$('reload').disabled=false;}
+}
+$('reload').addEventListener('click',load);$('q').addEventListener('input',render);$('filter').addEventListener('change',render);
+async function init(){
+ try{
+  if(!client)throw Error('認証ライブラリを読み込めません');
+  const {data:{user},error}=await client.auth.getUser();
+  if(error||!user)throw Error('ログインが必要です。ポータルからログインしてください。');
+  const {data:access,error:ae}=await client.rpc('gf_staff_access_self');
+  if(ae||!Array.isArray(access)||access[0]?.access_granted!==true)throw Error('スタッフ権限がありません。');
+  $('identity').textContent='ログイン中：'+(user.email||'');$('reload').disabled=false;await load();
+ }catch(e){$('identity').textContent='認証できませんでした';$('status').textContent=e.message;$('status').className='muted error';}
+}
+init();
+</script></body></html>
