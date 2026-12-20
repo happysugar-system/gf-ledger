@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { searchDrivers } from './driver-admin-client.mjs';
+import { searchDrivers, listDriverRequests, createVehicleRequest, assignDriverVehicle } from './driver-admin-client.mjs';
 
 const base = {
   apiBase: 'https://example.supabase.co/functions/v1/gf-mobile-driver-admin-preview',
@@ -41,3 +41,28 @@ await assert.rejects(() => searchDrivers({
   fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ items: [] }) })
 }), /応答形式/);
 console.log('Driver search client: auth, payload, validation, normalization and error handling OK');
+
+const requestOptions = {
+  apiBase: base.apiBase,
+  accessToken: base.accessToken,
+  publishableKey: base.publishableKey
+};
+const actionCalls = [];
+const actionFetch = async (url, options) => {
+  actionCalls.push(JSON.parse(options.body));
+  const body = JSON.parse(options.body);
+  if (body.action === 'list_requests') return { ok: true, status: 200, json: async () => ({ requests: [{ request_id: 'r1' }] }) };
+  if (body.action === 'request_vehicle') return { ok: true, status: 200, json: async () => ({ request_id: 'r2' }) };
+  return { ok: true, status: 200, json: async () => ({ status: 'reserved', ledger_sync: 'pending' }) };
+};
+assert.equal((await listDriverRequests({ ...requestOptions, fetchImpl: actionFetch })).length, 1);
+assert.equal(await createVehicleRequest({ ...requestOptions, fetchImpl: actionFetch }, 'D100'), 'r2');
+const assigned = await assignDriverVehicle({ ...requestOptions, fetchImpl: actionFetch }, 'r1', 'V-1');
+assert.equal(assigned.ledger_sync, 'pending');
+assert.deepEqual(actionCalls, [
+  { action: 'list_requests' },
+  { action: 'request_vehicle', driver_id: 'D100' },
+  { action: 'assign_vehicle', request_id: 'M-r1', vehicle_id: 'V-1' }
+]);
+await assert.rejects(() => assignDriverVehicle({ ...requestOptions, fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ error: 'assignment_not_enabled' }) }) }, 'r1', 'V-1'), /安全設定/);
+console.log('Driver request and vehicle assignment actions: payload, response and disabled-feature handling OK');
