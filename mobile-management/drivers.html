@@ -16,8 +16,8 @@ a{color:#176cbd}
 <body><header><h1>👤 GOLD FIRST ドライバー管理｜開発確認用</h1></header>
 <main>
 <section class="card">
- <b>🔒 スタッフ限定・読取専用</b>
- <p class="muted">ドライバーマスターと、既存の「GF_LINEドライバー同期履歴」を表示します。登録・編集・台帳への書き込みは行いません。</p>
+ <b>🔒 スタッフ限定・編集準備画面</b>
+ <p class="muted">ドライバーマスターと既存の同期履歴を表示します。電話番号・メールアドレスの変更内容はプレビューできます。安全な台帳書戻しと変更履歴が確認できるまで保存は無効です。</p>
  <p id="identity" class="muted">ログイン状態を確認しています…</p>
  <div class="row"><a href="./">車両管理へ戻る</a><button id="reload" disabled>最新情報を取得</button></div>
  <p id="status" role="status" class="muted">接続確認中…</p>
@@ -30,6 +30,10 @@ a{color:#176cbd}
 <section id="detail" class="card" hidden>
  <div class="row"><h2 id="name"></h2><button id="close" type="button">一覧へ戻る</button></div>
  <div id="profile" class="grid"></div>
+ <h3>連絡先の編集</h3>
+ <div class="grid"><label>電話番号<input id="editPhone" type="tel" autocomplete="tel" maxlength="30"></label><label>契約者メールアドレス<input id="editEmail" type="email" autocomplete="email" maxlength="254"></label></div>
+ <div class="row" style="margin-top:12px"><button id="previewChange" type="button">変更内容を確認</button><button id="saveChange" type="button" disabled title="安全なスプレッドシート書戻し・変更履歴の検証後に有効化します">保存（準備中）</button></div>
+ <div id="changePreview" class="muted" aria-live="polite">連絡先を編集すると変更内容を確認できます。まだ保存はされません。</div>
  <h3>登録・同期履歴</h3><p class="muted">既存GASの履歴シートをSupabaseへ取り込んだ記録です。過去の編集履歴ではなく、LINE受付からドライバーマスターへ登録・同期した履歴を表示します。</p>
  <div id="history"></div>
 </section>
@@ -58,6 +62,7 @@ function open(d){
  $('name').textContent=(d.氏名||'氏名未登録')+'（'+d.DriverID+'）';
  const fields=['フリガナ','電話番号','契約者メールアドレス','所属会社名','稼働エリア','紹介元','緊急連絡先氏名','緊急連絡先電話番号','緊急連絡先メールアドレス','登録日','ステータス','割当車番'];
  $('profile').innerHTML=fields.map(k=>'<div><div class="muted">'+esc(k)+'</div><div>'+esc(d[k]||'—')+'</div></div>').join('');
+ $('editPhone').value=d.電話番号||'';$('editEmail').value=d.契約者メールアドレス||'';$('changePreview').textContent='連絡先を編集すると変更内容を確認できます。まだ保存はされません。';
  const events=history.filter(h=>h.DriverID===d.DriverID).sort((a,b)=>String(b.処理日時||'').localeCompare(String(a.処理日時||'')));
  $('history').innerHTML=events.length?events.map(h=>'<div class="history"><b>'+esc(h.処理状態||'状態未設定')+'</b><div>'+esc(h.処理日時||'日時未記録')+'</div><div class="muted">受付番号：'+esc(h.受付番号||'—')+' ／ LINE受付ID：'+esc(h.LINE受付ID||'—')+'</div><div>'+esc(h.備考||'')+'</div></div>').join(''):'<p class="muted">このDriverIDに紐づく同期履歴はありません。</p>';
  $('detail').scrollIntoView({block:'start'});
@@ -78,6 +83,17 @@ async function load(){
  finally{busy=false;$('reload').disabled=false;}
 }
 $('reload').addEventListener('click',load);$('q').addEventListener('input',render);$('filter').addEventListener('change',render);
+$('previewChange').addEventListener('click',()=>{
+ if(!selected)return;
+ const phone=$('editPhone').value.trim(),email=$('editEmail').value.trim();
+ if(phone&&!/^[0-9+()\-\s]{10,30}$/.test(phone)){$('changePreview').textContent='電話番号の形式を確認してください。';$('changePreview').className='muted error';return;}
+ if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){$('changePreview').textContent='メールアドレスの形式を確認してください。';$('changePreview').className='muted error';return;}
+ const changes=[];
+ if(phone!==(selected.電話番号||''))changes.push('電話番号：'+(selected.電話番号||'未登録')+' → '+(phone||'空欄'));
+ if(email!==(selected.契約者メールアドレス||''))changes.push('メールアドレス：'+(selected.契約者メールアドレス||'未登録')+' → '+(email||'空欄'));
+ $('changePreview').className='muted';
+ $('changePreview').textContent=changes.length?changes.join(' ／ ')+'。これは確認用プレビューです。まだ保存されていません。':'変更箇所はありません。';
+});
 async function init(){
  try{
   if(!client)throw Error('認証ライブラリを読み込めません');
