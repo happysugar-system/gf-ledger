@@ -51,3 +51,10 @@ export async function listDriverContactHistory(options,driverId){
     sheet_sync_error:String(row.sheet_sync_error||'')
   }));
 }
+
+export async function getDriverDetails(options,driverId){
+  if(!/^D\d{6}$/.test(String(driverId||'')))throw new Error('DriverIDが正しくありません');
+  const payload=await driverAdminAction({...options,body:{action:'detail',driver_id:driverId}});
+  if(!payload.driver||payload.driver.DriverID!==driverId)throw new Error('ドライバー詳細の応答形式が不正です');
+  return payload.driver;
+}
