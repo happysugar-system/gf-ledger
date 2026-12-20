@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/mobile-management-supabase-v10
+      - feature/mobile-driver-html-parity-20261221
     paths:
       - 'mobile-management/**'
       - '.github/workflows/mobile-management-tests.yml'
@@ -21,4 +22,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test mobile-management/vehicle-schema.test.mjs mobile-management/vehicle-reader.test.mjs mobile-management/vehicle-groups.test.mjs mobile-management/vehicle-ui-map.test.mjs mobile-management/vehicle-schedule-rules.test.mjs mobile-management/vehicle-schedule-import-preview.test.mjs mobile-management/vehicle-schedule-view.test.mjs mobile-management/driver-admin-client.test.mjs mobile-management/mobile-ui-syntax.test.mjs
+      - run: node --test mobile-management/vehicle-schema.test.mjs mobile-management/vehicle-reader.test.mjs mobile-management/vehicle-groups.test.mjs mobile-management/vehicle-ui-map.test.mjs mobile-management/vehicle-schedule-rules.test.mjs mobile-management/vehicle-schedule-import-preview.test.mjs mobile-management/vehicle-schedule-view.test.mjs mobile-management/driver-admin-client.test.mjs mobile-management/driver-form-schema.test.mjs mobile-management/mobile-ui-syntax.test.mjs
