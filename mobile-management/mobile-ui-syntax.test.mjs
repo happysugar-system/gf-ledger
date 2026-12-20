@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+const match = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/i);
+assert.ok(match, 'mobile module script exists');
+const source = match[1].replace(/^\\s*import\\s+[^;]+;\\s*$/gm, '');
+assert.ok(source.includes('assignDriverVehicle'), 'assignment client is wired');
+assert.ok(source.includes('createVehicleRequest'), 'vehicle request client is wired');
+assert.doesNotThrow(() => new vm.Script(source, { filename: 'mobile-management/index.html#module' }));
+console.log('Mobile management inline module: syntax and driver request/assignment wiring OK');
