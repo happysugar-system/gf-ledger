@@ -16,7 +16,7 @@ grant select,insert,update on public.gf_vehicle_ledger_save_queue to service_rol
 create function public.gf_vehicle_ledger_save_atomic(p_request_id text,p_vehicle_id text,p_source text,p_expected jsonb,p_changes jsonb,p_actor_id uuid)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare v public.gf_vehicles%rowtype; q public.gf_vehicle_ledger_save_queue%rowtype; k text;
-allowed constant text[]:=array['メモ','管理区分','管轄','車番','車体番号','車検満了日','所有者','車種','所在地','稼働拠点','走行距離(km)','カラー','駆動','スペア','カギNo.','タイヤサイズ','GPS番号','GPS有無','仕入れ値','仕入れ日/会場','保険会社','免責','備考','フォルダ備考'];
+allowed constant text[]:=array['メモ','管理区分','管轄','車番','車体番号','車検満了日','所有者','車種','所在地','稼働拠点','走行距離(km)','カラー','駆動','スペア','カギNo.','タイヤサイズ','GPS番号','GPS','仕入れ値','仕入れ日/会場','保険会社','免責','備考','フォルダ備考','代車メモ'];
 begin
  if p_actor_id is null then return jsonb_build_object('status','rejected'); end if;
  if p_request_id is null or p_request_id !~ '^[a-zA-Z0-9_-]{16,100}$' or p_source is null or p_source not in ('manual','ocr') or jsonb_typeof(p_changes) is distinct from 'object' or jsonb_typeof(p_expected) is distinct from 'object' or p_changes='{}'::jsonb then return jsonb_build_object('status','rejected'); end if;
