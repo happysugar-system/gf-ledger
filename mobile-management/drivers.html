@@ -111,6 +111,27 @@ $('previewChange').addEventListener('click',()=>{
  $('changePreview').className='muted';
  $('changePreview').textContent=changes.length?changes.join(' ／ ')+'。これは確認用プレビューです。まだ保存されていません。':'変更箇所はありません。';
 });
+$('saveChange').addEventListener('click',async()=>{
+ if(!selected||busy)return;
+ const phone=$('editPhone').value.trim(),email=$('editEmail').value.trim();
+ const digits=phone.replace(/\D/g,'');
+ if(digits.length<10||digits.length>15){$('changePreview').textContent='電話番号は10〜15桁で入力してください。';$('changePreview').className='muted error';return;}
+ if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){$('changePreview').textContent='メールアドレスの形式を確認してください。';$('changePreview').className='muted error';return;}
+ if(phone===String(selected.電話番号||'')&&email===String(selected.契約者メールアドレス||'')){$('changePreview').textContent='変更箇所はありません。';return;}
+ if(!selected._syncedAt){$('changePreview').textContent='最新の更新日時が取得できないため保存できません。最新情報を再取得してください。';$('changePreview').className='muted error';return;}
+ const {data:{session}}=await client.auth.getSession();
+ if(!session?.access_token){$('changePreview').textContent='ログインが切れました。再ログインしてください。';$('changePreview').className='muted error';return;}
+ $('saveChange').disabled=true;$('changePreview').textContent='連絡先を保存しています…';
+ try{
+  const r=await fetch(API,{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'save',driver_id:selected.DriverID,phone_number:phone,email,expected:selected._syncedAt}),cache:'no-store'});
+  const body=await r.json();if(!r.ok)throw Error(body.error||'保存できませんでした');
+  selected.電話番号=digits;selected.契約者メールアドレス=email.toLowerCase();selected._syncedAt=body.synced_at;
+  $('changePreview').className='muted';$('changePreview').textContent='Supabaseへ保存しました。正本スプレッドシートへの反映状況は下の変更履歴で確認できます。';
+  open(selected);
+  load($('q').value.trim());
+ }catch(e){$('changePreview').className='muted error';$('changePreview').textContent=e.message||'保存に失敗しました。';}
+ finally{$('saveChange').disabled=false;}
+});
 async function init(){
  try{
   if(!client)throw Error('認証ライブラリを読み込めません');
