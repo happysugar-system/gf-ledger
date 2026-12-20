@@ -42,7 +42,7 @@ a{color:#176cbd}
 <script type="module">
 const URL='https://tgxrnrqxafytyqfwwsag.supabase.co';
 const KEY='sb_publishable_Xu-kPNJqnHFGoGb9rI5SVg_h1B2f-dW';
-const API=URL+'/functions/v1/gf-mobile-drivers-read';
+const API=URL+'/functions/v1/gf-mobile-driver-admin-preview';
 const $=id=>document.getElementById(id);
 const client=window.supabase?.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
 let drivers=[],history=[],selected=null,busy=false;
@@ -74,9 +74,12 @@ async function load(){
  try{
   const {data:{session},error}=await client.auth.getSession();
   if(error||!session?.access_token)throw Error('ログインが必要です。ポータルからログインしてください。');
-  const r=await fetch(API,{headers:{Authorization:'Bearer '+session.access_token,apikey:KEY},cache:'no-store'});
+  const r=await fetch(API,{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'search',query:''}),cache:'no-store'});
   const body=await r.json();if(!r.ok)throw Error(body.error||'ドライバー情報を取得できませんでした');
-  drivers=Array.isArray(body.drivers)?body.drivers:[];history=Array.isArray(body.history)?body.history:[];
+  drivers=(Array.isArray(body.drivers)?body.drivers:[]).map(d=>({
+   DriverID:d.driver_id,氏名:d.full_name,電話番号:d.phone_number||'',契約者メールアドレス:d.email||'',
+   ステータス:d.driver_status||'',_syncedAt:d.synced_at
+  }));history=[];
   $('identity').textContent='スタッフ認証済み';$('status').textContent=drivers.length+'名・履歴'+history.length+'件を取得しました（読取専用）';
   $('q').disabled=false;render();if(selected){const d=drivers.find(x=>x.DriverID===selected.DriverID);if(d)open(d);}
  }catch(e){$('status').textContent=e.message||'通信エラー';$('status').className='muted error';}
