@@ -38,7 +38,7 @@ The deployed versions and authentication settings were inspected in the live Sup
 
 - The current-main-based staging page reads production vehicles through the authenticated read Edge Function.
 - Search, grouping, detail tabs, schedule display, and Drive-link display are read-only.
-- Driver search, mobile vehicle-request creation, and vehicle assignment are connected to authenticated Supabase functions in staging. Driver-master create/edit, vehicle creation, schedule registration, loan/return actions, upload, and history remain preview-only or not connected. The UI must not imply that these operations are saved.
+- Driver search, mobile vehicle-request creation, and vehicle assignment are connected to authenticated Supabase functions in staging. Vehicle creation, schedule registration, loan/return actions, upload, and history remain preview-only or not connected. The UI must not imply that these operations are saved.
 - The 66-field mapping is tested so every field appears in exactly one relevant UI section.
 
 ## Schedule migration blocker
