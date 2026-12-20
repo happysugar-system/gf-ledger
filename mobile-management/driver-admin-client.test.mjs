@@ -97,3 +97,21 @@ assert.equal(contactHistory[0].new_phone_number,'07000000001');
 assert.deepEqual(historyCalls,[{action:'history',driver_id:'D800027'}]);
 await assert.rejects(()=>listDriverContactHistory(requestOptions,'bad-id'),/DriverID/);
 console.log('Driver contact history: authenticated request, normalization and DriverID validation OK');
+
+import { getDriverDetails } from './driver-admin-client.mjs';
+const detailCalls=[];
+const details=await getDriverDetails({
+  ...requestOptions,
+  fetchImpl:async(url,options)=>{
+    detailCalls.push(JSON.parse(options.body));
+    return {ok:true,status:200,json:async()=>({driver:{
+      DriverID:'D800027',氏名:'佐藤花子',電話番号:'09000000000',
+      契約者メールアドレス:'s@example.com',所属会社名:'GOLD FIRST'
+    }})};
+  }
+},'D800027');
+assert.equal(details.氏名,'佐藤花子');
+assert.equal(details.所属会社名,'GOLD FIRST');
+assert.deepEqual(detailCalls,[{action:'detail',driver_id:'D800027'}]);
+await assert.rejects(()=>getDriverDetails(requestOptions,'bad'),/DriverID/);
+console.log('Driver detail: authenticated request, field mapping and ID validation OK');
