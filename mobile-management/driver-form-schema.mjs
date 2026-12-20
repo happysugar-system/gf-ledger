@@ -36,7 +36,7 @@ export function validateDriverRecord(input = {}) {
   }
   for (const key of ['契約者メールアドレス', '緊急連絡先メールアドレス']) {
     const value = record[key];
-    if (value && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) {
+    if (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
       errors.push({ field: key, code: 'invalid_email' });
     }
   }
