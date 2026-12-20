@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { searchDrivers, listDriverRequests, createVehicleRequest, assignDriverVehicle } from './driver-admin-client.mjs';
+import { searchDrivers, listDriverRequests, createVehicleRequest, assignDriverVehicle, saveDriver } from './driver-admin-client.mjs';
 
 const base = {
   apiBase: 'https://example.supabase.co/functions/v1/gf-mobile-driver-admin-preview',
@@ -66,3 +66,14 @@ assert.deepEqual(actionCalls, [
 ]);
 await assert.rejects(() => assignDriverVehicle({ ...requestOptions, fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ error: 'assignment_not_enabled' }) }) }, 'r1', 'V-1'), /安全設定/);
 console.log('Driver request and vehicle assignment actions: payload, response and disabled-feature handling OK');
+
+const saved = await saveDriver({ ...requestOptions, fetchImpl: async (url, options) => {
+  const body = JSON.parse(options.body);
+  assert.equal(body.action, 'save');
+  assert.equal(body.driver_id, '');
+  return { ok: true, status: 200, json: async () => ({ driver_id: 'D000321', master_saved: true, sheet_sync_status: 'pending' }) };
+}}, { full_name: 'テスト花子', phone_number: '09012345678', email: '' });
+assert.equal(saved.driver_id, 'D000321');
+assert.equal(saved.sheet_sync_status, 'pending');
+await assert.rejects(() => saveDriver({ ...requestOptions, fetchImpl: async () => ({ ok: false, status: 409, json: async () => ({ error: 'duplicate_candidate' }) }) }, { full_name: '重複', phone_number: '09012345678' }), /重複/);
+console.log('Driver master save: create payload, queued sheet sync and duplicate rejection OK');
