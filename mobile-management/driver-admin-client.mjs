@@ -26,3 +26,11 @@ export async function driverAdminAction({apiBase,accessToken,publishableKey,body
 export async function listDriverRequests(options){const payload=await driverAdminAction({...options,body:{action:'list_requests'}});if(!Array.isArray(payload.requests))throw new Error('依頼一覧の応答形式が不正です');return payload.requests;}
 export async function createVehicleRequest(options,driverId){if(!driverId)throw new Error('DriverIDがありません');const payload=await driverAdminAction({...options,body:{action:'request_vehicle',driver_id:driverId}});if(!payload.request_id)throw new Error('依頼IDを取得できません');return payload.request_id;}
 export async function assignDriverVehicle(options,requestId,vehicleId){if(!requestId||!vehicleId)throw new Error('依頼と車両を選択してください');const payload=await driverAdminAction({...options,body:{action:'assign_vehicle',request_id:'M-'+requestId,vehicle_id:vehicleId}});if(payload.status!=='reserved')throw new Error('割当できません：'+(payload.status||'unknown'));return payload;}
+
+export async function saveDriver(options,{driver_id='',full_name,phone_number,email='',expected=null}){
+  if(!String(full_name||'').trim())throw new Error('氏名を入力してください');
+  if(!String(phone_number||'').trim())throw new Error('電話番号を入力してください');
+  const payload=await driverAdminAction({...options,body:{action:'save',driver_id,full_name:String(full_name).trim(),phone_number:String(phone_number).trim(),email:String(email||'').trim(),expected}});
+  if(!payload.driver_id||payload.master_saved!==true)throw new Error('ドライバーマスター保存結果を確認できません');
+  return payload;
+}
