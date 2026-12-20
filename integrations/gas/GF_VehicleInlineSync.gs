@@ -30,7 +30,7 @@ function GF_VehicleInlineSync_run_(){
 }
 function GF_VehicleInlineSync_apply_(v){
  const fields=v.sync_pending_fields;
- const allowed=['VehicleID','メモ','管理区分','管轄','車番','車体番号','車検満了日','所有者','車種','所在地','稼働拠点','走行距離(km)','カラー','駆動','スペア','カギNo.','タイヤサイズ','GPS番号','GPS','仕入れ値','仕入れ日/会場','保険会社','免責','備考','フォルダ備考','代車メモ'];
+ const allowed=['VehicleID','メモ','管理区分','管轄','車番','車体番号','車検満了日','所有者','車種','所在地','稼働拠点','走行距離(km)','カラー','駆動','スペア','カギNo.','タイヤサイズ','GPS番号','GPS','仕入れ値','仕入れ日/会場','保険会社','免責','備考','フォルダ備考','代車メモ','DriverID','現在使用者','前使用者','前々使用者','フリガナ','電話番号','紹介元','所属会社名','稼働エリア','契約者メールアドレス','緊急連絡先氏名','緊急連絡先メールアドレス','ドライバーステータス','ドライバー備考'];
  if(!/^V\d+$/.test(v.vehicle_id)||!fields||Object.keys(fields).some(k=>!allowed.includes(k)||typeof fields[k]!=='string'))throw Error('INVALID_FIELDS');
  const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw Error('BUSY');
  try{
