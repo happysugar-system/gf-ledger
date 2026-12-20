@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { searchDrivers, listDriverRequests, createVehicleRequest, assignDriverVehicle, saveDriver } from './driver-admin-client.mjs';
+import { searchDrivers, listDriverRequests, createVehicleRequest, assignDriverVehicle, saveDriver, listDriverContactHistory } from './driver-admin-client.mjs';
 
 const base = {
   apiBase: 'https://example.supabase.co/functions/v1/gf-mobile-driver-admin-preview',
@@ -77,3 +77,23 @@ assert.equal(saved.driver_id, 'D000321');
 assert.equal(saved.sheet_sync_status, 'pending');
 await assert.rejects(() => saveDriver({ ...requestOptions, fetchImpl: async () => ({ ok: false, status: 409, json: async () => ({ error: 'duplicate_candidate' }) }) }, { full_name: '重複', phone_number: '09012345678' }), /重複/);
 console.log('Driver master save: create payload, queued sheet sync and duplicate rejection OK');
+
+const historyCalls=[];
+const contactHistory=await listDriverContactHistory({
+  ...requestOptions,
+  fetchImpl:async(url,options)=>{
+    historyCalls.push(JSON.parse(options.body));
+    return {ok:true,status:200,json:async()=>({history:[{
+      id:'h1',driver_id:'D800027',changed_at:'2026-12-20T00:00:00Z',
+      old_phone_number:'07000000000',new_phone_number:'07000000001',
+      old_email:'old@example.com',new_email:'new@example.com',
+      sheet_synced_at:null,sheet_sync_error:''
+    }]})};
+  }
+},'D800027');
+assert.equal(contactHistory.length,1);
+assert.equal(contactHistory[0].driver_id,'D800027');
+assert.equal(contactHistory[0].new_phone_number,'07000000001');
+assert.deepEqual(historyCalls,[{action:'history',driver_id:'D800027'}]);
+await assert.rejects(()=>listDriverContactHistory(requestOptions,'bad-id'),/DriverID/);
+console.log('Driver contact history: authenticated request, normalization and DriverID validation OK');
