@@ -29,7 +29,7 @@ declare
  fields jsonb; expected jsonb; merged jsonb; result jsonb;
  vid text; k text; txt text; vin text; plate text; region text;
  ident_changed boolean := false;
- allowed constant text[]:=array['管理区分備考','区分/ステータス','管轄','車番','車体番号','車種','カラー','所在地','稼働拠点','駆動','現在使用者','使用者備考','前使用者','前々使用者','フリガナ','電話番号','紹介元','所属会社名','稼働エリア','契約者メールアドレス','緊急連絡先氏名','緊急連絡先メールアドレス','ドライバーステータス','ドライバー備考','所有者','スペア','カギNo.','タイヤサイズ','走行距離(km)','仕入れ値','GPS番号','GPS有無','仕入れ日/会場','保険会社','免責','メモ','代車メモ','納車予定日','返却予定日','代車予定日','代車返却予定日','12点検予定日','車検予定日','名変予定日','引渡し','返却日','12点検終了日','鈑金実施日','代車開始日','代車貸出先','代車貸出エリア','代車貸出備考','代車返却日','板金予定日','整備予定日','返却/12点検_備考','車検満了日','名義変更日','返却','備考','フォルダ備考','ドライバ-氏名','車検証コピ-積む','車両書類確認状況','管理区分'];
+ allowed constant text[]:=array['メモ','区分/ステータス','管理区分','管轄','車番','現在使用者','GPS番号','GPS','DriverID','前使用者','前々使用者','フリガナ','電話番号','紹介元','所属会社名','稼働エリア','契約者メールアドレス','緊急連絡先氏名','緊急連絡先メールアドレス','ドライバーステータス','ドライバー備考','所在地','駆動','所有者','スペア','カギNo.','タイヤサイズ','走行距離(km)','仕入れ値','車体番号','車種','稼働拠点','カラー','仕入れ日/会場','保険会社','免責','備考','納車予定日','返却予定日','代車予定日','代車返却予定日',' 12点検予定日','車検予定日','名変予定日','引渡し','代車開始日','代車貸出先','代車貸出エリア','代車貸出備考','代車メモ','代車優先順位','代車返却日',' 板金予定日',' 整備予定日','返却日','12点検終了日','鈑金実施日','返却/12点検_備考','予定反映状況','車検満了日','名義変更日','車両画像','車両フォルダ','フォルダ備考','更新日時','📄 最新車両書類','📁 車両書類フォルダ'];
  groups constant text[]:=array['通常管理','名変済み・納車待ち','板金','12点検','修理','他県NO','買取完済','余剰','新規車両','代車','軽冷蔵','トラック&1tバン','一時抹消・廃車'];
  statuses constant text[]:=array['空車','納車','貸出中','返却','12点検','整備','板金','車検','代車','代車余剰','代車返却','名変','終了'];
 begin
@@ -78,7 +78,7 @@ begin
    txt:=fields->>k;
    if k='管理区分' and txt<>'' and not(txt=any(groups)) then raise exception 'INVALID_FIELDS'; end if;
    if k='区分/ステータス' and txt<>'' and not(txt=any(statuses)) then raise exception 'INVALID_FIELDS'; end if;
-   if k='代車優先順位' and txt not in ('','1','2','3') then raise exception 'INVALID_FIELDS'; end if;
+   if k='代車優先順位' and (txt not in ('','1','2','3') or coalesce(merged->>'区分/ステータス',v.vehicle_data->>'区分/ステータス','')<>'代車余剰') then raise exception 'INVALID_FIELDS'; end if;
    if (k ~ '(予定日|満了日|変更日|開始日|返却日|実施日|終了日)$' or k='引渡し') and btrim(txt)<>'' then
     if txt !~ '^[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}$' then raise exception 'INVALID_DATE'; end if;
     begin perform replace(replace(txt,'/','-'),'.','-')::date; exception when others then raise exception 'INVALID_DATE'; end;
