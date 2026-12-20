@@ -58,3 +58,16 @@ AI OCR is already a completed feature and must not be rewritten as part of the m
 - Schedule data is reconciled against the production source before any direct Supabase cutover.
 - Driver, schedule, actual, loan/return, and document workflows are tested with synthetic records.
 - Existing production app remains available and unchanged until explicit cutover approval.
+
+## Driver management — current safety boundary (2026-12-20)
+
+- The driver master source currently observed is `public.gf_driver_match_master_prod`; its Sheet-side snapshot is `public.gf_driver_master_source_snapshot`.
+- `public.gf_mobile_driver_save` updates the Supabase master using an expected `synced_at` value and rejects duplicate name/phone/email candidates and stale edits.
+- An UPDATE/INSERT trigger enqueues the full driver payload in `public.gf_driver_master_sheet_sync_queue`. This is a queue, not proof that the Google Sheet has been updated.
+- The live Edge Function `gf-mobile-driver-admin` exposes the save RPC. Do not connect the staging UI to this production writer until the queue consumer, retry/reconciliation behavior, and audit trail are verified.
+- `gf-mobile-driver-admin-preview` deliberately rejects `action=save` with `driver_master_is_source_of_truth`; preserve that guard until a safe writeback path is ready.
+- `gf-admin-driver-profile-patch` is a separate token-authenticated writer for LINE profile settings only (kana/referral/company/emergency-contact fields). It does not edit the driver master phone/email.
+- No dedicated production driver contact-change audit table was found in the inspected public schema. Existing LINE sync history records reception/sync events, not before/after edits to phone/email.
+- The current `mobile-management/drivers.html` is a staging UI. It displays master and existing sync-history data, and provides a local-only phone/email change preview. Its save button must remain disabled.
+- A future write release must atomically record actor, DriverID, before/after values, timestamp, and request/idempotency key; use optimistic concurrency; enqueue the master Sheet writeback; and report separate states for database-saved and Sheet-synced. Never claim completion while the queue remains pending.
+- Do not deploy the new `gf-mobile-drivers-read` source or enable driver writes in production as part of this staging-only change.
