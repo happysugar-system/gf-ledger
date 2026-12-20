@@ -30,13 +30,15 @@ The deployed versions and authentication settings were inspected in the live Sup
 - The mobile staging Drivers tab calls `gf-mobile-driver-admin-preview` with the authenticated staff JWT and uses only the `search` action.
 - Search reads `public.gf_driver_match_master_prod` (currently 194 rows) and returns at most 100 matches from the existing read-only search operation.
 - The separate `public.gf_driver_match_master` table (currently 168 rows) is the test master and is not used by this UI.
-- The staging UI does not call the Edge Function's `save` action. The existing `gf_mobile_driver_save` RPC writes directly to the production master and does not, by itself, prove completion of the driver-to-Sheet/vehicle linkage sync. Registration/edit controls remain disabled until that downstream sync contract and rollback/reconciliation path are verified.
+- The staging UI can create a vehicle request for an active driver and list requests created through the mobile workflow. The server rejects duplicates against the production name-change snapshot and existing open requests.
+- Assignment uses the existing `gf_mobile_assignment_reserve` RPC. It atomically validates the request and available vehicle, writes `DriverID`, `現在使用者`, `区分/ステータス`, phone and email to `gf_vehicles`, increments `sync_revision`, and marks those fields in `sync_pending_fields`. The API reports `ledger_sync: pending`; this is not proof that the legacy Sheet has already been updated.
+- The existing `gf_mobile_driver_save` RPC writes directly to the production driver master. It has no confirmed driver-master Sheet sync queue in the inspected schema. Do not expose driver registration/edit as a completed production workflow until the downstream master sync and reconciliation contract is implemented.
 
 ## Current UI status
 
 - The current-main-based staging page reads production vehicles through the authenticated read Edge Function.
 - Search, grouping, detail tabs, schedule display, and Drive-link display are read-only.
-- Edit, vehicle creation, driver registration, schedule registration, loan/return actions, upload, and history remain preview-only or not connected. The UI must not imply that these operations are saved.
+- Driver search, mobile vehicle-request creation, and vehicle assignment are connected to authenticated Supabase functions in staging. Driver-master create/edit, vehicle creation, schedule registration, loan/return actions, upload, and history remain preview-only or not connected. The UI must not imply that these operations are saved.
 - The 66-field mapping is tested so every field appears in exactly one relevant UI section.
 
 ## Schedule migration blocker
