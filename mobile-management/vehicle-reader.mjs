@@ -7,7 +7,8 @@ export function normalizeVehicle(row) {
   const data = row.vehicle_data && typeof row.vehicle_data === 'object' && !Array.isArray(row.vehicle_data) ? row.vehicle_data : {};
   // The live vehicle_data JSON uses exact trimmed keys; VehicleID and 更新日時 are row metadata.
   const ledger = Object.fromEntries(VEHICLE_HEADERS.map(h => [h, data[h] ?? data[h.trimStart()] ?? '']));
-  for (const h of ['メモ','代車メモ','返却日','12点検終了日','鈑金実施日','代車優先順位']) ledger[h] = data[h] ?? '';
+  // Keep the UI object strictly aligned to the 66-field production contract.
+  // Legacy aliases are not UI columns and must not silently expand the record shape.
   ledger.VehicleID = row.vehicle_id ?? data.VehicleID ?? '';
   ledger['車番'] = row.vehicle_number ?? data['車番'] ?? '';
   ledger['更新日時'] = row.updated_at ?? data['更新日時'] ?? '';
