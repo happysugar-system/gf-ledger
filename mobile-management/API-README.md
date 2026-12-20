@@ -25,6 +25,13 @@ The deployed versions and authentication settings were inspected in the live Sup
 - The current UI schema uses exact live names, including `返却日`, `12点検予定日`, `板金予定日`, `整備予定日`, `メモ`, and `代車優先順位`. No accidental leading spaces remain.
 - Writes mark `sync_pending_fields` and increment `sync_revision`; a successful database write is not equivalent to a completed Sheet sync.
 
+## Driver search staging
+
+- The mobile staging Drivers tab calls `gf-mobile-driver-admin-preview` with the authenticated staff JWT and uses only the `search` action.
+- Search reads `public.gf_driver_match_master_prod` (currently 194 rows) and returns at most 100 matches from the existing read-only search operation.
+- The separate `public.gf_driver_match_master` table (currently 168 rows) is the test master and is not used by this UI.
+- The staging UI does not call the Edge Function's `save` action. The existing `gf_mobile_driver_save` RPC writes directly to the production master and does not, by itself, prove completion of the driver-to-Sheet/vehicle linkage sync. Registration/edit controls remain disabled until that downstream sync contract and rollback/reconciliation path are verified.
+
 ## Current UI status
 
 - The current-main-based staging page reads production vehicles through the authenticated read Edge Function.
