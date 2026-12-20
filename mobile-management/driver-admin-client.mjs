@@ -11,3 +11,18 @@ export async function searchDrivers({apiBase,accessToken,publishableKey,query,fe
   if(!Array.isArray(payload.drivers))throw new Error('ドライバー検索APIの応答形式が不正です');
   return payload.drivers.map(row=>({driver_id:String(row.driver_id??''),full_name:String(row.full_name??''),phone_number:String(row.phone_number??''),email:String(row.email??''),driver_status:String(row.driver_status??''),synced_at:row.synced_at??null})).filter(row=>row.driver_id&&row.full_name);
 }
+
+export async function driverAdminAction({apiBase,accessToken,publishableKey,body,fetchImpl=fetch}){
+  if(!/^https:\/\//.test(apiBase))throw new Error('HTTPS API required');
+  if(!accessToken)throw new Error('Login required');
+  const response=await fetchImpl(apiBase,{method:'POST',headers:{Authorization:'Bearer '+accessToken,...(publishableKey?{apikey:publishableKey}:{}),'Content-Type':'application/json',Accept:'application/json'},cache:'no-store',body:JSON.stringify(body)});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok){
+    const messages={401:'ログインセッションが切れています',403:'スタッフ権限がありません',409:'重複依頼または割当競合です。最新情報を再取得してください',503:'現在この操作は利用できません。安全設定またはサーバー状態を確認してください'};
+    throw new Error(messages[response.status]||'処理エラー：'+(payload.error||response.status));
+  }
+  return payload;
+}
+export async function listDriverRequests(options){const payload=await driverAdminAction({...options,body:{action:'list_requests'}});if(!Array.isArray(payload.requests))throw new Error('依頼一覧の応答形式が不正です');return payload.requests;}
+export async function createVehicleRequest(options,driverId){if(!driverId)throw new Error('DriverIDがありません');const payload=await driverAdminAction({...options,body:{action:'request_vehicle',driver_id:driverId}});if(!payload.request_id)throw new Error('依頼IDを取得できません');return payload.request_id;}
+export async function assignDriverVehicle(options,requestId,vehicleId){if(!requestId||!vehicleId)throw new Error('依頼と車両を選択してください');const payload=await driverAdminAction({...options,body:{action:'assign_vehicle',request_id:'M-'+requestId,vehicle_id:vehicleId}});if(payload.status!=='reserved')throw new Error('割当できません：'+(payload.status||'unknown'));return payload;}
