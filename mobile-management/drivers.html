@@ -16,8 +16,18 @@ a{color:#176cbd}
 <body><header><h1>👤 GOLD FIRST ドライバー管理｜開発確認用</h1></header>
 <main>
 <section class="card">
- <b>🔒 スタッフ限定・編集準備画面</b>
- <p class="muted">ドライバーマスターの情報を検索します。電話番号・メールアドレスの変更内容はプレビューできます。GASへの安全な書戻しと変更履歴の仕組みが完成するまで保存は無効です。</p>
+ <b>🔒 GOLD FIRST スタッフ専用｜ドライバー管理</b>
+ <p class="muted">既存GOLD FIRSTと同じSupabaseスタッフ認証・権限確認を使用します。開発版は別ドメインのため、初回のみメール認証コードでログインしてください。連絡先の保存はまだ無効です。</p>
+ <section id="loginBox" style="border:1px solid #dce4ee;border-radius:10px;padding:12px;margin:12px 0">
+  <b>スタッフログイン</b>
+  <label style="display:block;margin-top:10px">登録済みメールアドレス<input id="loginEmail" type="email" autocomplete="email" placeholder="スタッフ登録済みのメールアドレス"></label>
+  <button id="sendCode" type="button">認証コードを送る</button>
+  <div id="otpBox" hidden>
+   <label style="display:block;margin-top:10px">メールに届いた認証コード<input id="loginOtp" inputmode="numeric" autocomplete="one-time-code" placeholder="認証コード"></label>
+   <button id="verifyCode" type="button">ログイン</button>
+  </div>
+  <p id="loginStatus" class="muted" role="status" aria-live="polite"></p>
+ </section>
  <p id="identity" class="muted">ログイン状態を確認しています…</p>
  <div class="row"><a href="./">車両管理へ戻る</a><button id="reload" disabled>最新情報を取得</button></div>
  <p id="status" role="status" class="muted">接続確認中…</p>
@@ -135,12 +145,31 @@ $('saveChange').addEventListener('click',async()=>{
 async function init(){
  try{
   if(!client)throw Error('認証ライブラリを読み込めません');
-  const {data:{user},error}=await client.auth.getUser();
-  if(error||!user)throw Error('ログインが必要です。ポータルからログインしてください。');
+  const {data:{session},error}=await client.auth.getSession();
+  if(error)throw error;
+  if(!session?.access_token){$('loginBox').hidden=false;$('identity').textContent='スタッフログインが必要です';$('status').textContent='登録済みスタッフのメールアドレスで認証してください。';return;}
+  const {data:{user},error:ue}=await client.auth.getUser();
+  if(ue||!user)throw Error('ログイン状態を確認できません。');
   const {data:access,error:ae}=await client.rpc('gf_staff_access_self');
-  if(ae||!Array.isArray(access)||access[0]?.access_granted!==true)throw Error('スタッフ権限がありません。');
-  $('identity').textContent='ログイン中：'+(user.email||'');$('reload').disabled=false;await load();
- }catch(e){$('identity').textContent='認証できませんでした';$('status').textContent=e.message;$('status').className='muted error';}
+  if(ae||!Array.isArray(access)||access[0]?.access_granted!==true)throw Error('スタッフ権限がありません。管理者に確認してください。');
+  $('loginBox').hidden=true;$('identity').textContent='スタッフ認証済み：'+(user.email||'');$('reload').disabled=false;await load();
+ }catch(e){$('loginBox').hidden=false;$('identity').textContent='認証を確認できません';$('status').textContent=e.message;$('status').className='muted error';}
 }
+$('sendCode').addEventListener('click',async()=>{
+ const email=$('loginEmail').value.trim().toLowerCase();
+ if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){$('loginStatus').textContent='メールアドレスを確認してください。';return;}
+ $('sendCode').disabled=true;$('loginStatus').textContent='認証コードを送信しています…';
+ try{const {error}=await client.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(error)throw error;$('otpBox').hidden=false;$('loginStatus').textContent='認証コードを送信しました。メールを確認してください。';}
+ catch(e){$('loginStatus').textContent='送信できませんでした：'+(e.message||'エラー');}
+ finally{$('sendCode').disabled=false;}
+});
+$('verifyCode').addEventListener('click',async()=>{
+ const email=$('loginEmail').value.trim().toLowerCase(),token=$('loginOtp').value.trim();
+ if(!token){$('loginStatus').textContent='認証コードを入力してください。';return;}
+ $('verifyCode').disabled=true;$('loginStatus').textContent='ログインしています…';
+ try{const {error}=await client.auth.verifyOtp({email,token,type:'email'});if(error)throw error;$('loginStatus').textContent='認証しました。スタッフ権限を確認しています…';await init();}
+ catch(e){$('loginStatus').textContent='ログインできませんでした：'+(e.message||'エラー');}
+ finally{$('verifyCode').disabled=false;}
+});
 init();
 </script></body></html>
