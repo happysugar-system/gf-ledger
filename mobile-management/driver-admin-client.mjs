@@ -34,3 +34,20 @@ export async function saveDriver(options,{driver_id='',full_name,phone_number,em
   if(!payload.driver_id||payload.master_saved!==true)throw new Error('ドライバーマスター保存結果を確認できません');
   return payload;
 }
+
+export async function listDriverContactHistory(options,driverId){
+  if(!/^D\\d{6}$/.test(String(driverId||'')))throw new Error('DriverIDが正しくありません');
+  const payload=await driverAdminAction({...options,body:{action:'history',driver_id:driverId}});
+  if(!Array.isArray(payload.history))throw new Error('連絡先変更履歴の応答形式が不正です');
+  return payload.history.map(row=>({
+    id:String(row.id||''),
+    driver_id:String(row.driver_id||''),
+    changed_at:row.changed_at||null,
+    old_phone_number:String(row.old_phone_number||''),
+    new_phone_number:String(row.new_phone_number||''),
+    old_email:String(row.old_email||''),
+    new_email:String(row.new_email||''),
+    sheet_synced_at:row.sheet_synced_at||null,
+    sheet_sync_error:String(row.sheet_sync_error||'')
+  }));
+}
