@@ -4,7 +4,94 @@ const corsHeaders=(req:Request)=>{
  const allowed=origin==="https://goldfirst.pages.dev" || origin==="https://happysugar-system.github.io" || (origin.startsWith("https://") && origin.endsWith(".goldfirst.pages.dev"));
  return {"Content-Type":"application/json","Cache-Control":"no-store","Access-Control-Allow-Origin":allowed?origin:"https://goldfirst.pages.dev","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin"};
 };
-const reply=(req:Request,status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:corsHeaders(req)});
+
+const PROFILE_FIELDS=["氏名","フリガナ","電話番号","紹介元","所属会社名","稼働エリア","契約者メールアドレス","緊急連絡先氏名","緊急連絡先電話番号","緊急連絡先メールアドレス","備考"];
+const DRIVER_SHEET_ID_ENV="GF_DRIVER_MASTER_SPREADSHEET_ID";
+function b64url(input:Uint8Array|string){const bytes=typeof input==="string"?new TextEncoder().encode(input):input;let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
+function normSheetValue(field:string,value:unknown){let v=String(value??"").normalize("NFKC").trim();if(field==="電話番号"||field==="緊急連絡先電話番号")v=v.replace(/[^0-9]/g,"");if(field.endsWith("メールアドレス"))v=v.toLowerCase();return v;}
+function colA1(n:number){let out="";while(n>0){const r=(n-1)%26;out=String.fromCharCode(65+r)+out;n=Math.floor((n-1)/26);}return out;}
+async function googleSheetsAccessToken(){
+ const raw=Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON");
+ if(!raw)throw new Error("google_service_account_not_configured");
+ let sa:any;try{sa=JSON.parse(raw);}catch{throw new Error("google_service_account_json_invalid");}
+ if(typeof sa.client_email!=="string"||typeof sa.private_key!=="string")throw new Error("google_service_account_fields_missing");
+ const now=Math.floor(Date.now()/1000);
+ const header=b64url(JSON.stringify({alg:"RS256",typ:"JWT"}));
+ const claims=b64url(JSON.stringify({iss:sa.client_email,scope:"https://www.googleapis.com/auth/spreadsheets",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600}));
+ const pem=sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+ const der=Uint8Array.from(atob(pem),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+ const signingInput=header+"."+claims;
+ const signature=new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(signingInput)));
+ const assertion=signingInput+"."+b64url(signature);
+ const tokenRes=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});
+ const tokenBody=await tokenRes.json();
+ if(!tokenRes.ok||typeof tokenBody.access_token!=="string")throw new Error("google_oauth_failed_"+tokenRes.status);
+ return tokenBody.access_token as string;
+}
+async function sheetsRequest(token:string,spreadsheetId:string,path:string,init:RequestInit={}){
+ const response=await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(spreadsheetId)+path,{...init,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json",...(init.headers||{})}});
+ const raw=await response.text();let data:any={};try{data=raw?JSON.parse(raw):{};}catch{}
+ if(!response.ok)throw new Error("google_sheets_api_"+response.status);
+ return data;
+}
+async function syncProfileQueueOperation(db:any,operationId:string){
+ const {data:item,error:itemError}=await db.from("gf_driver_profile_writeback_queue").select("operation_id,driver_id,payload,before_values,changed_fields,status").eq("operation_id",operationId).maybeSingle();
+ if(itemError||!item)throw new Error("profile_writeback_operation_missing");
+ if(item.status==="synced")return {status:"synced",operation_id:operationId,already_synced:true};
+ if(item.status!=="pending")throw new Error("profile_writeback_not_pending");
+ const spreadsheetId=Deno.env.get(DRIVER_SHEET_ID_ENV);
+ if(!spreadsheetId||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return {status:"pending",operation_id:operationId,reason:"google_sheets_credentials_not_configured"};
+ const fields=Array.isArray(item.changed_fields)?item.changed_fields:[];
+ if(!fields.length||fields.some((k:string)=>!PROFILE_FIELDS.includes(k)))throw new Error("profile_writeback_field_not_allowed");
+ const token=await googleSheetsAccessToken();
+ const tab="'ドライバーマスター'";
+ const encodedRange=encodeURIComponent(tab+"!A1:AA2000");
+ const read=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodedRange+"&majorDimension=ROWS");
+ const rows=read.valueRanges?.[0]?.values||[];
+ if(rows.length<2)throw new Error("driver_master_sheet_empty");
+ const headers=(rows[0]||[]).map((v:unknown)=>String(v??"").trim());
+ const idCol=headers.indexOf("DriverID");
+ if(idCol<0)throw new Error("driver_id_header_missing");
+ const matches:number[]=[];
+ for(let i=1;i<rows.length;i++)if(String(rows[i]?.[idCol]??"").trim()===item.driver_id)matches.push(i+1);
+ if(matches.length!==1)throw new Error(matches.length===0?"driver_id_not_found_in_sheet":"driver_id_duplicated_in_sheet");
+ const rowNumber=matches[0],payload=item.payload||{},before=item.before_values||{},updates:any[]=[];
+ for(const field of fields){
+  const column=headers.indexOf(field);
+  if(column<0)throw new Error("driver_master_column_missing_"+field);
+  if(!Object.hasOwn(payload,field)||!Object.hasOwn(before,field))throw new Error("profile_writeback_audit_value_missing_"+field);
+  const current=rows[rowNumber-1]?.[column]??"";
+  const oldValue=normSheetValue(field,before[field]),newValue=normSheetValue(field,payload[field]),currentValue=normSheetValue(field,current);
+  if(currentValue!==oldValue&&currentValue!==newValue){
+   await db.from("gf_driver_profile_writeback_queue").update({status:"conflict",last_error:"sheet_value_conflict:"+field,updated_at:new Date().toISOString()}).eq("operation_id",operationId).eq("status","pending");
+   return {status:"conflict",operation_id:operationId,field};
+  }
+  if(currentValue!==newValue)updates.push({range:tab+"!"+colA1(column+1)+rowNumber,majorDimension:"ROWS",values:[[String(payload[field]??"")]]});
+ }
+ if(updates.length){
+  await sheetsRequest(token,spreadsheetId,"/values:batchUpdate?valueInputOption=RAW",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data:updates})});
+ }
+ const verify=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodeURIComponent(tab+"!A"+rowNumber+":AA"+rowNumber)+"&majorDimension=ROWS");
+ const actual=verify.valueRanges?.[0]?.values?.[0]||[];
+ for(const field of fields){const column=headers.indexOf(field);if(normSheetValue(field,actual[column])!==normSheetValue(field,payload[field]))throw new Error("sheet_readback_mismatch_"+field);}
+ const {data:snapshot,error:snapshotError}=await db.from("gf_driver_master_source_snapshot").select("record").eq("driver_id",item.driver_id).maybeSingle();
+ if(snapshotError||!snapshot)throw new Error("snapshot_refresh_failed_after_sheet_write");
+ const now=new Date().toISOString();
+ const merged={...(snapshot.record||{}),...payload};
+ const {error:upsertSnapshotError}=await db.from("gf_driver_master_source_snapshot").update({record:merged,source_updated_at:now,imported_at:now}).eq("driver_id",item.driver_id);
+ if(upsertSnapshotError)throw new Error("snapshot_refresh_failed_after_sheet_write");
+ const masterPatch:any={synced_at:now};
+ if(Object.hasOwn(payload,"氏名")){masterPatch.full_name=payload["氏名"];masterPatch.name_key=String(payload["氏名"]).normalize("NFKC").toLowerCase().replace(/[\\s　]/g,"");}
+ if(Object.hasOwn(payload,"電話番号"))masterPatch.phone_number=payload["電話番号"];
+ if(Object.hasOwn(payload,"契約者メールアドレス"))masterPatch.email=payload["契約者メールアドレス"];
+ const {error:masterUpdateError}=await db.from("gf_driver_match_master_prod").update(masterPatch).eq("driver_id",item.driver_id);
+ if(masterUpdateError)throw new Error("driver_search_index_refresh_failed");
+ const {data:acked,error:ackError}=await db.rpc("gf_ack_driver_profile_sheet_sync",{p_operation_id:operationId});
+ if(ackError||acked!==true)throw new Error("profile_writeback_ack_failed");
+ return {status:"synced",operation_id:operationId,driver_id:item.driver_id,updated_fields:fields.length,updated_cells:updates.length,sheet_synced:true};
+}
+\nconst reply=(req:Request,status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:corsHeaders(req)});
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req)});
  if(req.method!=="POST")return reply(req,405,{error:"method_not_allowed"});
@@ -99,7 +186,20 @@ Deno.serve(async(req)=>{
    const known=["invalid_payload","driver_not_found","concurrent_update","profile_writeback_pending","invalid_field","field_too_long","invalid_email","invalid_phone","invalid_emergency_phone","duplicate_phone","duplicate_email","name_required","no_changes"];
    return reply(req,known.includes(error.message)?409:503,{error:known.includes(error.message)?error.message:"profile_save_failed"});
   }
-  return reply(req,200,data);
+  try{
+   const synced=await syncProfileQueueOperation(db,data.operation_id);
+   return reply(req,200,{...data,...synced,saved_to_supabase:true,sheet_synced:synced.status==="synced"});
+  }catch(syncError){
+   const message=String(syncError?.message||syncError).slice(0,180);
+   await db.from("gf_driver_profile_writeback_queue").update({attempts:1,last_error:message,updated_at:new Date().toISOString()}).eq("operation_id",data.operation_id).eq("status","pending");
+   return reply(req,200,{...data,status:"pending",saved_to_supabase:true,sheet_synced:false,sync_error:"sheet_writeback_pending"});
+  }
+ }
+ if(body?.action==="retry_profile_patch"){
+  if(typeof body.operation_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.operation_id))return reply(req,400,{error:"invalid_operation_id"});
+  const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+  try{return reply(req,200,await syncProfileQueueOperation(db,body.operation_id));}
+  catch(e){return reply(req,503,{error:"profile_writeback_retry_failed"});}
  }
  if(body?.action==="preview_profile_patch"){
   const {driver_id,expected_source_updated_at,patch}=body;
