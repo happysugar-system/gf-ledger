@@ -64,3 +64,9 @@ test('direct Google Sheets API writeback is guarded and does not call Apps Scrip
   assert.match(api,/retry_profile_patch/);
   assert.doesNotMatch(api,/UrlFetchApp/);
 });
+
+test('production sheet writes require explicit enablement, credentials and optional DriverID allowlist',()=>{
+  assert.match(api,/GF_PROFILE_SHEETS_WRITEBACK_ENABLED/);
+  assert.match(api,/GF_PROFILE_SHEETS_ALLOWED_DRIVER_IDS/);
+  assert.match(api,/profile_sheet_writeback_not_configured_or_not_allowed/);
+});
