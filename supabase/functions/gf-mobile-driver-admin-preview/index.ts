@@ -86,6 +86,21 @@ Deno.serve(async(req)=>{
   return reply(req,200,{driver:details});
  }
 
+ if(body?.action==="save_profile_patch"){
+  const {driver_id,expected_source_updated_at,patch}=body;
+  const limits:Record<string,number>={"氏名":100,"フリガナ":100,"電話番号":20,"紹介元":100,"所属会社名":150,"稼働エリア":100,"契約者メールアドレス":254,"緊急連絡先氏名":100,"緊急連絡先電話番号":20,"緊急連絡先メールアドレス":254,"備考":2000};
+  if(typeof driver_id!=="string"||!/^D[0-9]{6}$/.test(driver_id)||typeof expected_source_updated_at!=="string"||!Number.isFinite(Date.parse(expected_source_updated_at))||!patch||typeof patch!=="object"||Array.isArray(patch)||Object.keys(patch).length===0)return reply(req,400,{error:"invalid_payload"});
+  for(const [key,value] of Object.entries(patch)){
+   if(!Object.hasOwn(limits,key)||typeof value!=="string"||value.length>limits[key]||(key==="氏名"&&!value.trim())||(key.endsWith("メールアドレス")&&value.trim()&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.trim())))return reply(req,400,{error:"invalid_field"});
+  }
+  const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data,error}=await db.rpc("gf_mobile_driver_profile_patch_enqueue",{p_driver_id:driver_id,p_expected_source_updated_at:expected_source_updated_at,p_patch:patch,p_actor:user.user.id});
+  if(error){
+   const known=["invalid_payload","driver_not_found","concurrent_update","profile_writeback_pending","invalid_field","field_too_long","invalid_email","invalid_phone","invalid_emergency_phone","name_required","no_changes"];
+   return reply(req,known.includes(error.message)?409:503,{error:known.includes(error.message)?error.message:"profile_save_failed"});
+  }
+  return reply(req,200,data);
+ }
  if(body?.action==="preview_profile_patch"){
   const {driver_id,expected_source_updated_at,patch}=body;
   const limits:Record<string,number>={"氏名":100,"フリガナ":100,"電話番号":20,"紹介元":100,"所属会社名":150,"稼働エリア":100,"契約者メールアドレス":254,"緊急連絡先氏名":100,"緊急連絡先電話番号":20,"緊急連絡先メールアドレス":254,"備考":2000};
