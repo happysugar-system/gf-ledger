@@ -126,7 +126,8 @@ Deno.serve(async(req)=>{
    if(snapshotError)return reply(req,503,{error:"snapshot_read_failed"});
    const snapshotIds=new Set((snapshots||[]).map((x:any)=>String(x.driver_id)));
    const missingSnapshots=[...dbIds].filter(id=>!snapshotIds.has(id)).sort();
-   return reply(req,200,{read_only:true,db_driver_count:dbIds.size,sheet_unique_driver_count:sheetIds.size,snapshot_count:snapshotIds.size,missing_in_sheet:missingInSheet,extra_in_sheet:extraInSheet,duplicate_ids:duplicateIds,missing_snapshots:missingSnapshots,matched_ids:[...dbIds].filter(id=>sheetIds.has(id)&&counts.get(id)===1).length});
+   const missingSnapshotRows=missingSnapshots.map(id=>{const index=rows.findIndex((row:any,rowIndex:number)=>rowIndex>0&&String(row?.[idCol]??"").trim()===id);return {driver_id:id,source_row:index>=0?index+1:null,record:index>=0?Object.fromEntries(headers.map((h:string,col:number)=>[h,rows[index]?.[col]??""])):null};});
+   return reply(req,200,{read_only:true,db_driver_count:dbIds.size,sheet_unique_driver_count:sheetIds.size,snapshot_count:snapshotIds.size,missing_in_sheet:missingInSheet,extra_in_sheet:extraInSheet,duplicate_ids:duplicateIds,missing_snapshots:missingSnapshots,missing_snapshot_rows:missingSnapshotRows,matched_ids:[...dbIds].filter(id=>sheetIds.has(id)&&counts.get(id)===1).length});
   }
   const {data:items,error}=await db.from("gf_driver_profile_writeback_queue").select("operation_id,driver_id,attempts").eq("status","pending").lt("attempts",5).order("created_at",{ascending:true}).limit(10);
   if(error)return reply(req,503,{error:"sync_queue_unavailable"});
