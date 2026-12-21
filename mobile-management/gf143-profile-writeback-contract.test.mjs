@@ -50,3 +50,17 @@ test('database migration queues only validated profile patches and protects pend
   assert.match(migration,/gf_mark_driver_profile_sheet_sync_error/);
   assert.match(migration,/revoke all on public\.gf_driver_profile_writeback_queue from public, anon, authenticated/);
 });
+
+test('direct Google Sheets API writeback is guarded and does not call Apps Script UrlFetch',()=>{
+  assert.match(api,/GOOGLE_SERVICE_ACCOUNT_JSON/);
+  assert.match(api,/GF_DRIVER_MASTER_SPREADSHEET_ID/);
+  assert.match(api,/oauth2\.googleapis\.com\/token/);
+  assert.match(api,/sheets\.googleapis\.com\/v4\/spreadsheets/);
+  assert.match(api,/values:batchUpdate/);
+  assert.match(api,/values:batchGet/);
+  assert.match(api,/sheet_value_conflict/);
+  assert.match(api,/sheet_readback_mismatch_/);
+  assert.match(api,/gf_ack_driver_profile_sheet_sync/);
+  assert.match(api,/retry_profile_patch/);
+  assert.doesNotMatch(api,/UrlFetchApp/);
+});
