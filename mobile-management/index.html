@@ -76,9 +76,10 @@ async function saveDriverMaster(){if(driverActionBusy||driverIsNew)return;const 
  driverActionBusy=true;render();
  try{
   const result=await createFullDriver(await driverAdminOptions(),driverNewDraft);
+  driverQuery=result.driver_id;driverIsNew=false;driverNewDraft={};driverError='';driverLoading=true;render();
   const {data:{session}}=await client.auth.getSession();
   await uploadDriverLicenseImages({accessToken:session?.access_token,publishableKey:key,driverId:result.driver_id,images:[driverLicenseDraft.front,driverLicenseDraft.back]});
-  driverQuery=result.driver_id;driverIsNew=false;driverNewDraft={};driverLicenseDraft={front:null,back:null};driverError='';driverLoading=true;render();
+  driverLicenseDraft={front:null,back:null};
   driverResults=await searchDrivers({...await driverAdminOptions(),query:result.driver_id});
   selectedDriverId=result.driver_id;driverLoading=false;driverActionBusy=false;
   await loadDriverDetails(result.driver_id);await loadDriverHistory(result.driver_id);
