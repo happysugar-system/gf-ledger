@@ -197,7 +197,7 @@ Deno.serve(async(req)=>{
    const synced=await syncProfileQueueOperation(db,data.operation_id);
    return reply(req,200,{...data,...synced,saved_to_supabase:true,sheet_synced:synced.status==="synced"});
   }catch(syncError){
-   const message=String(syncError?.message||syncError).slice(0,180);
+   const message=String(syncError instanceof Error?syncError.message:syncError).slice(0,180);
    await db.from("gf_driver_profile_writeback_queue").update({attempts:1,last_error:message,updated_at:new Date().toISOString()}).eq("operation_id",data.operation_id).eq("status","pending");
    return reply(req,200,{...data,status:"pending",saved_to_supabase:true,sheet_synced:false,sync_error:"sheet_writeback_pending"});
   }
