@@ -43,3 +43,20 @@ export function validateDriverRecord(input = {}) {
   }
   return { valid: errors.length === 0, errors, value: record };
 }
+
+ // Build a minimal patch from explicitly edited fields; never blank unloaded fields.
+export function buildDriverProfilePatch(original, edits) {
+  if (!original || original.snapshot_available !== true || !/^D[0-9]{6}$/.test(original.DriverID || '') || !Number.isFinite(Date.parse(original.source_updated_at))) throw new Error('最新の詳細情報を取得してください');
+  if (!edits || typeof edits !== 'object' || Array.isArray(edits)) throw new Error('編集内容が不正です');
+  const fields = new Set(DRIVER_FIELDS.map(f => f.key));
+  const patch = {};
+  for (const key of Object.keys(edits)) {
+    if (!fields.has(key) || !Object.hasOwn(original,key) || typeof edits[key] !== 'string') throw new Error('編集対象が不正です');
+    const value = edits[key].trim();
+    if (value !== String(original[key] ?? '').trim()) patch[key] = value;
+  }
+  const result = validateDriverRecord({...original,...patch});
+  const errors = result.errors.filter(e => Object.hasOwn(patch,e.field));
+  if (errors.length) throw new Error('入力内容を確認してください: '+errors.map(e=>e.field).join('、'));
+  return {driver_id:original.DriverID,expected_source_updated_at:original.source_updated_at,patch};
+}
