@@ -96,7 +96,8 @@ async function syncProfileQueueOperation(db:any,operationId:string){
  if(ackError||acked!==true)throw new Error("profile_writeback_ack_failed");
  return {status:"synced",operation_id:operationId,driver_id:item.driver_id,updated_fields:fields.length,updated_cells:updates.length,sheet_synced:true};
 }
-\nconst reply=(req:Request,status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:corsHeaders(req)});
+
+const reply=(req:Request,status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:corsHeaders(req)});
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req)});
  if(req.method!=="POST")return reply(req,405,{error:"method_not_allowed"});
