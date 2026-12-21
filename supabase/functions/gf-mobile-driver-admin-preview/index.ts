@@ -99,6 +99,7 @@ const reply=(req:Request,status:number,body:unknown)=>new Response(JSON.stringif
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req)});
  if(req.method!=="POST")return reply(req,405,{error:"method_not_allowed"});
+ let body;try{body=await req.json()}catch{return reply(req,400,{error:"invalid_json"})}
  if(req.headers.get("x-gf-cron-secret") && req.headers.get("x-gf-cron-secret")===Deno.env.get("GF_DRIVER_PROFILE_SYNC_CRON_SECRET")){
   const url=Deno.env.get("SUPABASE_URL")!;
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -145,7 +146,6 @@ Deno.serve(async(req)=>{
  if(authError||!user.user)return reply(req,401,{error:"unauthorized"});
  const {data:access,error:accessError}=await client.rpc("gf_staff_access_self");
  if(accessError||access?.length!==1||access[0].access_granted!==true)return reply(req,403,{error:"staff_required"});
- let body;try{body=await req.json()}catch{return reply(req,400,{error:"invalid_json"})}
  if(["undo_assignment","cancel_request","revive_request"].includes(body?.action)){
  if(Deno.env.get("GF_MOBILE_ASSIGNMENT_ENABLED")!=="true")return reply(req,503,{error:"assignment_not_enabled"});
  if(typeof body.request_id!=="string"||!/^M-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.request_id))return reply(req,400,{error:"invalid_request"});
