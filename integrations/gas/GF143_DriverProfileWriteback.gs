@@ -3,10 +3,9 @@
  * 車両台帳・割当列・DriverID・登録日・免許証フォルダ/OCRは変更しない。
  *
  * 必須 Script Properties:
- *   GF_LINK_SHEET_ID
- *   GF140_SUPABASE_URL
- *   GF140_SUPABASE_SERVICE_ROLE_KEY
+ *   既存の GF_SB_対象ブック_() / GF_SB_接続情報_() / GF_SB_v4書込許可_() を利用
  *   GF143_PROFILE_WRITEBACK_ENABLED=YES (初回テスト完了まで設定しない)
+ *   既存の GF_SB_PROD_ENABLE_WRITES=YES と GF_SB_PROD_CONFIRMED=YES も必須
  *
  * 最初は GF143_プロフィール書戻しプレビュー のみ実行する。
  */
@@ -21,15 +20,17 @@ const GF143_CFG = Object.freeze({
 
 function GF143_config_() {
   const p = PropertiesService.getScriptProperties();
-  const sheetId = String(p.getProperty('GF_LINK_SHEET_ID') || '').trim();
-  const url = String(p.getProperty('GF140_SUPABASE_URL') || '').replace(/\/$/, '');
-  const key = String(p.getProperty('GF140_SUPABASE_SERVICE_ROLE_KEY') || '');
-  const enabled = p.getProperty('GF143_PROFILE_WRITEBACK_ENABLED') === 'YES';
-  if (!sheetId) throw new Error('GF_LINK_SHEET_ID が未設定です');
-  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) || key.length < 40) {
-    throw new Error('GF143のSupabase接続情報が未設定です');
+  if (typeof GF_SB_接続情報_ !== 'function' || typeof GF_SB_対象ブック_ !== 'function' || typeof GF_SB_v4書込許可_ !== 'function') {
+    throw new Error('GOLD FIRST Supabase連携専用GASへ追加してください。既存GF_SB関数が見つかりません');
   }
-  return {sheetId,url,key,enabled};
+  const connection = GF_SB_接続情報_();
+  const url = String(connection.url || '').replace(/\/$/, '');
+  const key = String(connection.key || '');
+  const enabled = p.getProperty('GF143_PROFILE_WRITEBACK_ENABLED') === 'YES';
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) || key.length < 40) {
+    throw new Error('既存GF_SB Supabase接続情報が不正です');
+  }
+  return {url,key,enabled};
 }
 
 function GF143_api_(cfg, method, path, body) {
@@ -53,7 +54,7 @@ function GF143_api_(cfg, method, path, body) {
 
 function GF143_openMaster_() {
   const cfg=GF143_config_();
-  const book=SpreadsheetApp.openById(cfg.sheetId);
+  const book=GF_SB_対象ブック_();
   const sheet=book.getSheetByName(GF143_CFG.MASTER_SHEET);
   if(!sheet) throw new Error('ドライバーマスターが見つかりません');
   return {book,sheet};
@@ -137,6 +138,7 @@ function GF143_Supabaseプロフィールをドライバーマスターへ反映
   try {
     const cfg=GF143_config_();
     if(!cfg.enabled)throw new Error('GF143_PROFILE_WRITEBACK_ENABLED=YES が必要です');
+    GF_SB_v4書込許可_();
     const {sheet}=GF143_openMaster_(),map=GF143_headerMap_(sheet),items=GF143_pending_();
     const result={取得件数:items.length,反映:0,エラー:0,details:[]};
     items.forEach(item=>{
@@ -161,6 +163,7 @@ function GF143_Supabaseプロフィールをドライバーマスターへ反映
 function GF143_5分ごとのプロフィール書戻しを設定() {
   const cfg=GF143_config_();
   if(!cfg.enabled)throw new Error('GF143_PROFILE_WRITEBACK_ENABLED=YES が必要です');
+  GF_SB_v4書込許可_();
   const handler='GF143_Supabaseプロフィールをドライバーマスターへ反映';
   const exists=ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()===handler);
   if(!exists)ScriptApp.newTrigger(handler).timeBased().everyMinutes(5).create();
