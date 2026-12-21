@@ -5,6 +5,7 @@ import fs from 'node:fs';
 const gas=fs.readFileSync('integrations/gas/GF143_DriverProfileWriteback.gs','utf8');
 const api=fs.readFileSync('supabase/functions/gf-mobile-driver-admin-preview/index.ts','utf8');
 const client=fs.readFileSync('mobile-management/driver-admin-client.mjs','utf8');
+const migration=fs.readFileSync('supabase/migrations/202612210001_gf_driver_profile_writeback_queue.sql','utf8');
 
 test('GF143 is bound to the approved production GAS helpers, not the test project',()=>{
   assert.match(gas,/GF_SB_対象ブック_\(\)/);
@@ -36,4 +37,16 @@ test('profile save API requires staff auth and queues with the expected snapshot
   assert.match(api,/p_actor:user\.user\.id/);
   assert.match(client,/action:'save_profile_patch'/);
   assert.match(client,/payload\.sheet_synced!==false/);
+});
+
+test('database migration queues only validated profile patches and protects pending edits',()=>{
+  assert.match(migration,/create table if not exists public\.gf_driver_profile_writeback_queue/);
+  assert.match(migration,/gf_mobile_driver_profile_patch_enqueue/);
+  assert.match(migration,/concurrent_update/);
+  assert.match(migration,/duplicate_phone/);
+  assert.match(migration,/duplicate_email/);
+  assert.match(migration,/trg_gf_preserve_pending_driver_profile_patch/);
+  assert.match(migration,/gf_ack_driver_profile_sheet_sync/);
+  assert.match(migration,/gf_mark_driver_profile_sheet_sync_error/);
+  assert.match(migration,/revoke all on public\.gf_driver_profile_writeback_queue from public, anon, authenticated/);
 });
