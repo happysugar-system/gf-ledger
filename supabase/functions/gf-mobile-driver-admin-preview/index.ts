@@ -147,7 +147,7 @@ Deno.serve(async(req)=>{
  }
 
  if(body?.action==="detail"){
-  if(typeof body.driver_id!=="string"||!/^D\\d{6}$/.test(body.driver_id))return reply(req,400,{error:"invalid_driver"});
+  if(typeof body.driver_id!=="string"||!/^D\d{6}$/.test(body.driver_id))return reply(req,400,{error:"invalid_driver"});
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:master,error:masterError}=await db.from("gf_driver_match_master_prod").select("driver_id,full_name,phone_number,email,driver_status,synced_at").eq("driver_id",body.driver_id).maybeSingle();
   if(masterError)return reply(req,503,{error:"master_unavailable"});
