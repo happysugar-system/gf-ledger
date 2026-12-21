@@ -62,8 +62,30 @@ async function syncProfileQueueOperation(db:any,operationId:string){
  if(idCol<0||headers.filter((h:string)=>h==="DriverID").length!==1)throw new Error("driver_id_header_missing_or_duplicated");
  const matches:number[]=[];
  for(let i=1;i<rows.length;i++)if(String(rows[i]?.[idCol]??"").trim()===item.driver_id)matches.push(i+1);
- if(matches.length!==1)throw new Error(matches.length===0?"driver_id_not_found_in_sheet":"driver_id_duplicated_in_sheet");
- const rowNumber=matches[0],payload=item.payload||{},before=item.before_values||{},updates:any[]=[];
+ const payload=item.payload||{},before=item.before_values||{};
+ if(matches.length>1)throw new Error("driver_id_duplicated_in_sheet");
+ if(matches.length===0){
+  const {data:snapshot,error:snapshotError}=await db.from("gf_driver_master_source_snapshot").select("record").eq("driver_id",item.driver_id).maybeSingle();
+  if(snapshotError||!snapshot?.record)throw new Error("new_driver_snapshot_missing");
+  const record=snapshot.record;
+  const required=["DriverID",...fields];
+  for(const field of required){if(headers.filter((h:string)=>h===field).length!==1)throw new Error("driver_master_column_missing_or_duplicated_"+field);}
+  if(String(record.DriverID||"")!==item.driver_id)throw new Error("new_driver_snapshot_id_mismatch");
+  for(const field of fields){if(!Object.hasOwn(record,field)||!Object.hasOwn(payload,field)||normSheetValue(field,record[field])!==normSheetValue(field,payload[field]))throw new Error("new_driver_snapshot_payload_mismatch_"+field);}
+  const row=headers.map((h:string)=>Object.hasOwn(record,h)?String(record[h]??""):"");
+  await sheetsRequest(token,spreadsheetId,"/values/"+encodeURIComponent(tab+"!A:AA")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",body:JSON.stringify({majorDimension:"ROWS",values:[row]})});
+  const verify=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodedRange+"&majorDimension=ROWS");
+  const verifiedRows=verify.valueRanges?.[0]?.values||[];
+  const verified:number[]=[];
+  for(let i=1;i<verifiedRows.length;i++)if(String(verifiedRows[i]?.[idCol]??"").trim()===item.driver_id)verified.push(i+1);
+  if(verified.length!==1)throw new Error(verified.length?"new_driver_append_duplicate_id":"new_driver_append_readback_missing");
+  const actual=verifiedRows[verified[0]-1]||[];
+  for(const field of required){const col=headers.indexOf(field);const expected=field==="DriverID"?item.driver_id:record[field];if(normSheetValue(field,actual[col])!==normSheetValue(field,expected))throw new Error("new_driver_append_readback_mismatch_"+field);}
+  const {data:acked,error:ackError}=await db.rpc("gf_finalize_driver_profile_sheet_sync",{p_operation_id:operationId});
+  if(ackError||acked!==true)throw new Error("profile_writeback_finalize_failed");
+  return {status:"synced",operation_id:operationId,driver_id:item.driver_id,appended_row:verified[0],sheet_synced:true,new_row:true};
+ }
+ const rowNumber=matches[0],updates:any[]=[];
  for(const field of fields){
   const column=headers.indexOf(field);
   if(column<0||headers.filter((h:string)=>h===field).length!==1)throw new Error("driver_master_column_missing_or_duplicated_"+field);
