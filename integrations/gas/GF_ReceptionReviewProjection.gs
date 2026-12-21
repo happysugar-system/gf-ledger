@@ -1,5 +1,15 @@
 /** Supabase正本から書類確認・契約状態を後追い反映。失敗時はpendingを保持。 */
-function GF_ReceptionReviewProjection() {
+// The installed time trigger keeps its handler name. Public WebApp requests
+// cannot run the projection without the actual trigger's unique ID.
+function GF_ReceptionReviewProjection(e) {
+  if (!e || !e.triggerUid) return;
+  const valid = ScriptApp.getProjectTriggers().some(t =>
+    t.getHandlerFunction() === 'GF_ReceptionReviewProjection' &&
+    String(t.getUniqueId()) === String(e.triggerUid));
+  if (!valid) throw Error('同期トリガーの照合失敗');
+  return GF_ReceptionReviewProjection_();
+}
+function GF_ReceptionReviewProjection_() {
   const properties = PropertiesService.getScriptProperties();
   if (properties.getProperty('GF_RECEPTION_REVIEW_PROJECTION_ENABLED') !== 'YES') return;
   const lock = LockService.getScriptLock();
@@ -54,7 +64,7 @@ function GF_ReceptionReviewProjection() {
   } finally { lock.releaseLock(); }
 }
 
-function GF_ReceptionReviewConnectionTest() {
+function GF_ReceptionReviewConnectionTest_() {
   const properties = PropertiesService.getScriptProperties();
 
   const request = GF_ReceptionRest_(
@@ -79,7 +89,7 @@ function GF_ReceptionReviewConnectionTest() {
   console.log('データ変更なし');
 }
 
-function GF_ReceptionReviewTriggerSetup() {
+function GF_ReceptionReviewTriggerSetup_() {
   const handler = 'GF_ReceptionReviewProjection';
 
   const exists = ScriptApp.getProjectTriggers()
@@ -100,7 +110,7 @@ function GF_ReceptionReviewTriggerSetup() {
   console.log('同期処理の有効化はまだ行っていません');
 }
 
-function GF_ReceptionReviewEnable() {
+function GF_ReceptionReviewEnable_() {
   const handler = 'GF_ReceptionReviewProjection';
 
   const triggers = ScriptApp.getProjectTriggers()
@@ -111,7 +121,7 @@ function GF_ReceptionReviewEnable() {
   }
 
   // 接続確認
-  GF_ReceptionReviewConnectionTest();
+  GF_ReceptionReviewConnectionTest_();
 
   // 書類確認の後追い同期だけ有効化
   PropertiesService.getScriptProperties()
