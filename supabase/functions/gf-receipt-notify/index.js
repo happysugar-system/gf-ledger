@@ -1,7 +1,7 @@
 // @ts-check
 const env = (name) => Deno.env.get(name)?.trim() || "";
 const subject = "【GOLDFIRST】車両依頼受付完了のお知らせ";
-const mypage = "https://liff.line.me/2012019621-YegcyAcd";
+const mypage = "https://liff.line.me/2012019621-YegcyAcd?register=driver";
 const lineToken = env("GF_LINE_CHANNEL_ACCESS_TOKEN");
 const mailKey = env("RESEND_API_KEY");
 const from = env("GF_NOTIFICATION_FROM");
