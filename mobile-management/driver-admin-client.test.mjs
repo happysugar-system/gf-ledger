@@ -120,3 +120,12 @@ assert.equal(details.所属会社名,'GOLD FIRST');
 assert.deepEqual(detailCalls,[{action:'detail',driver_id:'D800027'}]);
 await assert.rejects(()=>getDriverDetails(requestOptions,'bad'),/DriverID/);
 console.log('Driver detail: authenticated request, field mapping and ID validation OK');
+
+const {previewDriverProfilePatch}=await import('./driver-admin-client.mjs');
+const profile={DriverID:'D000123',snapshot_available:true,source_updated_at:'2026-12-21T00:00:00Z',氏名:'テスト',備考:'旧'};
+const previewOptions={...requestOptions,fetchImpl:async(url,options)=>{
+ assert.deepEqual(JSON.parse(options.body),{action:'preview_profile_patch',driver_id:'D000123',expected_source_updated_at:profile.source_updated_at,patch:{備考:'新'}});
+ return {ok:true,status:200,json:async()=>({driver_id:'D000123',preview_only:true,saved:false,changed_fields:['備考']})};
+}};
+assert.deepEqual((await previewDriverProfilePatch(previewOptions,profile,{備考:'新'})).changed_fields,['備考']);
+await assert.rejects(()=>previewDriverProfilePatch({...previewOptions,fetchImpl:async()=>({ok:true,status:200,json:async()=>({driver_id:'D000123',preview_only:true,saved:true,changed_fields:['備考']})})},profile,{備考:'新'}),/検証結果/);
