@@ -36,7 +36,7 @@ test('profile save API requires staff auth and queues with the expected snapshot
   assert.match(api,/gf_mobile_driver_profile_patch_enqueue/);
   assert.match(api,/p_actor:user\.user\.id/);
   assert.match(client,/action:'save_profile_patch'/);
-  assert.match(client,/payload\.sheet_synced!==false/);
+  assert.match(client,/payload\.sheet_synced!==true/);
 });
 
 test('database migration queues only validated profile patches and protects pending edits',()=>{
