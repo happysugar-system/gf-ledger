@@ -3,7 +3,7 @@
 export const DRIVER_FIELDS = Object.freeze([
   { key: '氏名', label: '氏名', type: 'text', required: true, maxLength: 100 },
   { key: 'フリガナ', label: 'フリガナ', type: 'text', required: false, maxLength: 100 },
-  { key: '電話番号', label: '電話番号', type: 'tel', required: false, maxLength: 20 },
+  { key: '電話番号', label: '電話番号', type: 'tel', required: true, maxLength: 20 },
   { key: '紹介元', label: '紹介元', type: 'text', required: false, maxLength: 100 },
   { key: '所属会社名', label: '所属会社名', type: 'text', required: false, maxLength: 150 },
   { key: '稼働エリア', label: '稼働エリア', type: 'text', required: false, maxLength: 100 },
