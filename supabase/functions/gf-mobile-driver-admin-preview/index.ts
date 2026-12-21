@@ -185,7 +185,9 @@ Deno.serve(async(req)=>{
   for(const [key,value] of Object.entries(patch)){
    if(!Object.hasOwn(limits,key)||typeof value!=="string"||value.length>limits[key]||(key==="氏名"&&!value.trim())||(key.endsWith("メールアドレス")&&value.trim()&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.trim())))return reply(req,400,{error:"invalid_field"});
   }
-  if(!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON")||!Deno.env.get(DRIVER_SHEET_ID_ENV)||!profileSheetWriteAllowed(driver_id))return reply(req,503,{error:"profile_sheet_writeback_not_configured_or_not_allowed"});
+  if(!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return reply(req,503,{error:"google_service_account_not_configured"});
+  if(!Deno.env.get(DRIVER_SHEET_ID_ENV))return reply(req,503,{error:"driver_master_spreadsheet_id_not_configured"});
+  if(!profileSheetWriteAllowed(driver_id))return reply(req,503,{error:"driver_not_allowlisted_for_sheet_writeback"});
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error}=await db.rpc("gf_mobile_driver_profile_patch_enqueue",{p_driver_id:driver_id,p_expected_source_updated_at:expected_source_updated_at,p_patch:patch,p_actor:user.user.id});
   if(error){
@@ -205,7 +207,10 @@ Deno.serve(async(req)=>{
   if(typeof body.operation_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.operation_id))return reply(req,400,{error:"invalid_operation_id"});
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:queued}=await db.from("gf_driver_profile_writeback_queue").select("driver_id").eq("operation_id",body.operation_id).maybeSingle();
-  if(!queued||!profileSheetWriteAllowed(queued.driver_id)||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON")||!Deno.env.get(DRIVER_SHEET_ID_ENV))return reply(req,503,{error:"profile_sheet_writeback_not_configured_or_not_allowed"});
+  if(!queued)return reply(req,404,{error:"profile_writeback_operation_missing"});
+  if(!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return reply(req,503,{error:"google_service_account_not_configured"});
+  if(!Deno.env.get(DRIVER_SHEET_ID_ENV))return reply(req,503,{error:"driver_master_spreadsheet_id_not_configured"});
+  if(!profileSheetWriteAllowed(queued.driver_id))return reply(req,503,{error:"driver_not_allowlisted_for_sheet_writeback"});
   try{return reply(req,200,await syncProfileQueueOperation(db,body.operation_id));}
   catch(e){return reply(req,503,{error:"profile_writeback_retry_failed"});}
  }
