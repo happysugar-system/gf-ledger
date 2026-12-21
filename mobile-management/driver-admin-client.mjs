@@ -98,3 +98,13 @@ export async function createFullDriver(options, profile){
   if(!/^D\d{6}$/.test(String(payload.driver_id||''))||payload.saved_to_supabase!==true||!payload.operation_id)throw new Error('新規登録の保存結果を確認できません');
   return payload;
 }
+
+export async function uploadDriverLicenseImages({accessToken,publishableKey,driverId,images,fetchImpl=fetch}){
+  if(!/^D\\d{6}$/.test(String(driverId||'')))throw new Error('DriverIDが正しくありません');
+  if(!accessToken)throw new Error('ログインセッションが切れています');
+  if(!Array.isArray(images)||images.length!==2||!['front','back'].every(side=>images.some(x=>x.side===side&&x.base64&&x.mime)))throw new Error('免許証の表面・裏面を撮影してください');
+  const response=await fetchImpl('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-driver-license-stage',{method:'POST',headers:{Authorization:'Bearer '+accessToken,...(publishableKey?{apikey:publishableKey}:{}),'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({driver_id:driverId,request_id:crypto.randomUUID(),images})});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||payload.ok!==true||payload.status!=='staged')throw new Error('免許証の保存に失敗しました：'+(payload.error||response.status));
+  return payload;
+}
