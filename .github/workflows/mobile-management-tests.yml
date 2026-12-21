@@ -15,6 +15,9 @@ on:
     paths:
       - 'mobile-management/**'
       - 'integrations/gas/GF143_DriverProfileWriteback.gs'
+      - 'supabase/functions/gf-mobile-driver-admin-preview/**'
+      - 'supabase/migrations/202612210001_gf_driver_profile_writeback_queue.sql'
+      - 'docs/GF143_DRIVER_PROFILE_WRITEBACK.md'
       - '.github/workflows/mobile-management-tests.yml'
   workflow_dispatch:
 permissions:
