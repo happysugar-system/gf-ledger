@@ -55,7 +55,7 @@ Deno.serve(async(req)=>{
  }
 
  if(body?.action==="detail"){
-  if(typeof body.driver_id!=="string"||!/^D\\d{6}$/.test(body.driver_id))return reply(req,400,{error:"invalid_driver"});
+  if(typeof body.driver_id!=="string"||!/^D[0-9]{6}$/.test(body.driver_id))return reply(req,400,{error:"invalid_driver"});
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:master,error:masterError}=await db.from("gf_driver_match_master_prod").select("driver_id,full_name,phone_number,email,driver_status,synced_at").eq("driver_id",body.driver_id).maybeSingle();
   if(masterError)return reply(req,503,{error:"master_unavailable"});
@@ -65,8 +65,8 @@ Deno.serve(async(req)=>{
   const record=snapshot?.record&&typeof snapshot.record==="object"?snapshot.record:{};
   const details={
    "氏名":master.full_name||record["氏名"]||"",
-   "電話番号":master.phone_number||record["電話番号"]||"",
-   "契約者メールアドレス":master.email||record["契約者メールアドレス"]||"",
+   "電話番号":master.phone_number??record["電話番号"]??"",
+   "契約者メールアドレス":master.email??record["契約者メールアドレス"]??"",
    "DriverID":master.driver_id,
    "ステータス":master.driver_status||record["ステータス"]||"",
    "フリガナ":record["フリガナ"]||"",
@@ -84,6 +84,24 @@ Deno.serve(async(req)=>{
    "snapshot_available":!!snapshot
   };
   return reply(req,200,{driver:details});
+ }
+
+ if(body?.action==="preview_profile_patch"){
+  const {driver_id,expected_source_updated_at,patch}=body;
+  const limits:Record<string,number>={"氏名":100,"フリガナ":100,"電話番号":20,"紹介元":100,"所属会社名":150,"稼働エリア":100,"契約者メールアドレス":254,"緊急連絡先氏名":100,"緊急連絡先電話番号":20,"緊急連絡先メールアドレス":254,"備考":2000};
+  if(typeof driver_id!=="string"||!/^D[0-9]{6}$/.test(driver_id)||typeof expected_source_updated_at!=="string"||!Number.isFinite(Date.parse(expected_source_updated_at))||!patch||typeof patch!=="object"||Array.isArray(patch))return reply(req,400,{error:"invalid_payload"});
+  for(const [key,value] of Object.entries(patch)){
+   if(!Object.hasOwn(limits,key)||typeof value!=="string"||value.length>limits[key]||(key==="氏名"&&!value.trim())||(key.endsWith("メールアドレス")&&value.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())))return reply(req,400,{error:"invalid_field"});
+  }
+  const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:snapshot,error}=await db.from("gf_driver_master_source_snapshot").select("source_updated_at,record").eq("driver_id",driver_id).maybeSingle();
+  if(error)return reply(req,503,{error:"snapshot_unavailable"});
+  if(!snapshot||!snapshot.source_updated_at||Date.parse(snapshot.source_updated_at)!==Date.parse(expected_source_updated_at))return reply(req,409,{error:"concurrent_update"});
+  const {data:master,error:masterError}=await db.from("gf_driver_match_master_prod").select("full_name,phone_number,email").eq("driver_id",driver_id).maybeSingle();
+  if(masterError||!master)return reply(req,503,{error:"master_unavailable"});
+  const current={...snapshot.record,"氏名":master.full_name,"電話番号":master.phone_number,"契約者メールアドレス":master.email};
+  const changes=Object.entries(patch).filter(([key,value])=>String(current[key]??"").trim()!==String(value).trim()).map(([key])=>key);
+  return reply(req,200,{driver_id,changed_fields:changes,preview_only:true,saved:false});
  }
  if(body?.action==="history"){
  if(typeof body.driver_id!=="string"||!/^D\d{6}$/.test(body.driver_id))return reply(req,400,{error:"invalid_driver"});
