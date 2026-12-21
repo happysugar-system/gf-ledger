@@ -67,16 +67,21 @@ assert.deepEqual(actionCalls, [
 await assert.rejects(() => assignDriverVehicle({ ...requestOptions, fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ error: 'assignment_not_enabled' }) }) }, 'r1', 'V-1'), /安全設定/);
 console.log('Driver request and vehicle assignment actions: payload, response and disabled-feature handling OK');
 
+const saveCalls=[];
 const saved = await saveDriver({ ...requestOptions, fetchImpl: async (url, options) => {
   const body = JSON.parse(options.body);
-  assert.equal(body.action, 'save');
-  assert.equal(body.driver_id, '');
-  return { ok: true, status: 200, json: async () => ({ driver_id: 'D000321', master_saved: true, sheet_sync_status: 'pending' }) };
-}}, { full_name: 'テスト花子', phone_number: '09012345678', email: '' });
+  saveCalls.push(body);
+  return { ok: true, status: 200, json: async () => ({ driver_id: 'D000321', queued_for_sheet: true, synced_at: '2026-12-20T00:00:00Z' }) };
+}}, { driver_id:'D000321', phone_number: '０９０-１２３４-５６７８', email: 'test@example.com', expected:'2026-12-20T00:00:00Z' });
 assert.equal(saved.driver_id, 'D000321');
-assert.equal(saved.sheet_sync_status, 'pending');
-await assert.rejects(() => saveDriver({ ...requestOptions, fetchImpl: async () => ({ ok: false, status: 409, json: async () => ({ error: 'duplicate_candidate' }) }) }, { full_name: '重複', phone_number: '09012345678' }), /重複/);
-console.log('Driver master save: create payload, queued sheet sync and duplicate rejection OK');
+assert.equal(saved.sheet_sync_status, '反映待ち');
+assert.deepEqual(saveCalls,[{action:'save',driver_id:'D000321',phone_number:'09012345678',email:'test@example.com',expected:'2026-12-20T00:00:00Z'}]);
+await assert.rejects(() => saveDriver({ ...requestOptions }, { driver_id:'', phone_number:'09012345678' }), /DriverID/);
+await assert.rejects(() => saveDriver({ ...requestOptions }, { driver_id:'D000321', phone_number:'123' }), /電話番号/);
+await assert.rejects(() => saveDriver({ ...requestOptions }, { driver_id:'D000321', phone_number:'09012345678', email:'bad', expected:'2026-12-20T00:00:00Z' }), /メールアドレス/);
+await assert.rejects(() => saveDriver({ ...requestOptions, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ driver_id:'D000321', queued_for_sheet:false }) }) }, { driver_id:'D000321', phone_number:'09012345678', expected:'2026-12-20T00:00:00Z' }), /同期キュー/);
+await assert.rejects(() => saveDriver({ ...requestOptions, fetchImpl: async () => ({ ok: false, status: 409, json: async () => ({ error: 'duplicate_phone' }) }) }, { driver_id:'D000321', phone_number:'09012345678', expected:'2026-12-20T00:00:00Z' }), /重複/);
+console.log('Driver contact save: DriverID, NFKC phone, email, optimistic timestamp and queued writeback checks OK');
 
 const historyCalls=[];
 const contactHistory=await listDriverContactHistory({
