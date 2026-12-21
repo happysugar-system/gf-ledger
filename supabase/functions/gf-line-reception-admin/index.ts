@@ -150,6 +150,48 @@ function fallbackJobFields(job:any){
   }catch{return respond(503,{error:"direct_document_request_failed"});}
  }
 
+ // Do not open direct approval until the real signed bridge has been verified.
+ const RECEPTION_DIRECT_DOCUMENT_APPROVAL_ENABLED=false;
+ async function directDocumentApprove(db:any,email:string,role:string,input:any){
+  if(!["owner","staff"].includes(role))return respond(403,{error:"not_authorized"});
+  const id=clean(input.receipt_id);
+  if(!/^GFL-[0-9]{14}-[A-F0-9]{12}$/.test(id))return respond(400,{error:"invalid_reception_id"});
+  if(!RECEPTION_DIRECT_DOCUMENT_APPROVAL_ENABLED||!directReviewEnabled(id))return respond(409,{error:"direct_document_approval_not_enabled"});
+  if(Deno.env.get("GF_DOCUMENT_REVIEW_WRITE_ENABLED")!=="YES"||Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_ENABLED")!=="YES")return respond(503,{error:"approval_bridge_disabled"});
+  const url=Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_URL")||"",secret=Deno.env.get("GF_DOCUMENT_BRIDGE_SECRET")||"";
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url)||secret.length<32)return respond(503,{error:"approval_bridge_not_configured"});
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const version=clean(input.expected_version),contract=clean(input.expected_contract);
+  const requestId=clean(input.request_id),requestVersion=clean(input.request_version),attemptId=clean(input.attempt_id),fileId=clean(input.drive_file_id);
+  if(!uuid.test(version)||!uuid.test(requestId)||!uuid.test(attemptId)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(requestVersion)||!Number.isFinite(Date.parse(requestVersion))||!/^[A-Za-z0-9_-]{10,200}$/.test(fileId)||!["未送信","送信済み","契約完了"].includes(contract))return respond(400,{error:"invalid_approval_input"});
+  const base={p_actor_email:email,p_line_receipt_id:id,p_expected_version:version,p_expected_contract:contract,p_request_id:requestId,p_request_version:requestVersion,p_attempt_id:attemptId,p_drive_file_id:fileId};
+  // Prepare the signer before acquiring the durable approval claim.
+  const enc=new TextEncoder();
+  let key;
+  try{key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);}
+  catch{return respond(503,{error:"approval_bridge_not_configured"});}
+  try{
+   const {data:claim,error}=await db.rpc("gf_reception_document_approval_v1",{...base,p_phase:"claim"});
+   if(error){
+    const known=["not_authorized","invalid_reception_id","invalid_approval_input","accepted_receipt_missing","receipt_driver_link_mismatch","staff_receipt_missing","unknown_existing_contract_status","contract_changed_reload","completed_contract_locked","explicit_checks_required","checks_changed_reload","review_sheet_pending","submission_not_available","review_changed","postal_residence_no_upload_required","reset_existing_check_first","attempt_not_verified"];
+    if(known.includes(error.message))return respond(error.message==="not_authorized"?403:409,{error:error.message});
+    return respond(503,{error:"approval_reconciliation_required"});
+   }
+   if(!claim||claim.status!=="approving"||claim.id!==requestId||claim.receipt_id!==id.replace(/^GFL-/,"GF-")||claim.attempt_id!==attemptId||claim.drive_file_id!==fileId||claim.review_version!==version||!claim.request_version||!/^D[0-9]{6}$/.test(claim.driver_id)||!["driver_license","residence_certificate"].includes(claim.document_type))return respond(503,{error:"approval_reconciliation_required"});
+   const payload=JSON.stringify({action:"document_review_approve",issuedAt:Date.now(),nonce:crypto.randomUUID(),review:{receiptId:claim.receipt_id,driverId:claim.driver_id,fileId:claim.drive_file_id,documentType:claim.document_type,status:"submitted",verified:true,requestId:claim.id,attemptId:claim.attempt_id}});
+   const mac=new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(payload)));
+   const signature=btoa(String.fromCharCode(...mac)).split("+").join("-").split("/").join("_").replace(/=+$/,"");
+   const response=await fetch(url+"?gf_document_bridge=approval_v1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({payload,signature}),signal:AbortSignal.timeout(45000)});
+   if(!response.ok)return respond(503,{error:"approval_reconciliation_required"});
+   const saved=await response.json();
+   if(saved.verified!==true||saved.fileId!==fileId)return respond(409,{error:"approval_reconciliation_required"});
+   // Preserve the exact PostgreSQL timestamp, including fractional seconds.
+   const {data:done,error:finishError}=await db.rpc("gf_reception_document_approval_v1",{...base,p_request_version:claim.request_version,p_phase:"finalize"});
+   if(finishError||!done||done.id!==requestId||done.status!=="approved"||!done.review_version||done.sheet_pending!==true)return respond(503,{error:"approval_reconciliation_required"});
+   return respond(200,{request:{id:done.id,status:done.status},確認項目:{免許証確認:done.license_check,住民票確認:done.residence_check},確認保存バージョン:done.review_version,確認スプシ反映待ち:true,契約状況:done.contract_status});
+  }catch{return respond(503,{error:"approval_reconciliation_required"});}
+ }
+
 async function receptionFallbackDetail(db:any,id:string){
  if(!/^GFL-[0-9]+-[A-F0-9]+$/i.test(id))return respond(409,{error:"historical_detail_unavailable"});
  try{
@@ -242,7 +284,8 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
- if(!["db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(!["db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(input.action==="db_approve_document")return directDocumentApprove(db,email,access.role,input);
  if(input.action==="db_request_document")return directDocumentRequest(db,email,access.role,input);
  if(["db_save_checks","db_save_contract","db_receive_postal"].includes(input.action))return directReviewSave(db,email,input);
  if(["save_checks","save_contract","document_review_request","document_review_approve","document_review_again"].includes(input.action)){
