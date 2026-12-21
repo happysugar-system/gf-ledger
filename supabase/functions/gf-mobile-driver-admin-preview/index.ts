@@ -35,10 +35,10 @@ async function sheetsRequest(token:string,spreadsheetId:string,path:string,init:
  if(!response.ok)throw new Error("google_sheets_api_"+response.status);
  return data;
 }
-function profileSheetWriteAllowed(driverId:string){
+async function profileSheetWriteAllowed(db:any,driverId:string){
  if(Deno.env.get("GF_PROFILE_SHEETS_WRITEBACK_ENABLED")!=="true")return false;
- const allow=(Deno.env.get("GF_PROFILE_SHEETS_ALLOWED_DRIVER_IDS")||"").split(",").map(x=>x.trim()).filter(Boolean);
- return allow.length>0&&allow.includes(driverId);
+ const {data,error}=await db.from("gf_driver_profile_sheet_write_allowlist").select("driver_id").eq("driver_id",driverId).eq("enabled",true).maybeSingle();
+ return !error&&!!data;
 }
 async function syncProfileQueueOperation(db:any,operationId:string){
  const {data:item,error:itemError}=await db.from("gf_driver_profile_writeback_queue").select("operation_id,driver_id,payload,before_values,changed_fields,status").eq("operation_id",operationId).maybeSingle();
@@ -47,7 +47,7 @@ async function syncProfileQueueOperation(db:any,operationId:string){
  if(item.status!=="pending")throw new Error("profile_writeback_not_pending");
  const spreadsheetId=Deno.env.get(DRIVER_SHEET_ID_ENV);
  if(!spreadsheetId||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return {status:"pending",operation_id:operationId,reason:"google_sheets_credentials_not_configured"};
- if(!profileSheetWriteAllowed(item.driver_id))throw new Error("profile_writeback_not_allowed");
+ if(!await profileSheetWriteAllowed(db,item.driver_id))throw new Error("profile_writeback_not_allowed");
  const {data:legacy,error:legacyError}=await db.from("gf_driver_master_sheet_sync_queue").select("driver_id").eq("driver_id",item.driver_id).eq("status","pending").maybeSingle();
  if(legacyError||legacy)throw new Error("legacy_contact_sync_pending_or_unavailable");
  const fields=Array.isArray(item.changed_fields)?item.changed_fields:[];
@@ -187,8 +187,8 @@ Deno.serve(async(req)=>{
   }
   if(!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return reply(req,503,{error:"google_service_account_not_configured"});
   if(!Deno.env.get(DRIVER_SHEET_ID_ENV))return reply(req,503,{error:"driver_master_spreadsheet_id_not_configured"});
-  if(!profileSheetWriteAllowed(driver_id))return reply(req,503,{error:"driver_not_allowlisted_for_sheet_writeback"});
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(!await profileSheetWriteAllowed(db,driver_id))return reply(req,503,{error:"driver_not_allowlisted_for_sheet_writeback"});
   const {data,error}=await db.rpc("gf_mobile_driver_profile_patch_enqueue",{p_driver_id:driver_id,p_expected_source_updated_at:expected_source_updated_at,p_patch:patch,p_actor:user.user.id});
   if(error){
    const known=["invalid_payload","driver_not_found","concurrent_update","profile_writeback_pending","invalid_field","field_too_long","invalid_email","invalid_phone","invalid_emergency_phone","duplicate_phone","duplicate_email","name_required","no_changes"];
@@ -210,7 +210,7 @@ Deno.serve(async(req)=>{
   if(!queued)return reply(req,404,{error:"profile_writeback_operation_missing"});
   if(!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return reply(req,503,{error:"google_service_account_not_configured"});
   if(!Deno.env.get(DRIVER_SHEET_ID_ENV))return reply(req,503,{error:"driver_master_spreadsheet_id_not_configured"});
-  if(!profileSheetWriteAllowed(queued.driver_id))return reply(req,503,{error:"driver_not_allowlisted_for_sheet_writeback"});
+  if(!await profileSheetWriteAllowed(db,queued.driver_id))return reply(req,503,{error:"driver_not_allowlisted_for_sheet_writeback"});
   try{return reply(req,200,await syncProfileQueueOperation(db,body.operation_id));}
   catch(e){return reply(req,503,{error:"profile_writeback_retry_failed"});}
  }
