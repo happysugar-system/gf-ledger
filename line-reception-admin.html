@@ -333,7 +333,7 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
       const approve=document.createElement('button');approve.type='button';approve.textContent='確認OK・承認する';approve.disabled=!versionReady||result.approval_enabled!==true||rawContract[check]!=='未確認'||!active.request_version;
       approve.onclick=async()=>{
        if(!current()||approve.disabled||!confirm(label+'を承認しますか？'))return;
-       approve.disabled=true;reviewNote.textContent='承認しています…';
+       approve.disabled=true;again.disabled=true;reviewNote.textContent='承認しています…';
        try{
         const done=await receptionGateway.request('db_approve_document',{...base,request_id:active.id,request_version:active.request_version,attempt_id:active.attempt_id,drive_file_id:active.drive_file_id});
         if(!current())return;
@@ -341,6 +341,19 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
         r.raw={...r.raw,...done.確認項目,確認保存バージョン:done.確認保存バージョン,確認状態取得済み:true,確認スプシ反映待ち:done.確認スプシ反映待ち};showReception(r,true);
        }catch(e){if(current())reviewNote.textContent='承認結果を確認できませんでした。再操作せず受付を開き直してください：'+e.message;}
       };item.append(approve);
+      const again=document.createElement('button');again.type='button';again.textContent='もう一度再提出を依頼する';again.disabled=!versionReady||result.request_enabled!==true||rawContract[check]!=='未確認'||!active.request_version;
+      again.onclick=async()=>{
+       if(!current()||again.disabled)return;
+       const reason=prompt(label+'の再提出理由を入力してください')?.trim();
+       if(!reason||reason.length>1000||!confirm('再提出依頼を登録しますか？'))return;
+       again.disabled=true;approve.disabled=true;reviewNote.textContent='再提出依頼を保存しています…';
+       try{
+        const saved=await receptionGateway.request('db_document_again',{...base,request_id:active.id,request_version:active.request_version,attempt_id:active.attempt_id,drive_file_id:active.drive_file_id,reason});
+        if(!current())return;
+        if(saved.request?.id!==active.id||saved.request?.status!=='requested')throw Error('依頼結果が一致しません');
+        await refresh();
+       }catch(e){if(current())reviewNote.textContent='依頼結果を確認できませんでした。受付を開き直してください：'+e.message;}
+      };item.append(again);
      }
      if(!postal&&!active){
       const reason=document.createElement('textarea');reason.placeholder='再提出理由（本人に表示）';reason.maxLength=1000;reason.setAttribute('aria-label',label+'の再提出理由');
