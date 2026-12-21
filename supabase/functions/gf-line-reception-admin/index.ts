@@ -53,6 +53,45 @@ function col(n:number){let s="";for(n++;n>0;n=Math.floor((n-1)/26))s=String.from
 
 // Read-only recovery list: used only when Sheets is unavailable.
 // Never create or alter staff state, LINE identity, or intake records here.
+
+function fallbackJobFields(job:any){
+ const p=job.intake_payload||{};
+ const date=new Date(job.accepted_at||job.created_at||"");
+ const parts=Number.isFinite(date.getTime())?Object.fromEntries(new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(date).map(part=>[part.type,part.value])):{};
+ const received=parts.year?parts.year+"/"+parts.month+"/"+parts.day+" "+parts.hour+":"+parts.minute+":"+parts.second:"";
+ const fields={
+  氏名:clean(p.name)||"氏名未登録",フリガナ:clean(p.kana),DriverID:clean(job.driver_id),
+  受付日時:received,電話番号:clean(p.phone),契約者メールアドレス:clean(p.email),メールアドレス:clean(p.email),
+  緊急連絡先氏名:clean(p.guarantorName),緊急連絡先電話番号:clean(p.guarantorPhone),緊急連絡先メールアドレス:clean(p.guarantorEmail),
+  所属会社名:clean(p.company),稼働エリア:clean(p.area),納車希望:clean(p.deliveryWish),稼働開始希望:clean(p.startWish),
+  写真フォルダURL:clean(job.drive_folder_url),書類フォルダ:clean(job.drive_folder_url)
+ };
+ const summary=[["納車希望",fields.納車希望],["稼働開始希望",fields.稼働開始希望],["稼働エリア",fields.稼働エリア],["所属会社名",fields.所属会社名],["紹介者",clean(p.referrer)],["フリガナ",fields.フリガナ]].filter(([,v])=>v).map(([label,v])=>label+"："+v).join("\n");
+ return {...fields,受付内容:summary||"車両依頼"};
+}
+// Exact receipt match only. Do not include the sheet-backed 受付番号 field:
+// older clients use that field as their write-enable signal.
+async function receptionFallbackDetail(db:any,id:string){
+ if(!/^GFL-[0-9]+-[A-F0-9]+$/i.test(id))return respond(409,{error:"historical_detail_unavailable"});
+ try{
+  const receipt=id.replace(/^GFL-/,"GF-");
+  const {data:job,error}=await db.from("gf_vehicle_fast_intake_jobs").select("receipt_id,driver_id,intake_payload,accepted_at,created_at,drive_folder_url").eq("receipt_id",receipt).eq("intake_status","accepted").maybeSingle();
+  if(error)throw Error("fallback_job_read_failed");
+  if(!job)return respond(409,{error:"detail_not_found"});
+  let details=fallbackJobFields(job);
+  const driverId=clean(job.driver_id);
+  const {data:app,error:appError}=await db.from("gf_mypage_applications_prod").select("receipt_id,driver_id,contract_status,contract_updated_at").eq("receipt_id",receipt).maybeSingle();
+  if(appError)throw Error("fallback_application_read_failed");
+  if(app&&clean(app.driver_id)!==driverId)return respond(409,{error:"receipt_driver_link_mismatch"});
+  if(/^D[0-9]{6}$/.test(driverId)){
+   const {data:contact,error:contactError}=await db.from("gf_driver_match_master_prod").select("phone_number,email").eq("driver_id",driverId).maybeSingle();
+   if(contactError)throw Error("fallback_contact_read_failed");
+   if(contact)details={...details,電話番号:contact.phone_number||"",契約者メールアドレス:contact.email||"",メールアドレス:contact.email||""};
+  }
+  return respond(200,{詳細:{...details,契約状況:clean(app?.contract_status),契約更新日時:clean(app?.contract_updated_at),詳細取得状態:"supabase_read_only"},source:"supabase_fallback"});
+ }catch(e){console.error("gf_reception_detail_fallback_failed",e instanceof Error?e.message:"unknown");return respond(503,{error:"supabase_reception_detail_unavailable"});}
+}
+
 async function receptionFallbackList(db:any){
  try{
   async function readAll(tableName:string, columns:string, orderKey:string, status?:string){
@@ -87,11 +126,7 @@ async function receptionFallbackList(db:any){
    if(seen.has(id))throw Error("fallback_reception_id_not_unique");
    seen.add(id);
    const row=rows.get(id)||{受付ID:id,受付種別:"車両依頼",ステータス:"未対応"};
-   const p=job.intake_payload||{};
-   rows.set(id,{...row,氏名:clean(p.name)||"氏名未登録",DriverID:clean(job.driver_id),
-    受付日時:job.accepted_at||job.created_at||"",電話番号:clean(p.phone),契約者メールアドレス:clean(p.email),
-    メールアドレス:clean(p.email),写真フォルダURL:clean(job.drive_folder_url),
-    受付内容:"スプシ接続停止中・詳細未確認"});
+   rows.set(id,{...row,...fallbackJobFields(job),詳細取得状態:"supabase_read_only"});
   }
   const driverIds=[...new Set([...rows.values()].map(row=>clean(row.DriverID)).filter(x=>/^D[0-9]{6}$/.test(x)))];
   const contacts=new Map<string,any>();
@@ -247,6 +282,7 @@ Deno.serve(async req=>{
  }
  if(!Deno.env.get("GF_GOOGLE_SERVICE_ACCOUNT_JSON")||!Deno.env.get("GF_LINE_RECEPTION_SHEET_ID")){
   if(input.action==="list")return receptionFallbackList(db);
+  if(input.action==="detail")return receptionFallbackDetail(db,clean(input.receipt_id));
   return respond(503,{error:"sheets_adapter_not_configured"});
  }
  try{
@@ -484,6 +520,9 @@ Deno.serve(async req=>{
    return respond(200,{成功:true,契約状況:desired,マイページ同期:true});
   }
   return respond(400,{error:"invalid_action"});
- }catch(e){const message=e instanceof Error?e.message:"unknown_error";console.error("gf-line-reception-admin",message);if(input.action==="list"&&(message.startsWith("google_sheets_request_failed_403")||message.startsWith("sheets_adapter_not_configured")))return receptionFallbackList(db);return respond(503,{error:message.startsWith("sheets_adapter_not_configured")?"sheets_adapter_not_configured":"sheets_operation_failed"});}
+ }catch(e){const message=e instanceof Error?e.message:"unknown_error";console.error("gf-line-reception-admin",message);if(message.startsWith("google_sheets_request_failed_403")||message.startsWith("sheets_adapter_not_configured")){
+   if(input.action==="list")return receptionFallbackList(db);
+   if(input.action==="detail")return receptionFallbackDetail(db,clean(input.receipt_id));
+  }return respond(503,{error:message.startsWith("sheets_adapter_not_configured")?"sheets_adapter_not_configured":"sheets_operation_failed"});}
 });
 
