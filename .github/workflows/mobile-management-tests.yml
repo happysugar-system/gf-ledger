@@ -30,5 +30,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --no-lock supabase/functions/gf-mobile-driver-admin-preview/index.ts
       - run: node --check < integrations/gas/GF143_DriverProfileWriteback.gs
       - run: node --test mobile-management/vehicle-schema.test.mjs mobile-management/vehicle-reader.test.mjs mobile-management/vehicle-groups.test.mjs mobile-management/vehicle-ui-map.test.mjs mobile-management/vehicle-schedule-rules.test.mjs mobile-management/vehicle-schedule-import-preview.test.mjs mobile-management/vehicle-schedule-view.test.mjs mobile-management/driver-admin-client.test.mjs mobile-management/driver-form-schema.test.mjs mobile-management/mobile-ui-syntax.test.mjs mobile-management/gf143-profile-writeback-contract.test.mjs
