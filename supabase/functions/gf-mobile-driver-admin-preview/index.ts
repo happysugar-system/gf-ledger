@@ -157,6 +157,32 @@ Deno.serve(async(req)=>{
    const missingSnapshotRows=missingSnapshots.map(id=>{const index=rows.findIndex((row:any,rowIndex:number)=>rowIndex>0&&String(row?.[idCol]??"").trim()===id);return {driver_id:id,source_row:index>=0?index+1:null,record:index>=0?Object.fromEntries(headers.map((h:string,col:number)=>[h,rows[index]?.[col]??""])):null};});
    return reply(req,200,{read_only:true,db_driver_count:dbIds.size,sheet_unique_driver_count:sheetIds.size,snapshot_count:snapshotIds.size,missing_in_sheet:missingInSheet,extra_in_sheet:extraInSheet,duplicate_ids:duplicateIds,missing_snapshots:missingSnapshots,missing_snapshot_rows:missingSnapshotRows,matched_ids:[...dbIds].filter(id=>sheetIds.has(id)&&counts.get(id)===1).length});
   }
+  const legacyResults:any[]=[];
+  const {data:legacyItems,error:legacyQueueError}=await db.from("gf_driver_master_sheet_sync_queue").select("driver_id,payload,source_updated_at,attempts").eq("status","pending").lt("attempts",5).order("updated_at",{ascending:true}).limit(10);
+  if(!legacyQueueError&&(legacyItems||[]).length){
+   try{
+    const spreadsheetId=Deno.env.get(DRIVER_SHEET_ID_ENV);
+    if(!spreadsheetId||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))throw new Error("google_sheets_credentials_not_configured");
+    const token=await googleSheetsAccessToken();
+    const read=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodeURIComponent("'ドライバーマスター'!A:AA")+"&majorDimension=ROWS");
+    const rows=read.valueRanges?.[0]?.values||[];
+    const headers=(rows[0]||[]).map((v:unknown)=>String(v??"").trim());
+    const required=["DriverID","氏名","電話番号","契約者メールアドレス","ステータス"];
+    if(required.some(h=>headers.indexOf(h)<0||headers.indexOf(h)!==headers.lastIndexOf(h)))throw new Error("legacy_sheet_headers_invalid");
+    for(const item of legacyItems||[]){
+     try{
+      const matches:number[]=[];for(let i=1;i<rows.length;i++)if(String(rows[i]?.[headers.indexOf("DriverID")]??"").trim()===item.driver_id)matches.push(i+1);
+      if(matches.length!==1)throw new Error(matches.length?"driver_id_duplicated_in_sheet":"driver_id_not_found_in_sheet");
+      const row=rows[matches[0]-1]||{};
+      const equal=required.every(f=>String(row[headers.indexOf(f)]??"").trim()===String(item.payload?.[f]??"").trim());
+      if(!equal)throw new Error("legacy_sheet_value_conflict");
+      const {data:updated,error:updateError}=await db.from("gf_driver_master_sheet_sync_queue").update({status:"synced",synced_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()}).eq("driver_id",item.driver_id).eq("status","pending").eq("source_updated_at",item.source_updated_at).select("driver_id");
+      if(updateError||!updated?.length)throw new Error("legacy_queue_ack_failed");
+      legacyResults.push({driver_id:item.driver_id,status:"synced",verified_existing:true,row_number:matches[0]});
+     }catch(e){const message=String(e instanceof Error?e.message:e).slice(0,180);await db.from("gf_driver_master_sheet_sync_queue").update({attempts:(item.attempts||0)+1,last_error:message,updated_at:new Date().toISOString()}).eq("driver_id",item.driver_id).eq("status","pending").eq("source_updated_at",item.source_updated_at);legacyResults.push({driver_id:item.driver_id,status:"pending",error:message});}
+    }
+   }catch(e){legacyResults.push({status:"deferred",error:String(e instanceof Error?e.message:e).slice(0,180)});}
+  }
   const {data:items,error}=await db.from("gf_driver_profile_writeback_queue").select("operation_id,driver_id,attempts").eq("status","pending").lt("attempts",5).order("created_at",{ascending:true}).limit(10);
   if(error)return reply(req,503,{error:"sync_queue_unavailable"});
   const results=[];
@@ -164,7 +190,7 @@ Deno.serve(async(req)=>{
    try{results.push(await syncProfileQueueOperation(db,item.operation_id));}
    catch(e){const message=String(e instanceof Error?e.message:e).slice(0,180);await db.from("gf_driver_profile_writeback_queue").update({attempts:(item.attempts||0)+1,last_error:message,updated_at:new Date().toISOString()}).eq("operation_id",item.operation_id).eq("status","pending");results.push({operation_id:item.operation_id,status:"pending",error:message});}
   }
-  return reply(req,200,{processed:results.length,results});
+  return reply(req,200,{processed:results.length,results,legacy_processed:legacyResults.length,legacy_results:legacyResults});
  }
  if(req.headers.get("x-gf-cron-secret"))return reply(req,401,{error:"invalid_cron_secret"});
  const authorization=req.headers.get("Authorization")||"";
