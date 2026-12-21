@@ -51,3 +51,34 @@ export async function listDriverContactHistory(options,driverId){
     sheet_sync_error:String(row.sheet_sync_error||'')
   }));
 }
+
+export async function saveDriverProfilePatch(options, original, edits){
+  const {buildDriverProfilePatch}=await import('./driver-form-schema.mjs');
+  const patch=buildDriverProfilePatch(original,edits);
+  const payload=await driverAdminAction({...options,body:{action:'save_profile_patch',...patch}});
+  if(payload.driver_id!==patch.driver_id||!['pending','synced','conflict'].includes(payload.status)||payload.saved_to_supabase!==true||!payload.operation_id)throw new Error('プロフィール保存結果を確認できません');
+  if(payload.status==='synced'&&payload.sheet_synced!==true)throw new Error('スプレッドシート反映結果を確認できません');
+  return {...payload,sheet_sync_status:payload.status==='synced'?'反映済み':payload.status==='conflict'?'競合・要確認':'反映待ち'};
+}
+
+export async function retryDriverProfilePatch(options, operationId){
+  if(!/^[0-9a-f-]{36}$/i.test(String(operationId||'')))throw new Error('保存IDが正しくありません');
+  const payload=await driverAdminAction({...options,body:{action:'retry_profile_patch',operation_id:operationId}});
+  if(!['pending','synced','conflict'].includes(payload.status))throw new Error('再同期結果を確認できません');
+  return payload;
+}
+
+export async function getDriverDetails(options,driverId){
+  if(!/^D\d{6}$/.test(String(driverId||'')))throw new Error('DriverIDが正しくありません');
+  const payload=await driverAdminAction({...options,body:{action:'detail',driver_id:driverId}});
+  if(!payload.driver||payload.driver.DriverID!==driverId)throw new Error('ドライバー詳細の応答形式が不正です');
+  return payload.driver;
+}
+
+export async function previewDriverProfilePatch(options, original, edits){
+  const {buildDriverProfilePatch}=await import('./driver-form-schema.mjs');
+  const patch=buildDriverProfilePatch(original,edits);
+  const result=await driverAdminAction({...options,body:{action:'preview_profile_patch',...patch}});
+  if(result.driver_id!==patch.driver_id||result.preview_only!==true||result.saved!==false||!Array.isArray(result.changed_fields)||result.changed_fields.some(k=>!Object.hasOwn(patch.patch,k)))throw new Error('変更内容の検証結果が不正です');
+  return result;
+}
