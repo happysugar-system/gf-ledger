@@ -91,21 +91,8 @@ async function syncProfileQueueOperation(db:any,operationId:string){
  const actual=verify.valueRanges?.[0]?.values?.[0]||[];
  if(String(actual[idCol]??"").trim()!==item.driver_id)throw new Error("sheet_readback_driver_mismatch");
  for(const field of fields){const column=headers.indexOf(field);if(normSheetValue(field,actual[column])!==normSheetValue(field,payload[field]))throw new Error("sheet_readback_mismatch_"+field);}
- const {data:snapshot,error:snapshotError}=await db.from("gf_driver_master_source_snapshot").select("record").eq("driver_id",item.driver_id).maybeSingle();
- if(snapshotError||!snapshot)throw new Error("snapshot_refresh_failed_after_sheet_write");
- const now=new Date().toISOString();
- const changedPayload=Object.fromEntries(fields.map((field:string)=>[field,payload[field]]));
- const merged={...(snapshot.record||{}),...changedPayload};
- const {error:upsertSnapshotError}=await db.from("gf_driver_master_source_snapshot").update({record:merged,source_updated_at:now,imported_at:now}).eq("driver_id",item.driver_id);
- if(upsertSnapshotError)throw new Error("snapshot_refresh_failed_after_sheet_write");
- const masterPatch:any={synced_at:now};
- if(Object.hasOwn(changedPayload,"氏名")){masterPatch.full_name=payload["氏名"];masterPatch.name_key=String(payload["氏名"]).normalize("NFKC").toLowerCase().replace(/[\\s　]/g,"");}
- if(Object.hasOwn(changedPayload,"電話番号"))masterPatch.phone_number=payload["電話番号"];
- if(Object.hasOwn(changedPayload,"契約者メールアドレス"))masterPatch.email=payload["契約者メールアドレス"];
- const {error:masterUpdateError}=await db.from("gf_driver_match_master_prod").update(masterPatch).eq("driver_id",item.driver_id);
- if(masterUpdateError)throw new Error("driver_search_index_refresh_failed");
- const {data:acked,error:ackError}=await db.rpc("gf_ack_driver_profile_sheet_sync",{p_operation_id:operationId});
- if(ackError||acked!==true)throw new Error("profile_writeback_ack_failed");
+ const {data:acked,error:ackError}=await db.rpc("gf_finalize_driver_profile_sheet_sync",{p_operation_id:operationId});
+ if(ackError||acked!==true)throw new Error("profile_writeback_finalize_failed");
  return {status:"synced",operation_id:operationId,driver_id:item.driver_id,updated_fields:fields.length,updated_cells:updates.length,sheet_synced:true};
 }
 
