@@ -15,6 +15,18 @@ async function official(){
   } catch {return "unavailable"}
 }
 function message(j){
+  if(j.channel==="line"){
+    const event=String(j.event_type).split(":")[0];
+    const notices={
+      "vehicle.progress":"車両の進捗状況が更新されました。",
+      "vehicle.status":"受付状況が更新されました。",
+      "contract.sent":"契約書の送付状況が「送信済み」に更新されました。契約書をご確認ください。",
+      "contract.completed":"契約状況が「契約完了」に更新されました。"
+    };
+    if(Object.prototype.hasOwnProperty.call(notices,event)){
+      return notices[event]+"\n\n受付番号："+j.receipt+"\n\n詳細はマイページよりご確認ください。";
+    }
+  }
   if(j.event_type!=="vehicle.accepted") throw Error("UNSUPPORTED");
   return j.payload.name+"様\n\n車両依頼を受け付けました。\nお申し込みいただきありがとうございます。\n\n受付番号："+j.receipt+
     "\n受付日時："+j.payload.jst+"（日本時間）\n受付状況：受付完了\n\n担当者が内容を確認し、順次ご案内いたします。\n\n今後の進捗状況はマイページよりご確認いただけます。";
@@ -23,9 +35,10 @@ function buildPayload(j){
   const line=j.channel==='line';
 
   const body=message(j);
-  return line ? {to:j.destination,messages:[{type:"flex",altText:subject,contents:{
+  const heading=j.event_type==="vehicle.accepted"?subject:"【GOLDFIRST】状況更新のお知らせ";
+  return line ? {to:j.destination,messages:[{type:"flex",altText:heading,contents:{
     type:"bubble",body:{type:"box",layout:"vertical",spacing:"md",contents:[
-      {type:"text",text:subject,wrap:true,weight:"bold"},
+      {type:"text",text:heading,wrap:true,weight:"bold"},
       {type:"text",text:body,wrap:true,size:"sm"},
       {type:"button",style:"primary",action:{type:"uri",uri:mypage,label:"マイページを開く"}}
     ]}}}]} : {from,to:[j.destination],subject,text:body+"\n\nマイページ\n"+mypage};
