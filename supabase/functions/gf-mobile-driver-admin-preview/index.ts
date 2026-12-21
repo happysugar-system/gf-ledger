@@ -102,6 +102,31 @@ Deno.serve(async(req)=>{
  if(req.headers.get("x-gf-cron-secret") && req.headers.get("x-gf-cron-secret")===Deno.env.get("GF_DRIVER_PROFILE_SYNC_CRON_SECRET")){
   const url=Deno.env.get("SUPABASE_URL")!;
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(body?.action==="audit_driver_master"){
+   const spreadsheetId=Deno.env.get(DRIVER_SHEET_ID_ENV);
+   if(!spreadsheetId||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return reply(req,503,{error:"google_sheets_credentials_not_configured"});
+   const {data:masters,error:masterError}=await db.from("gf_driver_match_master_prod").select("driver_id").order("driver_id").limit(2000);
+   if(masterError)return reply(req,503,{error:"driver_master_read_failed"});
+   const token=await googleSheetsAccessToken();
+   const read=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodeURIComponent("'ドライバーマスター'!A:AA")+"&majorDimension=ROWS");
+   const rows=read.valueRanges?.[0]?.values||[];
+   if(rows.length<2)return reply(req,409,{error:"driver_master_sheet_empty"});
+   const headers=(rows[0]||[]).map((v:unknown)=>String(v??"").trim());
+   const idCol=headers.indexOf("DriverID");
+   if(idCol<0||headers.filter((h:string)=>h==="DriverID").length!==1)return reply(req,409,{error:"driver_id_header_missing_or_duplicated"});
+   const counts=new Map<string,number>();
+   for(let i=1;i<rows.length;i++){const id=String(rows[i]?.[idCol]??"").trim();if(id)counts.set(id,(counts.get(id)||0)+1);}
+   const sheetIds=new Set(counts.keys());
+   const dbIds=new Set((masters||[]).map((x:any)=>String(x.driver_id)));
+   const missingInSheet=[...dbIds].filter(id=>!sheetIds.has(id)).sort();
+   const extraInSheet=[...sheetIds].filter(id=>!dbIds.has(id)).sort();
+   const duplicateIds=[...counts.entries()].filter(([,n])=>n>1).map(([id])=>id).sort();
+   const {data:snapshots,error:snapshotError}=await db.from("gf_driver_master_source_snapshot").select("driver_id").limit(2000);
+   if(snapshotError)return reply(req,503,{error:"snapshot_read_failed"});
+   const snapshotIds=new Set((snapshots||[]).map((x:any)=>String(x.driver_id)));
+   const missingSnapshots=[...dbIds].filter(id=>!snapshotIds.has(id)).sort();
+   return reply(req,200,{read_only:true,db_driver_count:dbIds.size,sheet_unique_driver_count:sheetIds.size,snapshot_count:snapshotIds.size,missing_in_sheet:missingInSheet,extra_in_sheet:extraInSheet,duplicate_ids:duplicateIds,missing_snapshots:missingSnapshots,matched_ids:[...dbIds].filter(id=>sheetIds.has(id)&&counts.get(id)===1).length});
+  }
   const {data:items,error}=await db.from("gf_driver_profile_writeback_queue").select("operation_id,driver_id,attempts").eq("status","pending").lt("attempts",5).order("created_at",{ascending:true}).limit(10);
   if(error)return reply(req,503,{error:"sync_queue_unavailable"});
   const results=[];
