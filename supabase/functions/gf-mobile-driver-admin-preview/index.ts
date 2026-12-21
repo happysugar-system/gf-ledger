@@ -96,7 +96,7 @@ Deno.serve(async(req)=>{
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error}=await db.rpc("gf_mobile_driver_profile_patch_enqueue",{p_driver_id:driver_id,p_expected_source_updated_at:expected_source_updated_at,p_patch:patch,p_actor:user.user.id});
   if(error){
-   const known=["invalid_payload","driver_not_found","concurrent_update","profile_writeback_pending","invalid_field","field_too_long","invalid_email","invalid_phone","invalid_emergency_phone","name_required","no_changes"];
+   const known=["invalid_payload","driver_not_found","concurrent_update","profile_writeback_pending","invalid_field","field_too_long","invalid_email","invalid_phone","invalid_emergency_phone","duplicate_phone","duplicate_email","name_required","no_changes"];
    return reply(req,known.includes(error.message)?409:503,{error:known.includes(error.message)?error.message:"profile_save_failed"});
   }
   return reply(req,200,data);
