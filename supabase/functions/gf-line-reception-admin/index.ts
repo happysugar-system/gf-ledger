@@ -217,6 +217,27 @@ function fallbackJobFields(job:any){
   }catch{return respond(503,{error:"document_review_unavailable"});}
  }
 
+ async function directDocumentAgain(db:any,email:string,role:string,input:any){
+  if(!["owner","staff"].includes(role))return respond(403,{error:"not_authorized"});
+  const id=clean(input.receipt_id);
+  if(!/^GFL-[0-9]{14}-[A-F0-9]{12}$/.test(id))return respond(400,{error:"invalid_reception_id"});
+  if(!RECEPTION_DIRECT_DOCUMENT_REQUEST_ENABLED||!RECEPTION_DIRECT_DOCUMENT_APPROVAL_ENABLED||!directReviewEnabled(id))return respond(409,{error:"direct_document_request_not_enabled"});
+  if(Deno.env.get("GF_DOCUMENT_REVIEW_WRITE_ENABLED")!=="YES"||Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_ENABLED")!=="YES"||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(Deno.env.get("GF_DOCUMENT_APPROVAL_BRIDGE_URL")||"")||(Deno.env.get("GF_DOCUMENT_BRIDGE_SECRET")||"").length<32)return respond(503,{error:"approval_bridge_disabled"});
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const version=clean(input.expected_version),contract=clean(input.expected_contract),requestId=clean(input.request_id),requestVersion=clean(input.request_version),attemptId=clean(input.attempt_id),fileId=clean(input.drive_file_id),reason=clean(input.reason);
+  if(!uuid.test(version)||!uuid.test(requestId)||!uuid.test(attemptId)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(requestVersion)||!Number.isFinite(Date.parse(requestVersion))||!/^[A-Za-z0-9_-]{10,200}$/.test(fileId)||!["未送信","送信済み","契約完了"].includes(contract)||!reason||reason.length>1000)return respond(400,{error:"invalid_document_request"});
+  try{
+   const {data,error}=await db.rpc("gf_reception_document_again_v1",{p_actor_email:email,p_line_receipt_id:id,p_expected_version:version,p_expected_contract:contract,p_request_id:requestId,p_request_version:requestVersion,p_attempt_id:attemptId,p_drive_file_id:fileId,p_reason:reason});
+   if(error){
+    const known=["not_authorized","invalid_reception_id","invalid_document_request","accepted_receipt_missing","receipt_driver_link_mismatch","staff_receipt_missing","unknown_existing_contract_status","contract_changed_reload","completed_contract_locked","explicit_checks_required","checks_changed_reload","review_sheet_pending","submission_not_available","review_changed","postal_residence_no_upload_required","reset_existing_check_first","attempt_not_verified"];
+    const code=known.includes(error.message)?error.message:"direct_document_request_failed";
+    return respond(code==="not_authorized"?403:code==="direct_document_request_failed"?503:409,{error:code});
+   }
+   if(!data||data.id!==requestId||data.status!=="requested")return respond(503,{error:"direct_document_request_failed"});
+   return respond(200,{request:{id:data.id,status:data.status}});
+  }catch{return respond(503,{error:"direct_document_request_failed"});}
+ }
+
 async function receptionFallbackDetail(db:any,id:string){
  if(!/^GFL-[0-9]+-[A-F0-9]+$/i.test(id))return respond(409,{error:"historical_detail_unavailable"});
  try{
@@ -309,7 +330,8 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
- if(!["db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(!["db_document_again","db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(input.action==="db_document_again")return directDocumentAgain(db,email,access.role,input);
  if(input.action==="db_document_review_list")return directDocumentList(db,access.role,input);
  if(input.action==="db_approve_document")return directDocumentApprove(db,email,access.role,input);
  if(input.action==="db_request_document")return directDocumentRequest(db,email,access.role,input);
