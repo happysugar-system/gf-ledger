@@ -19,3 +19,13 @@ assert.equal(validateDriverRecord({氏名:'x'.repeat(101)}).valid, false);
 console.log('GAS driver form parity schema: fields, required rules, normalization, email and length validation OK');
 
 assert.equal(normalizeDriverRecord({'緊急連絡先電話番号':'09000000000'})['緊急連絡先電話番号'],'09000000000');
+
+const {buildDriverProfilePatch}=await import('./driver-form-schema.mjs');
+const original={DriverID:'D000123',snapshot_available:true,source_updated_at:'2026-12-21T00:00:00Z',氏名:'テスト',備考:'既存',所属会社名:'会社'};
+assert.deepEqual(buildDriverProfilePatch(original,{備考:'更新'}).patch,{備考:'更新'});
+assert.deepEqual(buildDriverProfilePatch(original,{備考:''}).patch,{備考:''});
+assert.deepEqual(buildDriverProfilePatch(original,{備考:'既存'}).patch,{});
+assert.throws(()=>buildDriverProfilePatch(original,{氏名:''}),/入力内容/);
+assert.throws(()=>buildDriverProfilePatch(original,{電話番号:'09000000000'}),/編集対象/);
+assert.throws(()=>buildDriverProfilePatch(original,{DriverID:'D000124'}),/編集対象/);
+assert.throws(()=>buildDriverProfilePatch({...original,snapshot_available:false},{備考:'更新'}),/最新/);
