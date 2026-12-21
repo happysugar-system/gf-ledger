@@ -87,3 +87,14 @@ export async function previewDriverProfilePatch(options, original, edits){
   if(result.driver_id!==patch.driver_id||result.preview_only!==true||result.saved!==false||!Array.isArray(result.changed_fields)||result.changed_fields.some(k=>!Object.hasOwn(patch.patch,k)))throw new Error('変更内容の検証結果が不正です');
   return result;
 }
+
+export async function createFullDriver(options, profile){
+  const {validateDriverRecord}=await import('./driver-form-schema.mjs');
+  const checked=validateDriverRecord(profile);
+  if(!checked.valid)throw new Error('入力内容を確認してください: '+checked.errors.map(e=>e.field).join('、'));
+  const phone=checked.value['電話番号'].normalize('NFKC').replace(/[^0-9]/g,'');
+  if(!/^0[0-9]{9,10}$/.test(phone))throw new Error('電話番号はハイフンなしの10桁または11桁で入力してください');
+  const payload=await driverAdminAction({...options,body:{action:'create_full',profile:{...checked.value,'電話番号':phone}}});
+  if(!/^D\\d{6}$/.test(String(payload.driver_id||''))||payload.saved_to_supabase!==true||!payload.operation_id)throw new Error('新規登録の保存結果を確認できません');
+  return payload;
+}
