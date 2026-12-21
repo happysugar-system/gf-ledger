@@ -7,7 +7,7 @@ const corsHeaders=(req:Request)=>{
 
 const PROFILE_FIELDS=["氏名","フリガナ","電話番号","紹介元","所属会社名","稼働エリア","契約者メールアドレス","緊急連絡先氏名","緊急連絡先電話番号","緊急連絡先メールアドレス","備考"];
 const DRIVER_SHEET_ID_ENV="GF_DRIVER_MASTER_SPREADSHEET_ID";
-function b64url(input:Uint8Array|string){const bytes=typeof input==="string"?new TextEncoder().encode(input):input;let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
+function b64url(input:Uint8Array|string){const bytes=typeof input==="string"?new TextEncoder().encode(input):input;let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
 function normSheetValue(field:string,value:unknown){let v=String(value??"").normalize("NFKC").trim();if(field==="電話番号"||field==="緊急連絡先電話番号")v=v.replace(/[^0-9]/g,"");if(field.endsWith("メールアドレス"))v=v.toLowerCase();return v;}
 function colA1(n:number){let out="";while(n>0){const r=(n-1)%26;out=String.fromCharCode(65+r)+out;n=Math.floor((n-1)/26);}return out;}
 async function googleSheetsAccessToken(){
@@ -18,7 +18,7 @@ async function googleSheetsAccessToken(){
  const now=Math.floor(Date.now()/1000);
  const header=b64url(JSON.stringify({alg:"RS256",typ:"JWT"}));
  const claims=b64url(JSON.stringify({iss:sa.client_email,scope:"https://www.googleapis.com/auth/spreadsheets",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600}));
- const pem=sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+ const pem=sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
  const der=Uint8Array.from(atob(pem),c=>c.charCodeAt(0));
  const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
  const signingInput=header+"."+claims;
