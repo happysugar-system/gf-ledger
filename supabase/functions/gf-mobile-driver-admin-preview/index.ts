@@ -36,7 +36,6 @@ async function sheetsRequest(token:string,spreadsheetId:string,path:string,init:
  return data;
 }
 async function profileSheetWriteAllowed(db:any,driverId:string){
- if(Deno.env.get("GF_PROFILE_SHEETS_WRITEBACK_ENABLED")!=="true")return false;
  const {data,error}=await db.from("gf_driver_profile_sheet_write_allowlist").select("driver_id").eq("driver_id",driverId).eq("enabled",true).maybeSingle();
  return !error&&!!data;
 }
