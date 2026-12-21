@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { searchDrivers, listDriverRequests, createVehicleRequest, assignDriverVehicle, saveDriver, listDriverContactHistory } from './driver-admin-client.mjs';
+import { searchDrivers, listDriverRequests, createVehicleRequest, assignDriverVehicle, saveDriver, saveDriverProfilePatch, listDriverContactHistory } from './driver-admin-client.mjs';
 
 const base = {
   apiBase: 'https://example.supabase.co/functions/v1/gf-mobile-driver-admin-preview',
@@ -129,3 +129,17 @@ const previewOptions={...requestOptions,fetchImpl:async(url,options)=>{
 }};
 assert.deepEqual((await previewDriverProfilePatch(previewOptions,profile,{備考:'新'})).changed_fields,['備考']);
 await assert.rejects(()=>previewDriverProfilePatch({...previewOptions,fetchImpl:async()=>({ok:true,status:200,json:async()=>({driver_id:'D000123',preview_only:true,saved:true,changed_fields:['備考']})})},profile,{備考:'新'}),/検証結果/);
+
+const profileOriginal={DriverID:'D000123',snapshot_available:true,source_updated_at:'2026-12-21T00:00:00Z',氏名:'テスト',フリガナ:'テスト',電話番号:'09012345678',紹介元:'旧紹介',所属会社名:'旧会社',稼働エリア:'東京',契約者メールアドレス:'',緊急連絡先氏名:'',緊急連絡先電話番号:'',緊急連絡先メールアドレス:'',備考:'旧'};
+let profileSaveBody;
+const profileSaved=await saveDriverProfilePatch({...requestOptions,fetchImpl:async(url,options)=>{
+  profileSaveBody=JSON.parse(options.body);
+  return {ok:true,status:200,json:async()=>({operation_id:'op-1',driver_id:'D000123',changed_fields:['備考'],status:'pending',saved_to_supabase:true,sheet_synced:false})};
+}},profileOriginal,{備考:'新'});
+assert.equal(profileSaved.sheet_sync_status,'反映待ち');
+assert.equal(profileSaveBody.action,'save_profile_patch');
+assert.deepEqual(profileSaveBody.patch,{備考:'新'});
+assert.equal(profileSaveBody.expected_source_updated_at,profileOriginal.source_updated_at);
+await assert.rejects(()=>saveDriverProfilePatch({...requestOptions,fetchImpl:async()=>({ok:true,status:200,json:async()=>({driver_id:'D000123',status:'synced',saved_to_supabase:true,sheet_synced:true,operation_id:'op-2'})})},profileOriginal,{備考:'新'}),/登録結果/);
+await assert.rejects(()=>saveDriverProfilePatch({...requestOptions,fetchImpl:async()=>({ok:false,status:409,json:async()=>({error:'concurrent_update'})})},profileOriginal,{備考:'新'}),/競合/);
+console.log('Full driver profile patch: minimal changed fields, optimistic version and pending sheet writeback contract OK');
