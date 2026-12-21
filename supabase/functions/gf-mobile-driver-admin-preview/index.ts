@@ -103,6 +103,34 @@ Deno.serve(async(req)=>{
  if(req.headers.get("x-gf-cron-secret") && req.headers.get("x-gf-cron-secret")===Deno.env.get("GF_DRIVER_PROFILE_SYNC_CRON_SECRET")){
   const url=Deno.env.get("SUPABASE_URL")!;
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(body?.action==="audit_legacy_driver_queue"){
+   const driverId=String(body.driver_id||"");
+   if(!/^D[0-9]{6}$/.test(driverId))return reply(req,400,{error:"invalid_driver_id"});
+   const {data:q,error:qe}=await db.from("gf_driver_master_sheet_sync_queue").select("driver_id,payload,source_updated_at,status,attempts").eq("driver_id",driverId).maybeSingle();
+   if(qe)return reply(req,503,{error:"legacy_queue_read_failed"});
+   if(!q)return reply(req,404,{error:"legacy_queue_not_found"});
+   if(q.status!=="pending")return reply(req,409,{error:"legacy_queue_not_pending",status:q.status});
+   const spreadsheetId=Deno.env.get(DRIVER_SHEET_ID_ENV);
+   if(!spreadsheetId||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return reply(req,503,{error:"google_sheets_credentials_not_configured"});
+   const token=await googleSheetsAccessToken();
+   const read=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodeURIComponent("'ドライバーマスター'!A:AA")+"&majorDimension=ROWS");
+   const rows=read.valueRanges?.[0]?.values||[];
+   if(rows.length<2)return reply(req,409,{error:"driver_master_sheet_empty"});
+   const headers=(rows[0]||[]).map((v:unknown)=>String(v??"").trim());
+   const required=["DriverID","氏名","電話番号","契約者メールアドレス","ステータス"];
+   if(required.some(h=>headers.indexOf(h)<0||headers.indexOf(h)!==headers.lastIndexOf(h)))return reply(req,409,{error:"required_header_missing_or_duplicated"});
+   const idCol=headers.indexOf("DriverID");const matches:number[]=[];
+   for(let i=1;i<rows.length;i++)if(String(rows[i]?.[idCol]??"").trim()===driverId)matches.push(i+1);
+   if(matches.length!==1)return reply(req,409,{error:matches.length?"driver_id_duplicated_in_sheet":"driver_id_not_found_in_sheet"});
+   const row=rows[matches[0]-1]||[];const fields=["DriverID","氏名","電話番号","契約者メールアドレス","ステータス"];
+   const actual=Object.fromEntries(fields.map(f=>[f,String(row[headers.indexOf(f)]??"").trim()]));
+   const expected=Object.fromEntries(fields.map(f=>[f,String(q.payload?.[f]??"").trim()]));
+   const matchesPayload=fields.every(f=>actual[f]===expected[f]);
+   const {data:snapshot,error:se}=await db.from("gf_driver_master_source_snapshot").select("record").eq("driver_id",driverId).maybeSingle();
+   if(se)return reply(req,503,{error:"snapshot_read_failed"});
+   const snapshotMatches=!!snapshot&&fields.every(f=>String(snapshot.record?.[f]??"").trim()===expected[f]);
+   return reply(req,200,{read_only:true,driver_id:driverId,row_number:matches[0],queue_status:q.status,source_updated_at:q.source_updated_at,actual,expected,matches_payload:matchesPayload,snapshot_matches_payload:snapshotMatches,write_performed:false});
+  }
   if(body?.action==="audit_driver_master"){
    const spreadsheetId=Deno.env.get(DRIVER_SHEET_ID_ENV);
    if(!spreadsheetId||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return reply(req,503,{error:"google_sheets_credentials_not_configured"});
