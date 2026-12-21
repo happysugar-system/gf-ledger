@@ -40,6 +40,14 @@ export async function saveDriver(options,{driver_id,phone_number,email='',expect
 }
 
 
+export async function saveDriverProfilePatch(options, original, edits){
+  const {buildDriverProfilePatch}=await import('./driver-form-schema.mjs');
+  const patch=buildDriverProfilePatch(original,edits);
+  const payload=await driverAdminAction({...options,body:{action:'save_profile_patch',...patch}});
+  if(payload.driver_id!==patch.driver_id||payload.status!=='pending'||payload.saved_to_supabase!==true||payload.sheet_synced!==false||!payload.operation_id)throw new Error('プロフィール保存キューの登録結果を確認できません');
+  return {...payload,sheet_sync_status:'反映待ち'};
+}
+
 export async function listDriverContactHistory(options,driverId){
   if(!/^D\d{6}$/.test(String(driverId||'')))throw new Error('DriverIDが正しくありません');
   const payload=await driverAdminAction({...options,body:{action:'history',driver_id:driverId}});
