@@ -71,6 +71,48 @@ function fallbackJobFields(job:any){
 }
 // Exact receipt match only. Do not include the sheet-backed 受付番号 field:
 // older clients use that field as their write-enable signal.
+
+ // Staged connection: activate only after the legacy sheet writer and outbound
+ // reconciliation are verified. The explicit server gate also protects old tabs.
+ const RECEPTION_DB_WRITES_ENABLED=false;
+ async function directReviewContext(db:any,id:string){
+  if(!/^GFL-[0-9]+-[A-F0-9]+$/.test(id))return null;
+  const receipt=id.replace(/^GFL-/,"GF-");
+  const {data:job,error:je}=await db.from("gf_vehicle_fast_intake_jobs").select("driver_id").eq("receipt_id",receipt).eq("intake_status","accepted").maybeSingle();
+  if(je)throw Error("direct_job_lookup_failed");
+  if(!job)return null;
+  const {data:app,error:ae}=await db.from("gf_mypage_applications_prod").select("driver_id,contract_status,contract_updated_at").eq("receipt_id",receipt).maybeSingle();
+  const {data:staff,error:se}=await db.from("gf_reception_staff_state").select("line_receipt_id").eq("line_receipt_id",id).maybeSingle();
+  const {data:state,error:re}=await db.from("gf_reception_review_state_v1").select("driver_id,license_check,residence_check,version,sheet_pending").eq("receipt_id",receipt).maybeSingle();
+  if(ae||se||re)throw Error("direct_state_lookup_failed");
+  if(!staff||!app||!clean(job.driver_id)||app.driver_id!==job.driver_id||(state&&state.driver_id!==job.driver_id))return null;
+  return {receipt,app,state};
+ }
+ function directReviewFields(context:any){
+  return {契約状況:clean(context.app.contract_status)||"未送信",契約更新日時:clean(context.app.contract_updated_at),
+   確認保存バージョン:context.state?.version||"",免許証確認:context.state?.license_check||"",住民票確認:context.state?.residence_check||"",
+   確認状態取得済み:!!context.state,確認スプシ反映待ち:!!context.state?.sheet_pending,
+   詳細取得状態:RECEPTION_DB_WRITES_ENABLED?"supabase_direct":"supabase_read_only"};
+ }
+ async function directReviewSave(db:any,email:string,input:any){
+  if(!RECEPTION_DB_WRITES_ENABLED)return respond(409,{error:"direct_review_not_enabled"});
+  const id=clean(input.receipt_id);
+  if(!/^GFL-[0-9]+-[A-F0-9]+$/.test(id))return respond(400,{error:"invalid_reception_id"});
+  const action=input.action==="db_save_checks"?"save_checks":"save_contract";
+  const version=clean(input.expected_version);
+  if(version&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(version))return respond(400,{error:"invalid_review_version"});
+  if(!["未送信","送信済み","契約完了"].includes(clean(input.expected_contract)))return respond(400,{error:"invalid_contract_request"});
+  const checks=input.checks||{};
+  const {data,error}=await db.rpc("gf_reception_apply_review_v1",{p_actor_email:email,p_line_receipt_id:id,p_action:action,p_expected_version:version||null,p_expected_contract:input.expected_contract,p_license:action==="save_checks"?clean(checks["免許証確認"]):null,p_residence:action==="save_checks"?clean(checks["住民票確認"]):null,p_contract:action==="save_contract"?clean(input.contract_status):null});
+  if(error){
+   const known=["not_authorized","invalid_reception_id","accepted_receipt_missing","receipt_driver_link_mismatch","staff_receipt_missing","unknown_existing_contract_status","contract_changed_reload","checks_changed_reload","document_review_active","completed_contract_checks_locked","invalid_check_value","invalid_contract_request","explicit_checks_required","contract_checks_incomplete","completed_contract_locked"];
+   const code=known.includes(error.message)?error.message:"direct_review_save_failed";
+   return respond(code==="not_authorized"?403:code==="direct_review_save_failed"?503:409,{error:code});
+  }
+  if(!data||!data.version)return respond(503,{error:"direct_review_save_failed"});
+  return respond(200,{成功:true,確認項目:{免許証確認:data.license_check,住民票確認:data.residence_check},契約状況:data.contract_status,確認保存バージョン:data.version,確認状態取得済み:true,確認スプシ反映待ち:data.sheet_pending,マイページ同期:action==="save_contract"});
+ }
+
 async function receptionFallbackDetail(db:any,id:string){
  if(!/^GFL-[0-9]+-[A-F0-9]+$/i.test(id))return respond(409,{error:"historical_detail_unavailable"});
  try{
@@ -88,7 +130,10 @@ async function receptionFallbackDetail(db:any,id:string){
    if(contactError)throw Error("fallback_contact_read_failed");
    if(contact)details={...details,電話番号:contact.phone_number||"",契約者メールアドレス:contact.email||"",メールアドレス:contact.email||""};
   }
-  return respond(200,{詳細:{...details,契約状況:clean(app?.contract_status),契約更新日時:clean(app?.contract_updated_at),詳細取得状態:"supabase_read_only"},source:"supabase_fallback"});
+  let direct=null;
+  try{direct=await directReviewContext(db,id);}catch(e){if(RECEPTION_DB_WRITES_ENABLED)throw e;console.error("direct_review_preview_unavailable");}
+  const directFields=direct?directReviewFields(direct):{};
+  return respond(200,{詳細:{...details,契約状況:clean(app?.contract_status),契約更新日時:clean(app?.contract_updated_at),詳細取得状態:"supabase_read_only",...directFields},source:"supabase_fallback"});
  }catch(e){console.error("gf_reception_detail_fallback_failed",e instanceof Error?e.message:"unknown");return respond(503,{error:"supabase_reception_detail_unavailable"});}
 }
 
@@ -159,7 +204,12 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
- if(!["document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(!["document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(input.action==="db_save_checks"||input.action==="db_save_contract")return directReviewSave(db,email,input);
+ if(RECEPTION_DB_WRITES_ENABLED&&["save_checks","save_contract","document_review_request","document_review_approve","document_review_again"].includes(input.action)){
+  try{if(await directReviewContext(db,clean(input.receipt_id)))return respond(409,{error:"direct_review_reload_required"});}
+  catch{return respond(503,{error:"direct_state_lookup_failed"});}
+ }
  if(input.action==="loan_options"){
   const [drivers,vehicles]=await Promise.all([
    db.from("gf_driver_match_master_prod").select("driver_id,full_name,email").order("full_name"),
@@ -341,6 +391,10 @@ Deno.serve(async req=>{
     const {data:contact,error}=await db.from("gf_driver_match_master_prod").select("phone_number,email").eq("driver_id",contactDriver).maybeSingle();
     if(error)return respond(503,{error:"contact_read_failed"});
     if(contact){output["電話番号"]=contact.phone_number||"";output["契約者メールアドレス"]=contact.email||"";}
+   }
+   if(RECEPTION_DB_WRITES_ENABLED){
+    const context=await directReviewContext(db,id);
+    if(context)Object.assign(output,directReviewFields(context),{申込受付番号:output["受付番号"]});
    }
    return respond(200,{詳細:output});
   }
