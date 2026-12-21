@@ -50,6 +50,64 @@ async function writeAccessSheet(token:string,row:number,values:unknown[]){
 
 function table(rows:unknown[][]){const head=(rows[0]||[]).map(clean);return (rows.slice(1)||[]).map((row,i)=>({index:i+2,value:Object.fromEntries(head.map((k,j)=>[k,clean(row[j])]))}));}
 function col(n:number){let s="";for(n++;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;}
+
+// Read-only recovery list: used only when Sheets is unavailable.
+// Never create or alter staff state, LINE identity, or intake records here.
+async function receptionFallbackList(db:any){
+ try{
+  async function readAll(tableName:string, columns:string, orderKey:string, status?:string){
+   const output:any[]=[];
+   for(let offset=0;;offset+=500){
+    let query=db.from(tableName).select(columns).order(orderKey).range(offset,offset+499);
+    if(status)query=query.eq("intake_status",status);
+    const {data,error}=await query;
+    if(error)throw Error("fallback_read_failed");
+    output.push(...(data||[]));
+    if(!data||data.length<500)return output;
+   }
+  }
+  const [states,jobs]=await Promise.all([
+   readAll("gf_reception_staff_state","line_receipt_id,status,assignee,memo,version,sheet_pending,completed_at","line_receipt_id"),
+   readAll("gf_vehicle_fast_intake_jobs","id,receipt_id,driver_id,intake_payload,accepted_at,created_at,drive_folder_url","id","accepted")
+  ]);
+  const isTest=(id:string)=>/^(GF-STAFF-TEST-|GF-API-TEST-|DEMO-)/.test(id);
+  const rows=new Map<string,any>();
+  for(const state of states){
+   const id=clean(state.line_receipt_id);
+   if(!id||isTest(id))continue;
+   rows.set(id,{受付ID:id,受付種別:"車両依頼",氏名:"過去受付（詳細未確認）",受付内容:"スプシ接続停止中・詳細未確認",
+    ステータス:state.status,担当者:state.assignee,対応メモ:state.memo,受付保存バージョン:state.version,
+    完了日時:state.completed_at||"",スプシ反映待ち:state.sheet_pending?"YES":""});
+  }
+  const seen=new Set<string>();
+  for(const job of jobs){
+   const receipt=clean(job.receipt_id);
+   if(!/^GF-[0-9]+-[A-F0-9]+$/i.test(receipt)||isTest(receipt))continue;
+   const id=receipt.replace(/^GF-/,"GFL-");
+   if(seen.has(id))throw Error("fallback_reception_id_not_unique");
+   seen.add(id);
+   const row=rows.get(id)||{受付ID:id,受付種別:"車両依頼",ステータス:"未対応"};
+   const p=job.intake_payload||{};
+   rows.set(id,{...row,氏名:clean(p.name)||"氏名未登録",DriverID:clean(job.driver_id),
+    受付日時:job.accepted_at||job.created_at||"",電話番号:clean(p.phone),契約者メールアドレス:clean(p.email),
+    メールアドレス:clean(p.email),写真フォルダURL:clean(job.drive_folder_url),
+    受付内容:"スプシ接続停止中・詳細未確認"});
+  }
+  const driverIds=[...new Set([...rows.values()].map(row=>clean(row.DriverID)).filter(x=>/^D[0-9]{6}$/.test(x)))];
+  const contacts=new Map<string,any>();
+  for(let offset=0;offset<driverIds.length;offset+=100){
+   const {data,error}=await db.from("gf_driver_match_master_prod").select("driver_id,phone_number,email").in("driver_id",driverIds.slice(offset,offset+100));
+   if(error)throw Error("fallback_contact_read_failed");
+   for(const contact of data||[])contacts.set(contact.driver_id,contact);
+  }
+  const list=[...rows.values()].map(row=>{
+   const contact=contacts.get(clean(row.DriverID));
+   return contact?{...row,電話番号:contact.phone_number||"",契約者メールアドレス:contact.email||"",メールアドレス:contact.email||""}:row;
+  }).sort((a,b)=>clean(b.受付日時).localeCompare(clean(a.受付日時)));
+  return respond(200,{一覧:list,source:"supabase_fallback",warning:"Sheets unavailable; historical details may be incomplete."});
+ }catch(e){console.error("gf_reception_fallback_failed",e instanceof Error?e.message:"unknown");return respond(503,{error:"supabase_reception_list_unavailable"});}
+}
+
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});
  if(req.method!=="POST")return respond(405,{error:"method_not_allowed"});
@@ -187,7 +245,10 @@ Deno.serve(async req=>{
   if(!saved)return respond(409,{error:"reception_changed_reload"});
   return respond(200,{成功:true,受付保存バージョン:version,完了日時:saved.completed_at,スプシ反映待ち:true});
  }
- if(!Deno.env.get("GF_GOOGLE_SERVICE_ACCOUNT_JSON")||!Deno.env.get("GF_LINE_RECEPTION_SHEET_ID"))return respond(503,{error:"sheets_adapter_not_configured"});
+ if(!Deno.env.get("GF_GOOGLE_SERVICE_ACCOUNT_JSON")||!Deno.env.get("GF_LINE_RECEPTION_SHEET_ID")){
+  if(input.action==="list")return receptionFallbackList(db);
+  return respond(503,{error:"sheets_adapter_not_configured"});
+ }
  try{
   const token=await googleToken();
   const sheet=await sheetRequest(token,"'LINE受付管理'!A1:Z");
@@ -210,7 +271,17 @@ Deno.serve(async req=>{
        for(const state of seeded||[])states.set(state.line_receipt_id,state);
      }
    }
+   // Display current verified contact details without rewriting historical intake or contracts.
+   const contacts=new Map<string,any>();
+   const driverIds=[...new Set(rows.map(x=>clean(x.value["DriverID"])).filter(x=>/^D[0-9]{6}$/.test(x)))];
+   for(let offset=0;offset<driverIds.length;offset+=100){
+    const {data:drivers,error}=await db.from("gf_driver_match_master_prod").select("driver_id,phone_number,email").in("driver_id",driverIds.slice(offset,offset+100));
+    if(error)return respond(503,{error:"contact_read_failed"});
+    for(const driver of drivers||[])contacts.set(driver.driver_id,driver);
+   }
    return respond(200,{一覧:rows.map(({value})=>{
+    const contact=contacts.get(clean(value["DriverID"]));
+    if(contact)value={...value,電話番号:contact.phone_number||"",契約者メールアドレス:contact.email||"",メールアドレス:contact.email||""};
     const state=states.get(value["受付ID"]);
     if(!state)return value;
     return {...value,ステータス:state.status,担当者:state.assignee,対応メモ:state.memo,受付保存バージョン:state.version,完了日時:state.completed_at??value["完了日時"],スプシ反映待ち:state.sheet_pending?"YES":""};
@@ -228,6 +299,13 @@ Deno.serve(async req=>{
    if(found.length!==1)return respond(409,{error:found.length?"detail_not_unique":"detail_not_found"});
    const permitted=["受付番号","氏名","フリガナ","電話番号","契約者メールアドレス","緊急連絡先氏名","緊急連絡先電話番号","緊急連絡先メールアドレス","所属会社名","稼働エリア","納車希望","稼働開始希望","既存候補判定","免許証PDF","住民票PDF","書類フォルダ","書類状態","免許証確認","住民票確認","既存ドライバー確認","確認DriverID","契約内容確認","契約状況","契約更新日時"];
    const output=Object.fromEntries(permitted.map(k=>[k,found[0].value[k]||""]));
+   const confirmedDriver=clean(found[0].value["確認DriverID"]),listedDriver=clean(matched[0].value["DriverID"]);
+   const contactDriver=confirmedDriver||listedDriver;
+   if(/^D[0-9]{6}$/.test(contactDriver)&&(!confirmedDriver||!listedDriver||confirmedDriver===listedDriver)){
+    const {data:contact,error}=await db.from("gf_driver_match_master_prod").select("phone_number,email").eq("driver_id",contactDriver).maybeSingle();
+    if(error)return respond(503,{error:"contact_read_failed"});
+    if(contact){output["電話番号"]=contact.phone_number||"";output["契約者メールアドレス"]=contact.email||"";}
+   }
    return respond(200,{詳細:output});
   }
 
@@ -406,5 +484,6 @@ Deno.serve(async req=>{
    return respond(200,{成功:true,契約状況:desired,マイページ同期:true});
   }
   return respond(400,{error:"invalid_action"});
- }catch(e){const message=e instanceof Error?e.message:"unknown_error";console.error("gf-line-reception-admin",message);return respond(503,{error:message.startsWith("sheets_adapter_not_configured")?"sheets_adapter_not_configured":"sheets_operation_failed"});}
+ }catch(e){const message=e instanceof Error?e.message:"unknown_error";console.error("gf-line-reception-admin",message);if(input.action==="list"&&(message.startsWith("google_sheets_request_failed_403")||message.startsWith("sheets_adapter_not_configured")))return receptionFallbackList(db);return respond(503,{error:message.startsWith("sheets_adapter_not_configured")?"sheets_adapter_not_configured":"sheets_operation_failed"});}
 });
+
