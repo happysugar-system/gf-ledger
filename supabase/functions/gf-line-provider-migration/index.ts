@@ -16,13 +16,22 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return reply({error:'Method not allowed'},405);
  try{
  const b=await req.json();
- if(b.action!=='verify_only')return reply({error:'Migration disabled during testing'},403);
+ if(!['verify_only','migrate_test'].includes(b.action))return reply({error:'Migration disabled during testing'},403);
  const [oldId,newId]=await Promise.all([verify(b.old_id_token,'2012058414'),verify(b.new_id_token,'2012019621')]);
  if(!oldId||!newId||oldId===newId)return reply({error:'LINE verification failed'},401);
  const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
  const {data,error}=await db.from('gf_line_auth_role_links').select('subject_id').eq('line_user_id',oldId).eq('role_type','driver').eq('status','active').limit(2);
  if(error)return reply({error:'Unavailable'},503);
+ const {data:current,error:currentError}=await db.from('gf_line_auth_role_links').select('subject_id').eq('line_user_id',newId).eq('role_type','driver').eq('status','active').limit(2);
+ if(currentError)return reply({error:'Unavailable'},503);
+ if(data?.length===0&&current?.length===1&&current[0].subject_id==='D800027')return reply({verified:true,already_migrated:true,migration_enabled:false});
  if(data?.length!==1||data[0].subject_id!=='D800027')return reply({error:'Test account only'},403);
+ if(b.action==='migrate_test'){
+ const {data:ok,error:rpcError}=await db.rpc('gf_line_migrate_verified',{p_old:oldId,p_new:newId});
+ if(rpcError)return reply({error:'Migration unavailable'},503);
+ if(ok!==true)return reply({error:'Migration rejected'},409);
+ return reply({verified:true,migrated:true});
+ }
  return reply({verified:true,migration_enabled:false});
  }catch{return reply({error:'Verification failed'},400);}
 });
