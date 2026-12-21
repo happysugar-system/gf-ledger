@@ -44,9 +44,9 @@ export async function saveDriverProfilePatch(options, original, edits){
   const {buildDriverProfilePatch}=await import('./driver-form-schema.mjs');
   const patch=buildDriverProfilePatch(original,edits);
   const payload=await driverAdminAction({...options,body:{action:'save_profile_patch',...patch}});
-  if(payload.driver_id!==patch.driver_id||!['pending','synced'].includes(payload.status)||payload.saved_to_supabase!==true||!payload.operation_id)throw new Error('プロフィール保存結果を確認できません');
+  if(payload.driver_id!==patch.driver_id||!['pending','synced','conflict'].includes(payload.status)||payload.saved_to_supabase!==true||!payload.operation_id)throw new Error('プロフィール保存結果を確認できません');
   if(payload.status==='synced'&&payload.sheet_synced!==true)throw new Error('スプレッドシート反映結果を確認できません');
-  return {...payload,sheet_sync_status:payload.status==='synced'?'反映済み':'反映待ち'};
+  return {...payload,sheet_sync_status:payload.status==='synced'?'反映済み':payload.status==='conflict'?'競合・要確認':'反映待ち'};
 }
 
 export async function retryDriverProfilePatch(options, operationId){
