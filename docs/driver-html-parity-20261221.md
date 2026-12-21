@@ -35,3 +35,12 @@ License registration uses exactly two images (front/back). The original Gemini O
 The live Supabase `gf_driver_match_master_prod` table currently exposes only DriverID, full_name, name_key, phone_number, driver_status, synced_at, and email. The separate source snapshot contains the remaining GAS fields as JSON, but the current driver save RPC only persists name, phone, and email. The GAS `GF142` writeback worker is explicitly limited to phone/email and a development-only workbook. Therefore the UI must not claim that all ten fields are saved until a full-record writeback path, conflict checks, and reconciliation are implemented and verified.
 
 This branch contains schema parity and automated validation only. No GAS project, production spreadsheet, production data, Supabase schema, deployed Edge Function, Cloudflare production page, or main branch is changed.
+
+## Read-only detail retrieval added
+
+- Added authenticated `detail` action to the preview-only Edge Function `gf-mobile-driver-admin-preview` (deployed version 11; JWT verification remains enabled).
+- The action checks the staff session and reads the matching canonical driver row plus the existing `gf_driver_master_source_snapshot` record. It returns the GAS fields needed by the mobile detail screen, without writing any data.
+- The mobile driver search now loads and displays the snapshot fields in a read-only detail section.
+- Automated driver-client tests cover the authenticated detail request, response validation, and invalid DriverID rejection. GitHub Actions passed after these changes.
+- Production Edge Function `gf-mobile-driver-admin`, Cloudflare production URL, GAS, spreadsheets, and existing driver records were not modified.
+- Database inspection confirmed 195 source-snapshot rows with records and name values. This supports a read-only migration path; it does not establish that all fields can yet be written back.
