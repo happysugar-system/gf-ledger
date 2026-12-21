@@ -74,10 +74,10 @@ function fallbackJobFields(job:any){
 
  // Staged connection: activate only after the legacy sheet writer and outbound
  // reconciliation are verified. The explicit server gate also protects old tabs.
- const RECEPTION_DB_WRITES_ENABLED=false;
+ const RECEPTION_DB_WRITES_ENABLED=true;
  // Pilot scope is explicit by immutable LINE receipt ID, never by driver name.
- // Keep empty until an isolated/test receipt is verified and legacy GAS is reconciled.
- const RECEPTION_DB_WRITE_RECEIPT_IDS=new Set<string>([]);
+ // Confirmed test receipt only. Never expand until legacy GAS deployments are reconciled.
+ const RECEPTION_DB_WRITE_RECEIPT_IDS=new Set<string>(["GFL-20261218113936-F6FFA37D2F98"]);
  function directReviewEnabled(id:string){return /^GFL-[0-9]+-[A-F0-9]+$/.test(id)&&RECEPTION_DB_WRITES_ENABLED&&RECEPTION_DB_WRITE_RECEIPT_IDS.has(id);}
  async function legacyReviewBlocked(db:any,id:string){
   if(directReviewEnabled(id))return true;
