@@ -64,9 +64,9 @@ Deno.serve(async(req)=>{
   if(snapshotError)return reply(req,503,{error:"snapshot_unavailable"});
   const record=snapshot?.record&&typeof snapshot.record==="object"?snapshot.record:{};
   const details={
-   "氏名":master.full_name||record["氏名"]||"",
-   "電話番号":master.phone_number||record["電話番号"]||"",
-   "契約者メールアドレス":master.email||record["契約者メールアドレス"]||"",
+   "氏名":record["氏名"]||master.full_name||"",
+   "電話番号":record["電話番号"]||master.phone_number||"",
+   "契約者メールアドレス":record["契約者メールアドレス"]||master.email||"",
    "DriverID":master.driver_id,
    "ステータス":master.driver_status||record["ステータス"]||"",
    "フリガナ":record["フリガナ"]||"",
