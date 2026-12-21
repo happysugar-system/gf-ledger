@@ -6,6 +6,7 @@ mkdir -p public
 files=(
   vehicle-request.html
   driver-mypage.html
+  driver-mypage-goldfirst.html
   company-mypage/index.html
   accident-management/index.html
   company-mypage/member-apply.html
