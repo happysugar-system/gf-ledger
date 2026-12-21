@@ -95,6 +95,6 @@ export async function createFullDriver(options, profile){
   const phone=checked.value['電話番号'].normalize('NFKC').replace(/[^0-9]/g,'');
   if(!/^0[0-9]{9,10}$/.test(phone))throw new Error('電話番号はハイフンなしの10桁または11桁で入力してください');
   const payload=await driverAdminAction({...options,body:{action:'create_full',profile:{...checked.value,'電話番号':phone}}});
-  if(!/^D\\d{6}$/.test(String(payload.driver_id||''))||payload.saved_to_supabase!==true||!payload.operation_id)throw new Error('新規登録の保存結果を確認できません');
+  if(!/^D\d{6}$.test(String(payload.driver_id||''))||payload.saved_to_supabase!==true||!payload.operation_id)throw new Error('新規登録の保存結果を確認できません');
   return payload;
 }
