@@ -167,7 +167,7 @@ Deno.serve(async(req)=>{
    "緊急連絡先氏名":record["緊急連絡先氏名"]||"",
    "緊急連絡先電話番号":record["緊急連絡先電話番号"]||"",
    "緊急連絡先メールアドレス":record["緊急連絡先メールアドレス"]||"",
-   "備考":record["備考"]||"",
+   "備考":String(record["備考"]||"").split("\n").filter((line:string)=>!/^GF_LINE_REQ:[0-9a-f]{40,80}$/i.test(line.trim())).join("\n").trim(),
    "登録日":record["登録日"]||"",
    "割当車番":record["割当車番"]||"",
    "source_updated_at":snapshot?.source_updated_at||null,
@@ -188,7 +188,16 @@ Deno.serve(async(req)=>{
   if(!Deno.env.get(DRIVER_SHEET_ID_ENV))return reply(req,503,{error:"driver_master_spreadsheet_id_not_configured"});
   const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   if(!await profileSheetWriteAllowed(db,driver_id))return reply(req,503,{error:"driver_not_allowlisted_for_sheet_writeback"});
-  const {data,error}=await db.rpc("gf_mobile_driver_profile_patch_enqueue",{p_driver_id:driver_id,p_expected_source_updated_at:expected_source_updated_at,p_patch:patch,p_actor:user.user.id});
+  const safePatch={...patch};
+  if(Object.hasOwn(safePatch,"備考")){
+   const {data:noteSnapshot,error:noteError}=await db.from("gf_driver_master_source_snapshot").select("record").eq("driver_id",driver_id).maybeSingle();
+   if(noteError||!noteSnapshot)return reply(req,503,{error:"driver_note_snapshot_unavailable"});
+   const existingNote=String(noteSnapshot.record?.["備考"]||"");
+   const protectedIds=existingNote.split("\n").filter((line:string)=>/^GF_LINE_REQ:[0-9a-f]{40,80}$/i.test(line.trim()));
+   const visibleNote=String(safePatch["備考"]||"").split("\n").filter((line:string)=>!/^GF_LINE_REQ:[0-9a-f]{40,80}$/i.test(line.trim()));
+   safePatch["備考"]=[...protectedIds,...visibleNote].filter(Boolean).join("\n");
+  }
+  const {data,error}=await db.rpc("gf_mobile_driver_profile_patch_enqueue",{p_driver_id:driver_id,p_expected_source_updated_at:expected_source_updated_at,p_patch:safePatch,p_actor:user.user.id});
   if(error){
    const known=["invalid_payload","driver_not_found","concurrent_update","profile_writeback_pending","invalid_field","field_too_long","invalid_email","invalid_phone","invalid_emergency_phone","duplicate_phone","duplicate_email","name_required","no_changes"];
    return reply(req,known.includes(error.message)?409:503,{error:known.includes(error.message)?error.message:"profile_save_failed"});
