@@ -9,6 +9,7 @@ export const DRIVER_FIELDS = Object.freeze([
   { key: '稼働エリア', label: '稼働エリア', type: 'text', required: false, maxLength: 100 },
   { key: '契約者メールアドレス', label: '契約者メールアドレス', type: 'email', required: false, maxLength: 254 },
   { key: '緊急連絡先氏名', label: '緊急連絡先氏名', type: 'text', required: false, maxLength: 100 },
+  { key: '緊急連絡先電話番号', label: '緊急連絡先電話番号', type: 'tel', required: false, maxLength: 20 },
   { key: '緊急連絡先メールアドレス', label: '緊急連絡先メールアドレス', type: 'email', required: false, maxLength: 254 },
   { key: '備考', label: '備考', type: 'textarea', required: false, maxLength: 2000 }
 ]);
