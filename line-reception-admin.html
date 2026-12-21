@@ -264,7 +264,7 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
   catch(e){gfChecksNote.textContent='確認項目を保存できませんでした：'+e.message;gfChecksSave.disabled=false}
  };
  const review=document.getElementById('gfDocumentReview'),reviewRows=document.getElementById('gfDocumentReviewRows'),reviewNote=document.getElementById('gfDocumentReviewNote');
- review.classList.toggle('hidden',!sheetDetailReady||directReview||r.受付種別!=='車両依頼');reviewRows.replaceChildren();reviewNote.textContent='';
+ review.classList.toggle('hidden',(!sheetDetailReady&&!directReview)||r.受付種別!=='車両依頼');reviewRows.gfDirectReviewRun=null;reviewRows.replaceChildren();reviewNote.textContent='';
  if(sheetDetailReady&&!directReview&&r.受付種別==='車両依頼'){
   const refreshReview=async()=>{
    reviewNote.textContent='再提出状況を確認しています…';
@@ -306,6 +306,60 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
     reviewNote.textContent='確認OKの書類は、先に確認結果を未確認へ変更・保存してください。';
    }catch(e){if(selectedReception===r)reviewNote.textContent='再提出機能は現在利用できません：'+e.message;}
   };void refreshReview();
+ }
+ if(directReview&&r.受付種別==='車両依頼'){
+  const renderToken={};reviewRows.gfDirectReviewRun=renderToken;
+  const current=()=>selectedReception===r&&reviewRows.gfDirectReviewRun===renderToken;
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const refresh=async()=>{
+   if(!current())return;
+   reviewRows.replaceChildren();reviewNote.textContent='再提出状況を確認しています…';
+   try{
+    const result=await receptionGateway.request('db_document_review_list',{receipt_id:r.受付ID});
+    if(!current())return;
+    const versionReady=uuid.test(reviewVersion||'')&&result.review_version===reviewVersion&&result.contract_status===contractStatus&&rawContract['確認状態取得済み']===true&&!rawContract['確認スプシ反映待ち']&&contractStatus!=='契約完了';
+    reviewNote.textContent=!versionReady?'確認項目の保存・同期後に受付を開き直してください。':result.request_enabled!==true&&result.approval_enabled!==true?'再提出・承認は現在準備中です。状況のみ確認できます。':'確認OKの書類は、先に確認結果を未確認に変更して保存してください。';
+    for(const [type,label,check] of [['driver_license','免許証','免許証確認'],['residence_certificate','住民票','住民票確認']]){
+     const item=document.createElement('div');item.className='item';
+     const title=document.createElement('strong');title.textContent=label;item.append(title);
+     const active=(result.requests||[]).find(x=>x.document_type===type&&['requested','submitted','approving'].includes(x.status));
+     const status=document.createElement('p');
+     const postal=type==='residence_certificate'&&rawContract['住民票提出方法']!=='アップロード';
+     status.textContent=postal?'郵送・提出方法未確認：アップロード依頼はできません。':active?({requested:'再提出依頼中',submitted:'再提出済み・確認待ち',approving:'承認処理中・保存結果の確認待ち'}[active.status]+'：'+active.reason):'再提出依頼なし';
+     item.append(status);
+     const base={receipt_id:r.受付ID,expected_version:reviewVersion,expected_contract:contractStatus};
+     if(!postal&&active?.status==='submitted'&&uuid.test(active.id||'')&&uuid.test(active.attempt_id||'')&&/^[A-Za-z0-9_-]{10,200}$/.test(active.drive_file_id||'')&&active.review_file_url==='https://drive.google.com/file/d/'+active.drive_file_id+'/view'){
+      const link=document.createElement('a');link.href=active.review_file_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='再提出された'+label+'を確認';item.append(link);
+      const approve=document.createElement('button');approve.type='button';approve.textContent='確認OK・承認する';approve.disabled=!versionReady||result.approval_enabled!==true||rawContract[check]!=='未確認'||!active.request_version;
+      approve.onclick=async()=>{
+       if(!current()||approve.disabled||!confirm(label+'を承認しますか？'))return;
+       approve.disabled=true;reviewNote.textContent='承認しています…';
+       try{
+        const done=await receptionGateway.request('db_approve_document',{...base,request_id:active.id,request_version:active.request_version,attempt_id:active.attempt_id,drive_file_id:active.drive_file_id});
+        if(!current())return;
+        if(done.request?.id!==active.id||done.request.status!=='approved'||done.確認項目?.[check]!=='確認OK'||!uuid.test(done.確認保存バージョン||'')||done.契約状況!==contractStatus)throw Error('承認結果が一致しません');
+        r.raw={...r.raw,...done.確認項目,確認保存バージョン:done.確認保存バージョン,確認状態取得済み:true,確認スプシ反映待ち:done.確認スプシ反映待ち};showReception(r,true);
+       }catch(e){if(current())reviewNote.textContent='承認結果を確認できませんでした。再操作せず受付を開き直してください：'+e.message;}
+      };item.append(approve);
+     }
+     if(!postal&&!active){
+      const reason=document.createElement('textarea');reason.placeholder='再提出理由（本人に表示）';reason.maxLength=1000;reason.setAttribute('aria-label',label+'の再提出理由');
+      const button=document.createElement('button');button.type='button';button.textContent=label+'の再提出を依頼';button.disabled=!versionReady||result.request_enabled!==true||rawContract[check]!=='未確認';
+      button.onclick=async()=>{
+       const text=reason.value.trim();if(!current()||button.disabled||!text||text.length>1000||!confirm(label+'の再提出依頼を登録しますか？'))return;
+       button.disabled=true;
+       try{
+        const saved=await receptionGateway.request('db_request_document',{...base,document_type:type,reason:text});
+        if(!current())return;
+        if(!uuid.test(saved.request?.id||'')||saved.request.status!=='requested')throw Error('依頼結果が一致しません');
+        await refresh();
+       }catch(e){if(current())reviewNote.textContent='依頼の保存結果を確認できませんでした。受付を開き直してください：'+e.message;}
+      };item.append(reason,button);
+     }
+     reviewRows.append(item);
+    }
+   }catch(e){if(current())reviewNote.textContent='再提出状況を取得できませんでした：'+e.message;}
+  };void refresh();
  }
  const ready=rawContract['免許証確認']==='確認OK'&&rawContract['住民票確認']==='確認OK';
  contractSelect.disabled=false;
