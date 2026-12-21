@@ -63,3 +63,11 @@ export async function getDriverDetails(options,driverId){
   if(!payload.driver||payload.driver.DriverID!==driverId)throw new Error('ドライバー詳細の応答形式が不正です');
   return payload.driver;
 }
+
+export async function previewDriverProfilePatch(options, original, edits){
+  const {buildDriverProfilePatch}=await import('./driver-form-schema.mjs');
+  const patch=buildDriverProfilePatch(original,edits);
+  const result=await driverAdminAction({...options,body:{action:'preview_profile_patch',...patch}});
+  if(result.driver_id!==patch.driver_id||result.preview_only!==true||result.saved!==false||!Array.isArray(result.changed_fields)||result.changed_fields.some(k=>!Object.hasOwn(patch.patch,k)))throw new Error('変更内容の検証結果が不正です');
+  return result;
+}
