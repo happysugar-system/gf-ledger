@@ -18,7 +18,7 @@ export async function driverAdminAction({apiBase,accessToken,publishableKey,body
   const response=await fetchImpl(apiBase,{method:'POST',headers:{Authorization:'Bearer '+accessToken,...(publishableKey?{apikey:publishableKey}:{}),'Content-Type':'application/json',Accept:'application/json'},cache:'no-store',body:JSON.stringify(body)});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok){
-    const messages={401:'ログインセッションが切れています',403:'スタッフ権限がありません',409:'重複依頼または割当競合です。最新情報を再取得してください',503:'現在この操作は利用できません。安全設定またはサーバー状態を確認してください'};
+    const messages={401:'ログインセッションが切れています',403:'スタッフ権限がありません',409:'重複依頼または割当競合です。最新情報を再取得してください',503:({google_service_account_not_configured:'Googleサービスアカウントが未設定です',driver_master_spreadsheet_id_not_configured:'ドライバーマスターのスプレッドシートIDが未設定です',driver_not_allowlisted_for_sheet_writeback:'このドライバーはスプレッドシート書き込みの許可対象外です',profile_sheet_writeback_not_configured_or_not_allowed:'スプレッドシート同期の安全設定が不足しています'})[payload.error]||'現在この操作は利用できません。安全設定またはサーバー状態を確認してください'};
     throw new Error(messages[response.status]||'処理エラー：'+(payload.error||response.status));
   }
   return payload;
