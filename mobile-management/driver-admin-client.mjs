@@ -108,3 +108,11 @@ export async function uploadDriverLicenseImages({accessToken,publishableKey,driv
   if(!response.ok||payload.ok!==true||payload.status!=='staged')throw new Error('免許証の保存に失敗しました：'+(payload.error||response.status));
   return payload;
 }
+
+export async function getDriverLicenseImages({accessToken,publishableKey,driverId,fetchImpl=fetch}){
+ if(!/^D\\d{6}$/.test(String(driverId||''))||!accessToken)throw new Error('閲覧権限を確認できません');
+ const response=await fetchImpl('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-driver-license-read',{method:'POST',headers:{Authorization:'Bearer '+accessToken,...(publishableKey?{apikey:publishableKey}:{}),'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({driver_id:driverId})});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok||payload.ok!==true||!Array.isArray(payload.documents))throw new Error('免許証を取得できません：'+(payload.error||response.status));
+ return payload.documents;
+}
