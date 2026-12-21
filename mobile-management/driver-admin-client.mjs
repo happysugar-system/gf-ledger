@@ -27,13 +27,18 @@ export async function listDriverRequests(options){const payload=await driverAdmi
 export async function createVehicleRequest(options,driverId){if(!driverId)throw new Error('DriverIDがありません');const payload=await driverAdminAction({...options,body:{action:'request_vehicle',driver_id:driverId}});if(!payload.request_id)throw new Error('依頼IDを取得できません');return payload.request_id;}
 export async function assignDriverVehicle(options,requestId,vehicleId){if(!requestId||!vehicleId)throw new Error('依頼と車両を選択してください');const payload=await driverAdminAction({...options,body:{action:'assign_vehicle',request_id:'M-'+requestId,vehicle_id:vehicleId}});if(payload.status!=='reserved')throw new Error('割当できません：'+(payload.status||'unknown'));return payload;}
 
-export async function saveDriver(options,{driver_id='',full_name,phone_number,email='',expected=null}){
-  if(!String(full_name||'').trim())throw new Error('氏名を入力してください');
-  if(!String(phone_number||'').trim())throw new Error('電話番号を入力してください');
-  const payload=await driverAdminAction({...options,body:{action:'save',driver_id,full_name:String(full_name).trim(),phone_number:String(phone_number).trim(),email:String(email||'').trim(),expected}});
-  if(!payload.driver_id||payload.master_saved!==true)throw new Error('ドライバーマスター保存結果を確認できません');
-  return payload;
+export async function saveDriver(options,{driver_id,phone_number,email='',expected}){
+  if(!/^D\\d{6}$/.test(String(driver_id||'')))throw new Error('既存ドライバーのDriverIDが正しくありません');
+  const phone=String(phone_number||'').normalize('NFKC').replace(/[^0-9]/g,'');
+  const mail=String(email||'').trim();
+  if(!/^0[0-9]{9,10}$/.test(phone))throw new Error('電話番号はハイフンなしの10桁または11桁で入力してください');
+  if(mail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(mail))throw new Error('メールアドレスの形式を確認してください');
+  if(typeof expected!=='string'||!Number.isFinite(Date.parse(expected)))throw new Error('最新情報を再取得してから保存してください');
+  const payload=await driverAdminAction({...options,body:{action:'save',driver_id,phone_number:phone,email:mail,expected}});
+  if(payload.driver_id!==driver_id||payload.queued_for_sheet!==true)throw new Error('連絡先保存・台帳同期キュー登録を確認できません');
+  return {...payload,sheet_sync_status:'反映待ち'};
 }
+
 
 export async function listDriverContactHistory(options,driverId){
   if(!/^D\d{6}$/.test(String(driverId||'')))throw new Error('DriverIDが正しくありません');
