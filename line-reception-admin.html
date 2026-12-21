@@ -224,22 +224,24 @@ let selectedReception=null,gfListScroll=0;function gfCloseReception(){selectedRe
  const folder=value('写真フォルダURL');if(/^https:\/\/drive\.google\.com\//.test(folder)){const a=document.createElement('a');a.href=folder;a.target='_blank';a.rel='noopener noreferrer';a.textContent='写真フォルダを開く';fields.append(a)}
  const contentText=value('受付内容');if(contentText){const block=document.createElement('div');block.className='item';const title=document.createElement('h4');title.textContent='申込内容';block.append(title);const items=contentText.replace(/<br\s*\/?\s*>/gi,'\n').split(/\n|\s+\/\s+/).map(x=>x.trim()).filter(Boolean).filter(x=>!/^照合キー\s*[：:]/.test(x));const order=['納車希望','納車予定','稼働開始希望','稼働エリア'];items.sort((a,b)=>{const rank=x=>{const n=order.findIndex(k=>x.startsWith(k));return n<0?99:n};return rank(a)-rank(b)});for(const item of items){const row=document.createElement('div');row.style.cssText='padding:8px 0;border-bottom:1px solid #e5e7eb;white-space:pre-wrap';row.textContent=item;block.append(row)}fields.append(block)}
 const contract=document.querySelector('#requestContractPanel');contract.classList.toggle('hidden',!/車両依頼/.test(String(r.受付種別||'').replace(/\s/g,'')));const contractStatus=value('契約状況')||'未送信';const contractSelect=document.querySelector('#gfRequestContractStatus');contractSelect.value=['未送信','送信済み','契約完了'].includes(contractStatus)?contractStatus:'未送信';const contractNote=document.querySelector('#gfContractStatusNote'),contractSave=document.querySelector('#gfContractSave');
- const rawContract=r.raw||{},detailReady=detailLoaded&&Object.prototype.hasOwnProperty.call(rawContract,'受付番号');
+ const rawContract=r.raw||{},directReview=detailLoaded&&rawContract['詳細取得状態']==='supabase_direct',sheetDetailReady=detailLoaded&&Object.prototype.hasOwnProperty.call(rawContract,'受付番号'),detailReady=directReview||sheetDetailReady;
+ const reviewVersion=rawContract['確認保存バージョン']||null;
  const gfCheckFields=[['gfLicenseCheck','免許証確認'],['gfResidenceCheck','住民票確認']];
- for(const [element,key] of gfCheckFields){const el=document.getElementById(element);el.value=rawContract[key]||'未確認';el.disabled=!detailReady||contractStatus==='契約完了'}
+ for(const [element,key] of gfCheckFields){const el=document.getElementById(element);if(directReview&&!el.querySelector('option[value=""]'))el.add(new Option('選択してください',''),0);el.value=directReview?(rawContract[key]||''):(rawContract[key]||'未確認');el.disabled=!detailReady||contractStatus==='契約完了'}
  const gfChecksSave=document.getElementById('gfChecksSave'),gfChecksNote=document.getElementById('gfChecksNote');
  gfChecksSave.disabled=!detailReady||contractStatus==='契約完了';
  gfChecksSave.onclick=async()=>{
   if(!detailReady||selectedReception!==r)return;
   const checks=Object.fromEntries(gfCheckFields.map(([element,key])=>[key,document.getElementById(element).value.trim()]));
+  if(directReview&&Object.values(checks).some(v=>!['未確認','確認OK'].includes(v))){alert('免許証・住民票の確認結果をそれぞれ選択してください。');return;}
   if(!confirm('免許証と住民票の確認結果を保存しますか？'))return;
   gfChecksSave.disabled=true;gfChecksNote.textContent='確認項目を保存しています…';
-  try{const result=await receptionGateway.saveChecks(r.受付ID,checks);if(selectedReception!==r)return;r.raw={...r.raw,...(result.確認項目||checks)};showReception(r,true);document.getElementById('gfChecksNote').textContent='確認項目を保存しました。'}
+  try{const result=directReview?await receptionGateway.request('db_save_checks',{receipt_id:r.受付ID,checks,expected_version:reviewVersion,expected_contract:contractStatus}):await receptionGateway.saveChecks(r.受付ID,checks);if(selectedReception!==r)return;r.raw={...r.raw,...(result.確認項目||checks),...(directReview?{確認保存バージョン:result.確認保存バージョン,確認状態取得済み:true,確認スプシ反映待ち:result.確認スプシ反映待ち}:{})};showReception(r,true);document.getElementById('gfChecksNote').textContent=directReview&&result.確認スプシ反映待ち?'確認項目を保存しました。同期待ち。':'確認項目を保存しました。'}
   catch(e){gfChecksNote.textContent='確認項目を保存できませんでした：'+e.message;gfChecksSave.disabled=false}
  };
  const review=document.getElementById('gfDocumentReview'),reviewRows=document.getElementById('gfDocumentReviewRows'),reviewNote=document.getElementById('gfDocumentReviewNote');
- review.classList.toggle('hidden',!detailReady||r.受付種別!=='車両依頼');reviewRows.replaceChildren();reviewNote.textContent='';
- if(detailReady&&r.受付種別==='車両依頼'){
+ review.classList.toggle('hidden',!sheetDetailReady||directReview||r.受付種別!=='車両依頼');reviewRows.replaceChildren();reviewNote.textContent='';
+ if(sheetDetailReady&&!directReview&&r.受付種別==='車両依頼'){
   const refreshReview=async()=>{
    reviewNote.textContent='再提出状況を確認しています…';
    try{
@@ -282,9 +284,9 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
   };void refreshReview();
  }
  const ready=rawContract['免許証確認']==='確認OK'&&rawContract['住民票確認']==='確認OK';
- contractSave.disabled=!detailReady;
- contractNote.textContent=!detailReady?'詳細情報を取得してから保存できます。':'現在の契約状況：'+contractStatus+(ready?'（免許証・住民票確認済み）':'（未送信以外は免許証・住民票の確認が必要）');
- contractSelect.onchange=()=>{contractSave.disabled=!detailReady||contractSelect.value===contractStatus||(contractSelect.value!=='未送信'&&!ready)};
+ contractSave.disabled=!detailReady||(directReview&&(!rawContract['確認状態取得済み']||contractStatus==='契約完了'));
+ contractNote.textContent=!detailReady?(detailLoaded&&rawContract['詳細取得状態']==='supabase_read_only'?'申込情報は確認できます。書類確認・契約更新は接続復旧後に保存できます。':'詳細情報を取得してから保存できます。'):'現在の契約状況：'+contractStatus+(ready?'（免許証・住民票確認済み）':'（未送信以外は免許証・住民票の確認が必要）');
+ contractSelect.onchange=()=>{contractSave.disabled=!detailReady||(directReview&&(!rawContract['確認状態取得済み']||contractStatus==='契約完了'))||contractSelect.value===contractStatus||(contractSelect.value!=='未送信'&&!ready)};
  contractSave.onclick=async()=>{
   if(!detailReady||selectedReception!==r)return;
   const next=contractSelect.value;
@@ -292,9 +294,9 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
   if(!confirm('契約ステータスを「'+next+'」に変更してマイページへ同期しますか？'))return;
   contractSave.disabled=true;contractNote.textContent='契約ステータスを保存・同期しています…';
   try{
-   const result=await receptionGateway.saveContractStatus(r.受付ID,next);
+   const result=directReview?await receptionGateway.request('db_save_contract',{receipt_id:r.受付ID,contract_status:next,expected_version:reviewVersion,expected_contract:contractStatus}):await receptionGateway.saveContractStatus(r.受付ID,next);
    if(selectedReception!==r)return;
-   r.raw['契約状況']=result.契約状況||next;r.契約状況=r.raw['契約状況'];
+   r.raw['契約状況']=result.契約状況||next;r.契約状況=r.raw['契約状況'];if(directReview){r.raw['確認保存バージョン']=result.確認保存バージョン;r.raw['確認スプシ反映待ち']=result.確認スプシ反映待ち;}
    showReception(r,true);
    contractNote.textContent='保存しました。マイページ同期：'+(result.マイページ同期?'完了':'変更なし');
   }catch(e){
