@@ -99,6 +99,19 @@ const reply=(req:Request,status:number,body:unknown)=>new Response(JSON.stringif
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req)});
  if(req.method!=="POST")return reply(req,405,{error:"method_not_allowed"});
+ if(req.headers.get("x-gf-cron-secret") && req.headers.get("x-gf-cron-secret")===Deno.env.get("GF_DRIVER_PROFILE_SYNC_CRON_SECRET")){
+  const url=Deno.env.get("SUPABASE_URL")!;
+  const db=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:items,error}=await db.from("gf_driver_profile_writeback_queue").select("operation_id,driver_id,attempts").eq("status","pending").lt("attempts",5).order("created_at",{ascending:true}).limit(10);
+  if(error)return reply(req,503,{error:"sync_queue_unavailable"});
+  const results=[];
+  for(const item of items||[]){
+   try{results.push(await syncProfileQueueOperation(db,item.operation_id));}
+   catch(e){const message=String(e instanceof Error?e.message:e).slice(0,180);await db.from("gf_driver_profile_writeback_queue").update({attempts:(item.attempts||0)+1,last_error:message,updated_at:new Date().toISOString()}).eq("operation_id",item.operation_id).eq("status","pending");results.push({operation_id:item.operation_id,status:"pending",error:message});}
+  }
+  return reply(req,200,{processed:results.length,results});
+ }
+ if(req.headers.get("x-gf-cron-secret"))return reply(req,401,{error:"invalid_cron_secret"});
  const authorization=req.headers.get("Authorization")||"";
  if(!authorization.startsWith("Bearer "))return reply(req,401,{error:"unauthorized"});
  const url=Deno.env.get("SUPABASE_URL")!;
