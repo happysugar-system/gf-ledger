@@ -38,7 +38,7 @@ async function sheetsRequest(token:string,spreadsheetId:string,path:string,init:
 function profileSheetWriteAllowed(driverId:string){
  if(Deno.env.get("GF_PROFILE_SHEETS_WRITEBACK_ENABLED")!=="true")return false;
  const allow=(Deno.env.get("GF_PROFILE_SHEETS_ALLOWED_DRIVER_IDS")||"").split(",").map(x=>x.trim()).filter(Boolean);
- return allow.length===0||allow.includes(driverId);
+ return allow.length>0&&allow.includes(driverId);
 }
 async function syncProfileQueueOperation(db:any,operationId:string){
  const {data:item,error:itemError}=await db.from("gf_driver_profile_writeback_queue").select("operation_id,driver_id,payload,before_values,changed_fields,status").eq("operation_id",operationId).maybeSingle();
@@ -47,24 +47,25 @@ async function syncProfileQueueOperation(db:any,operationId:string){
  if(item.status!=="pending")throw new Error("profile_writeback_not_pending");
  const spreadsheetId=Deno.env.get(DRIVER_SHEET_ID_ENV);
  if(!spreadsheetId||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return {status:"pending",operation_id:operationId,reason:"google_sheets_credentials_not_configured"};
+ if(!profileSheetWriteAllowed(item.driver_id))throw new Error("profile_writeback_not_allowed");
  const fields=Array.isArray(item.changed_fields)?item.changed_fields:[];
  if(!fields.length||fields.some((k:string)=>!PROFILE_FIELDS.includes(k)))throw new Error("profile_writeback_field_not_allowed");
  const token=await googleSheetsAccessToken();
  const tab="'ドライバーマスター'";
- const encodedRange=encodeURIComponent(tab+"!A1:AA2000");
+ const encodedRange=encodeURIComponent(tab+"!A:AA");
  const read=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodedRange+"&majorDimension=ROWS");
  const rows=read.valueRanges?.[0]?.values||[];
  if(rows.length<2)throw new Error("driver_master_sheet_empty");
  const headers=(rows[0]||[]).map((v:unknown)=>String(v??"").trim());
  const idCol=headers.indexOf("DriverID");
- if(idCol<0)throw new Error("driver_id_header_missing");
+ if(idCol<0||headers.filter((h:string)=>h==="DriverID").length!==1)throw new Error("driver_id_header_missing_or_duplicated");
  const matches:number[]=[];
  for(let i=1;i<rows.length;i++)if(String(rows[i]?.[idCol]??"").trim()===item.driver_id)matches.push(i+1);
  if(matches.length!==1)throw new Error(matches.length===0?"driver_id_not_found_in_sheet":"driver_id_duplicated_in_sheet");
  const rowNumber=matches[0],payload=item.payload||{},before=item.before_values||{},updates:any[]=[];
  for(const field of fields){
   const column=headers.indexOf(field);
-  if(column<0)throw new Error("driver_master_column_missing_"+field);
+  if(column<0||headers.filter((h:string)=>h===field).length!==1)throw new Error("driver_master_column_missing_or_duplicated_"+field);
   if(!Object.hasOwn(payload,field)||!Object.hasOwn(before,field))throw new Error("profile_writeback_audit_value_missing_"+field);
   const current=rows[rowNumber-1]?.[column]??"";
   const oldValue=normSheetValue(field,before[field]),newValue=normSheetValue(field,payload[field]),currentValue=normSheetValue(field,current);
@@ -75,21 +76,23 @@ async function syncProfileQueueOperation(db:any,operationId:string){
   if(currentValue!==newValue)updates.push({range:tab+"!"+colA1(column+1)+rowNumber,majorDimension:"ROWS",values:[[String(payload[field]??"")]]});
  }
  if(updates.length){
-  await sheetsRequest(token,spreadsheetId,"/values:batchUpdate?valueInputOption=RAW",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data:updates})});
+  await sheetsRequest(token,spreadsheetId,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data:updates})});
  }
  const verify=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodeURIComponent(tab+"!A"+rowNumber+":AA"+rowNumber)+"&majorDimension=ROWS");
  const actual=verify.valueRanges?.[0]?.values?.[0]||[];
+ if(String(actual[idCol]??"").trim()!==item.driver_id)throw new Error("sheet_readback_driver_mismatch");
  for(const field of fields){const column=headers.indexOf(field);if(normSheetValue(field,actual[column])!==normSheetValue(field,payload[field]))throw new Error("sheet_readback_mismatch_"+field);}
  const {data:snapshot,error:snapshotError}=await db.from("gf_driver_master_source_snapshot").select("record").eq("driver_id",item.driver_id).maybeSingle();
  if(snapshotError||!snapshot)throw new Error("snapshot_refresh_failed_after_sheet_write");
  const now=new Date().toISOString();
- const merged={...(snapshot.record||{}),...payload};
+ const changedPayload=Object.fromEntries(fields.map((field:string)=>[field,payload[field]]));
+ const merged={...(snapshot.record||{}),...changedPayload};
  const {error:upsertSnapshotError}=await db.from("gf_driver_master_source_snapshot").update({record:merged,source_updated_at:now,imported_at:now}).eq("driver_id",item.driver_id);
  if(upsertSnapshotError)throw new Error("snapshot_refresh_failed_after_sheet_write");
  const masterPatch:any={synced_at:now};
- if(Object.hasOwn(payload,"氏名")){masterPatch.full_name=payload["氏名"];masterPatch.name_key=String(payload["氏名"]).normalize("NFKC").toLowerCase().replace(/[\\s　]/g,"");}
- if(Object.hasOwn(payload,"電話番号"))masterPatch.phone_number=payload["電話番号"];
- if(Object.hasOwn(payload,"契約者メールアドレス"))masterPatch.email=payload["契約者メールアドレス"];
+ if(Object.hasOwn(changedPayload,"氏名")){masterPatch.full_name=payload["氏名"];masterPatch.name_key=String(payload["氏名"]).normalize("NFKC").toLowerCase().replace(/[\\s　]/g,"");}
+ if(Object.hasOwn(changedPayload,"電話番号"))masterPatch.phone_number=payload["電話番号"];
+ if(Object.hasOwn(changedPayload,"契約者メールアドレス"))masterPatch.email=payload["契約者メールアドレス"];
  const {error:masterUpdateError}=await db.from("gf_driver_match_master_prod").update(masterPatch).eq("driver_id",item.driver_id);
  if(masterUpdateError)throw new Error("driver_search_index_refresh_failed");
  const {data:acked,error:ackError}=await db.rpc("gf_ack_driver_profile_sheet_sync",{p_operation_id:operationId});
