@@ -126,6 +126,30 @@ function fallbackJobFields(job:any){
   return respond(200,{成功:true,確認項目:{免許証確認:data.license_check,住民票確認:data.residence_check},契約状況:data.contract_status,確認保存バージョン:data.version,確認状態取得済み:true,確認スプシ反映待ち:data.sheet_pending,マイページ同期:!postal&&action==="save_contract"});
  }
 
+ // Staged API: do not permit a resubmission until the direct approval path is ready.
+ const RECEPTION_DIRECT_DOCUMENT_REQUEST_ENABLED=false;
+ async function directDocumentRequest(db:any,email:string,role:string,input:any){
+  if(!["owner","staff"].includes(role))return respond(403,{error:"not_authorized"});
+  const id=clean(input.receipt_id);
+  if(!/^GFL-[0-9]{14}-[A-F0-9]{12}$/.test(id))return respond(400,{error:"invalid_reception_id"});
+  if(!RECEPTION_DIRECT_DOCUMENT_REQUEST_ENABLED||!directReviewEnabled(id))return respond(409,{error:"direct_document_request_not_enabled"});
+  const version=clean(input.expected_version),contract=clean(input.expected_contract);
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(version))return respond(400,{error:"invalid_review_version"});
+  if(!["未送信","送信済み","契約完了"].includes(contract))return respond(400,{error:"invalid_contract_request"});
+  const type=clean(input.document_type),reason=clean(input.reason);
+  if(!["driver_license","residence_certificate"].includes(type)||!reason||reason.length>1000)return respond(400,{error:"invalid_document_request"});
+  try{
+   const {data,error}=await db.rpc("gf_reception_request_document_v1",{p_actor_email:email,p_line_receipt_id:id,p_expected_version:version,p_expected_contract:contract,p_document_type:type,p_reason:reason});
+   if(error){
+    const known=["not_authorized","invalid_reception_id","invalid_document_request","accepted_receipt_missing","receipt_driver_link_mismatch","staff_receipt_missing","unknown_existing_contract_status","contract_changed_reload","completed_contract_locked","explicit_checks_required","checks_changed_reload","review_sheet_pending","postal_residence_no_upload_required","reset_existing_check_first","document_review_active"];
+    const code=known.includes(error.message)?error.message:"direct_document_request_failed";
+    return respond(code==="not_authorized"?403:code==="direct_document_request_failed"?503:409,{error:code});
+   }
+   if(!data||!data.id||data.status!=="requested")return respond(503,{error:"direct_document_request_failed"});
+   return respond(200,{request:{id:data.id,status:data.status}});
+  }catch{return respond(503,{error:"direct_document_request_failed"});}
+ }
+
 async function receptionFallbackDetail(db:any,id:string){
  if(!/^GFL-[0-9]+-[A-F0-9]+$/i.test(id))return respond(409,{error:"historical_detail_unavailable"});
  try{
@@ -218,7 +242,8 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
- if(!["document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(!["db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(input.action==="db_request_document")return directDocumentRequest(db,email,access.role,input);
  if(["db_save_checks","db_save_contract","db_receive_postal"].includes(input.action))return directReviewSave(db,email,input);
  if(["save_checks","save_contract","document_review_request","document_review_approve","document_review_again"].includes(input.action)){
   try{if(await legacyReviewBlocked(db,clean(input.receipt_id)))return respond(409,{error:"direct_review_reload_required"});}
