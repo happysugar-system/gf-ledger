@@ -20,12 +20,21 @@ async function init(){
   if(!window.liff)throw Error('LINE SDKを読み込めませんでした');
   await liff.init({liffId:DEMO_LIFF_ID});
   verifiedLiff=liff.isLoggedIn();
-  if(!verifiedLiff){status.textContent='LINEログインへ移動します…';const allowed=new URLSearchParams();const current=new URLSearchParams(location.search);for(const key of ['line_first_test','register','mypage','detailReview']){const v=current.get(key);if((key==='line_first_test'&&v==='1')||(key!=='line_first_test'&&v==='driver'))allowed.set(key,v);}liff.login({redirectUri:location.origin+location.pathname+(allowed.size?'?'+allowed.toString():'')});return;}
+  if(!verifiedLiff){status.textContent='LINEログインへ移動します…';const allowed=new URLSearchParams();const current=new URLSearchParams(location.search);if(current.get('migration_test')==='1'||new URLSearchParams((current.get('liff.state')||'').replace(/^\?/,'' )).get('migration_test')==='1')allowed.set('migration_test','1');for(const key of ['line_first_test','register','mypage','detailReview']){const v=current.get(key);if((key==='line_first_test'&&v==='1')||(key!=='line_first_test'&&v==='driver'))allowed.set(key,v);}liff.login({redirectUri:location.origin+location.pathname+(allowed.size?'?'+allowed.toString():'')});return;}
   
   if(!/^https:\/\/[^/]+\.supabase\.co\/functions\/v1\/gf-demo-line-mypage-link$/.test(DEMO_LINK_ENDPOINT)){throw Error('認証接続先が正しくありません');}
   const searchParams=new URLSearchParams(location.search);
   const liffState=searchParams.get('liff.state')||'';
   const stateParams=new URLSearchParams(liffState.startsWith('?')?liffState.slice(1):liffState);
+  if(searchParams.get('migration_test')==='1'||stateParams.get('migration_test')==='1'){
+   status.textContent='LINE移行テスト専用（新LINE：ステップ2）';
+   const panel=document.createElement('section');
+   panel.innerHTML='<p>通常のドライバー情報や紐付けは変更しません。</p><label for="migrationTestCode">テストコード</label><input id="migrationTestCode" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" style="display:block;width:100%;box-sizing:border-box;padding:12px;margin:12px 0"><button id="migrationTestSubmit" type="button">本人確認テストを実行</button><p id="migrationTestOutput" role="status"></p>';
+   status.after(panel);
+   const input=panel.querySelector('input'),button=panel.querySelector('button'),output=panel.querySelector('[role=status]');
+   button.onclick=async()=>{const code=input.value.trim();if(!/^[0-9a-f]{64}$/.test(code)){output.textContent='テストコードを確認してください';return;}button.disabled=true;output.textContent='本人確認中…';try{const token=liff.getIDToken();if(!token)throw Error('LINE認証情報がありません');const response=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-migration-isolated-test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage:'new',code,id_token:token})});const data=await response.json();if(!response.ok||!['old_verified','completed'].includes(data.status))throw Error(data.error||'検証できませんでした');input.value='';output.textContent=data.status==='completed'?'新旧LINEの本人確認テストが完了しました。':'旧LINE認証が完了しました。次は新LINE認証へ進みます。';button.textContent='確認完了';}catch(e){output.textContent=e.message||'通信エラー';button.disabled=false;}};
+   return;
+  }
   const lineFirstTest=searchParams.get('line_first_test')==='1'||stateParams.get('line_first_test')==='1';
   if(lineFirstTest){
    const section=document.getElementById('lineFirstStage');section.hidden=false;status.textContent='LINEログインを確認しました。';
