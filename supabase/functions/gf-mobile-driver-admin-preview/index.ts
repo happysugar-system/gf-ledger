@@ -48,6 +48,8 @@ async function syncProfileQueueOperation(db:any,operationId:string){
  const spreadsheetId=Deno.env.get(DRIVER_SHEET_ID_ENV);
  if(!spreadsheetId||!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))return {status:"pending",operation_id:operationId,reason:"google_sheets_credentials_not_configured"};
  if(!profileSheetWriteAllowed(item.driver_id))throw new Error("profile_writeback_not_allowed");
+ const {data:legacy,error:legacyError}=await db.from("gf_driver_master_sheet_sync_queue").select("driver_id").eq("driver_id",item.driver_id).eq("status","pending").maybeSingle();
+ if(legacyError||legacy)throw new Error("legacy_contact_sync_pending_or_unavailable");
  const fields=Array.isArray(item.changed_fields)?item.changed_fields:[];
  if(!fields.length||fields.some((k:string)=>!PROFILE_FIELDS.includes(k)))throw new Error("profile_writeback_field_not_allowed");
  const token=await googleSheetsAccessToken();
@@ -76,6 +78,13 @@ async function syncProfileQueueOperation(db:any,operationId:string){
   if(currentValue!==newValue)updates.push({range:tab+"!"+colA1(column+1)+rowNumber,majorDimension:"ROWS",values:[[String(payload[field]??"")]]});
  }
  if(updates.length){
+  const fresh=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodeURIComponent(tab+"!A"+rowNumber+":AA"+rowNumber)+"&majorDimension=ROWS");
+  const currentRow=fresh.valueRanges?.[0]?.values?.[0]||[];
+  if(String(currentRow[idCol]??"").trim()!==item.driver_id)throw new Error("sheet_row_moved_before_write");
+  for(const field of fields){
+   const column=headers.indexOf(field);
+   if(normSheetValue(field,currentRow[column])!==normSheetValue(field,rows[rowNumber-1]?.[column]))throw new Error("sheet_changed_before_write");
+  }
   await sheetsRequest(token,spreadsheetId,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data:updates})});
  }
  const verify=await sheetsRequest(token,spreadsheetId,"/values:batchGet?ranges="+encodeURIComponent(tab+"!A"+rowNumber+":AA"+rowNumber)+"&majorDimension=ROWS");
