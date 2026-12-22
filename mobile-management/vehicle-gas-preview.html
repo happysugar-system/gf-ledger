@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja"><head><base target="_top"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+*{box-sizing:border-box}body{font-family:system-ui,'Noto Sans JP',sans-serif;background:#f8fafc;color:#172033;margin:0;font-size:14px}.app{max-width:1080px;margin:auto;padding:18px}h1{font-size:21px;margin:0}h2{font-size:16px;margin:0 0 12px}.muted{color:#64748b;font-size:12px}.panel{background:#fff;border:1px solid #e2e8f0;border-radius:15px;padding:17px;margin:12px 0}.top{display:flex;justify-content:space-between;gap:10px;align-items:center}input,textarea,select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px;background:white;font:inherit}input:disabled,textarea:disabled{background:#f1f5f9;color:#64748b}.search{margin-top:15px}.chips{display:flex;gap:7px;overflow:auto;padding:12px 0;white-space:nowrap}.chip{background:white;color:#334155;border:1px solid #d5dce5;border-radius:30px;padding:7px 12px;cursor:pointer}.chip.active{background:#172033;color:white}.cars{max-height:360px;overflow:auto}.car{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;background:white;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin:7px 0;cursor:pointer;color:inherit}.car.selected{border-color:#2563eb;background:#eff6ff}.car strong{font-size:15px}.small{font-size:12px;color:#64748b;margin-top:4px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field label{display:block;font-size:12px;color:#475569;margin-bottom:5px}.field textarea{min-height:75px}.field.wide{grid-column:1/-1}.tabs{display:flex;gap:6px;overflow:auto;margin:12px 0}.tab{padding:9px 12px;border-radius:9px;border:1px solid #e2e8f0;background:white;white-space:nowrap;cursor:pointer}.tab.active{background:#dbeafe;border-color:#60a5fa}.actions{position:sticky;bottom:0;background:#fff;border-top:1px solid #e2e8f0;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}.save{background:#1769e0;color:white;border:0;border-radius:9px;padding:11px 20px;cursor:pointer;font-weight:700}.save:disabled{opacity:.5}.hidden{display:none!important}.error{color:#b91c1c}.ok{color:#15803d}.notice{background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:10px;margin:10px 0}.count{margin-left:auto}.busy{opacity:.7;pointer-events:none}@media(max-width:640px){.app{padding:9px}.panel{padding:12px}.grid{grid-template-columns:1fr}}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.metric{padding:16px;background:white;border:1px solid #dbe3ed;border-radius:14px;border-left:4px solid #64748b}
+.metric:nth-child(1){border-left-color:#2563eb}.metric:nth-child(2){border-left-color:#ea580c}.metric:nth-child(3){border-left-color:#9333ea}.metric:nth-child(4){border-left-color:#16a34a}
+.metric span{display:block;font-size:12px;color:#64748b}.metric strong{display:block;font-size:27px;margin-top:6px}
+.chip{transition:background .15s}.chip.active{background:#1e40af}.car:hover{border-color:#93c5fd;background:#f8fbff}
+.car .groupTag{font-size:11px;padding:5px 9px;border-radius:7px;background:#eff6ff;color:#1d4ed8}
+@media(max-width:640px){.metrics{grid-template-columns:repeat(2,1fr)}}
+.fileLink{display:inline-block;margin-top:7px;padding:9px 12px;border:1px solid #93c5fd;border-radius:8px;background:#eff6ff;color:#1d4ed8;text-decoration:none;font-weight:650}.fileLink:hover{background:#dbeafe}.scheduleHeading{grid-column:1/-1;margin:12px 0 0;padding:10px;background:#eaf0f7;border-radius:8px}.scheduleColumn{padding:8px;background:#f1f5f9;border-radius:6px;text-align:center}#fields:has(.scheduleHeading){grid-template-columns:repeat(2,minmax(0,1fr))}#fields:has(.scheduleHeading) input{min-width:0}@media(max-width:640px){#fields:has(.scheduleHeading){gap:7px}#fields:has(.scheduleHeading) input{padding:6px;font-size:12px}}.priorityRow{display:flex;align-items:center;gap:8px}.priorityRow .car{flex:1;min-width:0}.priorityControl{width:112px;flex-shrink:0}.priorityControl label{font-size:12px;color:#475569}.priorityControl select{padding:7px;background:#e2f0d9}.priorityControl .small{overflow-wrap:anywhere}</style></head><body><div class="app"><div class="notice" id="previewStatus">スタッフ認証・車両データを確認中…</div><p><a href="./">スタッフ用管理アプリへ戻る</a></p>
+<div class="top"><div><h1>🚗 GOLD FIRST 車両管理</h1><div class="muted">検索・閲覧・編集</div></div><div class="top"><span class="muted"></span><button class="save" id="addVehicleBtn" type="button">＋ 車両追加</button></div></div>
+<div class="metrics">
+<div class="metric"><span>全車両</span><strong id="metricAll">—</strong></div>
+<div class="metric"><span>修理・整備待ち</span><strong id="metricRepair">—</strong></div>
+<div class="metric"><span>名変待ち（人）</span><strong id="metricWait">—</strong></div>
+<div class="metric"><span>通常管理</span><strong id="metricNormal">—</strong></div>
+</div>
+<div class="panel"><div class="tabs"><button class="tab active" id="viewVehicles">車両一覧</button><button class="tab" id="viewWaiting">名変待ち・車両割当</button></div><div id="vehicleListPanel"><input class="search" id="search" placeholder="車番・車体番号・ドライバー名・VehicleIDで検索"><div class="chips" id="groups"></div><div class="chips hidden" id="subgroups"></div><div class="top"><span class="muted">車番の小さい順・数字は先頭一致</span><span class="muted" id="count"></span></div><div class="cars" id="cars">読み込み中…</div></div></div>
+<div class="panel hidden" id="addVehiclePanel"><div class="top"><h2>＋ 新しい車両を登録</h2><button class="chip" type="button" id="cancelVehicleBtn">閉じる ×</button></div><p class="muted">車番または車体番号を入力してください。登録前に重複を確認します。</p><div class="grid">
+<div class="field"><label>管理区分</label><select id="addGroup"></select></div>
+<div class="field"><label>区分/ステータス</label><select id="addStatus"><option>空車</option><option>納車</option><option>貸出中</option><option>返却</option><option>12点検</option><option>整備</option><option>板金</option><option>車検</option><option>代車</option><option>代車余剰</option><option>終了</option></select></div>
+<div class="field"><label>管轄</label><input id="addRegion" placeholder="例：大宮481り"></div>
+<div class="field"><label>車番</label><input id="addPlate" placeholder="例：87-84"></div>
+<div class="field"><label>車体番号</label><input id="addVin" placeholder="例：S321V-0309606"></div>
+<div class="field"><label>車種</label><input id="addModel" placeholder="例：ハイゼット"></div>
+<div class="field"><label>カラー</label><input id="addColor"></div>
+<div class="field"><label>現在使用者</label><input id="addDriver"></div>
+<div class="field wide"><label>備考</label><textarea id="addNotes" rows="3"></textarea></div>
+</div><div class="actions"><span class="muted" id="addVehicleMessage">画面確認用（保存なし）</span><button class="save" type="button" id="submitVehicleBtn">重複確認して登録</button></div></div>
+<div class="panel hidden" id="waitingPanel"><h2>名変待ち・車両割当</h2><p class="muted">車両を割り当てると一覧から外れ、履歴に残ります。</p><div id="waitingList">読み込み中…</div><h2 style="margin-top:22px">割当・依頼取消・復活履歴（直近200件）</h2><div id="waitingHistory"></div></div><div class="panel hidden" id="detail"><div class="top"><div><h2>車両詳細・編集</h2><div class="muted" id="detailTitle"></div></div><button class="chip" id="close">閉じる ×</button></div><div id="groupArea"></div><div class="tabs" id="tabs"></div><div class="grid" id="fields"></div><div class="actions"><span id="message" class="muted"></span><button class="save" id="save">変更を保存</button></div></div>
+<div class="muted">※ 表示順だけ変更し、スプレッドシートの行順は動かしません。</div>
+</div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script><script type="module">
+
+import {VEHICLE_HEADERS} from "./vehicle-schema.mjs";
+const START_ROW=0;
+let waitingData={waiting:[],history:[],cars:[]};
+const $=id=>document.getElementById(id);
+const MANAGEMENT_GROUPS = ['通常管理','名変済み・納車待ち','返却予定','板金','12点検','修理','代車','200積','余剰','新規車両','他県NO','他社レンタル','軽冷蔵','トラック&1tバン','一時抹消・廃車','売却','買取完済'];
+const VEHICLE_STATUSES = ['空車','納車','貸出中','返却','12点検','整備','板金','車検','代車','代車余剰','終了'];
+function getManagementGroups(){return [...new Set([...MANAGEMENT_GROUPS,...groups,...cars.map(c=>c.group)].map(v=>String(v??'').trim()).filter(Boolean))];}
+function makeSelect(options,f){
+ const input=document.createElement('select');
+ const current=String(f.value??'');
+ const edited=String(f.edit??current);
+ [...new Set(['',...options,current,edited])].forEach(v=>{
+  const o=document.createElement('option');o.value=v;o.textContent=v||'未設定';input.append(o);
+ });
+ return input;
+}
+let cars=[],groups=[],selectedSubgroup='すべて',selectedGroup='すべて',selected=null,activeSection='基本情報',busy=false,hasGroup=false;
+const norm=s=>String(s||'').normalize('NFKC').replace(/[^0-9]/g,'');
+const plain=s=>String(s||'').normalize('NFKC').toLowerCase();
+const plateNum=s=>Number(norm(s)||'999999999');
+const SECTIONS = [
+ ['管理メモ',['管理区分備考']],
+ ['基本情報',['VehicleID','区分/ステータス','管轄','車番','車体番号','車種','カラー','所在地','稼働拠点','駆動']],
+ ['使用者・連絡先',['現在使用者','使用者備考','DriverID','前使用者','前々使用者','フリガナ','電話番号','紹介元','所属会社名','稼働エリア','契約者メールアドレス','緊急連絡先氏名','緊急連絡先メールアドレス','ドライバーステータス','ドライバー備考']],
+ ['車両・備品・保険',['所有者','スペア','カギNo.','タイヤサイズ','走行距離(km)','仕入れ値','GPS番号','GPS有無','仕入れ日/会場','保険会社','免責']],
+ ['予定・実績',['メモ','代車メモ','納車予定日','返却予定日','代車予定日','代車返却予定日','12点検予定日','車検予定日','名変予定日','引渡し','返却日','12点検終了日','鈑金実施日','代車開始日','代車貸出先','代車貸出エリア','代車貸出備考','代車返却日','板金予定日','整備予定日','返却/12点検_備考','予定反映状況','車検満了日','名義変更日','返却']],
+ ['書類・備考',['備考','車両画像','車両フォルダ','フォルダ備考','更新日時','📄 最新車両書類','📁 車両書類フォルダ','ドライバ-氏名','車検証コピ-積む','車両書類確認状況']]
+];
+
+const project='https://tgxrnrqxafytyqfwwsag.supabase.co',key='sb_publishable_Xu-kPNJqnHFGoGb9rI5SVg_h1B2f-dW';
+const client=window.supabase?.createClient(project,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+let ledger=[], waitingPayload;
+async function auth(){
+ if(!client)throw Error('認証ライブラリを読み込めません');
+ const {data:{session}}=await client.auth.getSession();if(!session?.access_token)throw Error('スタッフ用管理アプリからログインしてください');
+ const {data,error}=await client.rpc('gf_staff_access_self');if(error||!data?.[0]?.access_granted)throw Error('スタッフ権限がありません');
+ return session.access_token;
+}
+async function read(name,token){
+ const res=await fetch(project+'/functions/v1/'+name,{headers:{Authorization:'Bearer '+token,apikey:key,Accept:'application/json'},cache:'no-store'});
+ if(!res.ok)throw Error('取得できません（'+res.status+'）');return res.json();
+}
+function str(v){return String(v??'')}
+function summary(v){return {id:str(v.VehicleID),plate:str(v['車番']),vin:str(v['車体番号']),region:str(v['管轄']),driver:str(v['現在使用者']),mileage:str(v['走行距離(km)']),status:str(v['区分/ステータス']),priority:str(v['代車優先順位']),group:str(v['管理区分'])||'通常管理',subgroup:str(v['代車内区分'])}}
+function detail(id){
+ const v=ledger.find(x=>x.VehicleID===id);if(!v)throw Error('車両が見つかりません');
+ const used=new Set(),fields=[];function push(k,section){if(used.has(k))return;used.add(k);const raw=str(v[k]);let url='';if(/フォルダ|書類|車両画像/.test(k)&&/^https:\/\/(drive|docs)\.google\.com\//i.test(raw))url=raw;fields.push({key:k,col:k,name:k,rawName:k,section,value:raw,readonly:true,url})}
+ push('管理区分','管理');for(const [section,keys] of SECTIONS)for(const k of keys)if(VEHICLE_HEADERS.includes(k)||ledger.some(row=>Object.hasOwn(row,k)))push(k,section);
+ for(const k of VEHICLE_HEADERS)if(!used.has(k))push(k,'その他');
+ return {...summary(v),fields};
+}
+async function loadData(){
+ const token=await auth();
+ const all=[], ids=new Set(), cursors=new Set();let cursor=null;
+ for(let i=0;i<100;i++){
+  const result=await read('gf-mobile-vehicles-read?limit=100'+(cursor?'&cursor='+encodeURIComponent(cursor):''),token);
+  if(!Array.isArray(result.vehicles))throw Error('車両データの形式が不正です');
+  for(const row of result.vehicles){if(!row.vehicle_id||ids.has(row.vehicle_id))throw Error('車両ID重複');ids.add(row.vehicle_id);all.push({...row.vehicle_data,VehicleID:row.vehicle_id,'車番':row.vehicle_number??row.vehicle_data?.['車番']??'','更新日時':row.updated_at??''})}
+  if(!result.nextCursor){ledger=all;break;}
+  if(cursors.has(result.nextCursor)||i===99)throw Error('車両一覧を取得できません');cursor=result.nextCursor;cursors.add(cursor)
+ }
+ try{const linkData=await read('gf-mobile-vehicle-links-read',token);const map=new Map((linkData.items||[]).map(v=>[v.vehicle_id,v.links]));ledger=ledger.map(v=>({...v,...Object.fromEntries(Object.entries(map.get(v.VehicleID)||{}).filter(([k,value])=>value&&['車両フォルダ','📄 最新車両書類','📁 車両書類フォルダ'].includes(k)))}));}catch(e){console.warn('書類リンクの取得に失敗',e)}
+ try{waitingPayload=await read('gf-mobile-namechange-read',token);}catch(e){waitingPayload=null;$('waitingList').textContent='名変待ちを取得できません';}
+ $('previewStatus').textContent='画面確認用：実データを表示しています。登録・変更・割当はまだ行いません。';
+ return {cars:ledger.map(summary),groups:MANAGEMENT_GROUPS,hasGroup:true}
+}
+function waitingView(){
+ if(!waitingPayload)throw Error('名変待ちを取得できません');
+ const waiting=(waitingPayload.items||[]).filter(p=>!p['ステータス']||p['ステータス']==='名変待ち').map(p=>({sourceRow:str(p['受付ID']),name:str(p['氏名']),company:str(p['所属会社名']),base:str(p['稼働エリア']),memo:str(p['備考']),progress:str(p['ステータス'])}));
+ const history=(waitingPayload.history||[]).map(h=>({sourceRow:h.request_id,name:h.name,plate:h.vehicle_number,action:h.action,time:h.created_at?new Date(h.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):''}));
+ return {waiting,history,cars:ledger.map(summary).filter(v=>v.status==='空車'),restorable:[]}
+}
+async function adapter(name,args){
+ switch(name){
+ case 'GF_一覧取得':return loadData();
+ case 'GF_詳細取得':return detail(args[0]);
+ case 'GF_名変待ち一覧取得':return waitingView();
+ default:throw Error('画面確認用のため、この操作では保存しません');
+ }
+}
+function api(name,args,ok,fail){adapter(name,args).then(ok).catch(e=>{setMessage(e.message||String(e),true);$('previewStatus').textContent=e.message||String(e);if(fail)fail(e);});}
+function setMessage(s,err=false){$('message').textContent=s;$('message').className=err?'error':'ok'}
+function btn(label,active,fn,cls='chip'){const b=document.createElement('button');b.className=cls+(active?' active':'');b.textContent=label;b.onclick=fn;return b}
+function renderDashboard(){
+ const counts={};cars.forEach(c=>counts[c.group]=(counts[c.group]||0)+1);
+ const all=$('metricAll'),repair=$('metricRepair'),wait=$('metricWait'),normal=$('metricNormal');
+ all.textContent=cars.length;repair.textContent=(counts['板金']||0)+(counts['12点検']||0)+(counts['修理']||0);
+ normal.textContent=counts['通常管理']||0;
+ wait.textContent=waitingPayload?waitingData.waiting.length:'—';
+}
+function renderGroups(){
+ const wrap=$('groups');wrap.replaceChildren();
+ ['すべて','空車','代車余剰',...getManagementGroups().filter(g=>!['通常管理','空車','代車余剰'].includes(g))].forEach(g=>wrap.append(btn(g,g===selectedGroup,()=>{selectedGroup=g;selectedSubgroup='すべて';renderGroups();renderCars()})));
+ const sub=$('subgroups');sub.replaceChildren();sub.classList.toggle('hidden',selectedGroup!=='代車');
+ if(selectedGroup==='代車'){['すべて','200積','その他の代車'].forEach(v=>{const b=btn(v,v===selectedSubgroup,()=>{selectedSubgroup=v;renderGroups();renderCars()});b.disabled=v!=='すべて';sub.append(b)});const hint=document.createElement('span');hint.className='muted';hint.textContent='200積内訳は連携確認中';sub.append(hint)}
+}
+function renderCars(){renderDashboard();const q=$('search').value.trim(),dq=norm(q),digitSearch=/^[0-9０-９\s\-ー－]+$/.test(q);const list=cars.filter(c=>(selectedGroup==='すべて'||(['空車','代車余剰'].includes(selectedGroup)?String(c.status||'').trim()===selectedGroup:c.group===selectedGroup))&&(selectedGroup!=='代車'||selectedSubgroup==='すべて'||(selectedSubgroup==='200積'?c.subgroup==='200積':c.subgroup!=='200積'))&&(!q||(digitSearch?norm(c.plate).startsWith(dq):[c.driver,c.region,c.plate,c.vin,c.id].some(v=>plain(v).includes(plain(q)))))).sort((a,b)=>plateNum(a.plate)-plateNum(b.plate)||a.plate.localeCompare(b.plate,'ja'));$('count').textContent=list.length+'台';$('cars').replaceChildren();if(!list.length){$('cars').textContent='該当する車両がありません';return}list.forEach(c=>{const b=document.createElement('button');b.className='car'+(selected&&selected.id===c.id?' selected':'');const left=document.createElement('div');const strong=document.createElement('strong');strong.textContent=c.plate?[c.region,c.plate].filter(Boolean).join(' '):(c.vin||'車番・車体番号未登録');const sub=document.createElement('div');sub.className='small';sub.textContent=[c.subgroup?'代車 ＞ '+c.subgroup:'',c.driver,c.status,c.id].filter(Boolean).join(' ・ ');const mileage=document.createElement('div');mileage.className='small';const km=String(c.mileage??'').trim();mileage.textContent='🚗 走行距離：'+(km?(Number(km.replace(/[,，\s]/g,''))>=0&&Number.isFinite(Number(km.replace(/[,，\s]/g,'')))?Number(km.replace(/[,，\s]/g,'')).toLocaleString('ja-JP'):km)+' km':'未登録');left.append(strong,sub,mileage);const right=document.createElement('span');right.className='groupTag';right.textContent=String(c.group||'').trim()||'未設定';b.append(left,right);b.onclick=()=>openCar(c.id);if(String(c.status||'').trim()==='代車余剰'){const line=document.createElement('div');line.className='priorityRow';const control=document.createElement('div');control.className='priorityControl';const label=document.createElement('label');label.textContent='優先順位';const sel=document.createElement('select');for(const v of ['','1','2','3']){const o=document.createElement('option');o.value=v;o.textContent=v?'優先 '+v:'指定なし';sel.append(o)}sel.value=String(c.priority||'');const msg=document.createElement('div');msg.className='small';sel.disabled=true;control.append(label,sel,msg);line.append(b,control);$('cars').append(line)}else $('cars').append(b)})}
+function openCar(id){setMessage('読み込み中…');api('GF_詳細取得',[id],data=>{selected=data;activeSection='基本情報';$('detail').classList.remove('hidden');$('detailTitle').textContent=[data.plate?[data.region,data.plate].filter(Boolean).join(' '):(data.vin||'車番・車体番号未登録'),data.id].filter(Boolean).join(' ・ ');renderDetail();renderCars();setMessage('');$('detail').scrollIntoView({behavior:'smooth',block:'start'})})}
+function renderDetail(){if(!selected)return;const sections=[...new Set(selected.fields.map(f=>f.section).filter(x=>x!=='管理'))];$('tabs').replaceChildren();sections.forEach(s=>$('tabs').append(btn(s,s===activeSection,()=>{activeSection=s;renderDetail()},'tab')));const group=$('groupArea');group.replaceChildren();if(!hasGroup){const d=document.createElement('div');d.className='notice';d.textContent='「管理区分」列が未作成です。スタンドアロンGASの GF_管理区分列を追加する を一度だけ実行してください。';group.append(d)}else{const f=selected.fields.find(x=>x.section==='管理');if(f)group.append(makeField(f))}const fieldArea=$('fields');fieldArea.replaceChildren();if(activeSection==='予定・実績'){renderScheduleFields(fieldArea)}else{selected.fields.filter(f=>f.section===activeSection).forEach(f=>fieldArea.append(makeField(f)))}}
+
+function renderScheduleFields(area){
+ const fields=selected.fields.filter(f=>f.section==='予定・実績'),used=new Set();
+ function heading(text){const el=document.createElement('h2');el.className='scheduleHeading';el.textContent=text;area.append(el);}
+ function field(raw,label,wide=false){
+  const matches=fields.filter(f=>f.rawName===raw);
+  if(matches.length!==1){const el=document.createElement('div');el.className='field'+(wide?' wide':'');el.textContent=label+'（'+(matches.length?'列重複':'列未設定')+'）';area.append(el);return;}
+  const f=matches[0];used.add(f);const el=makeField(f);el.querySelector('label').textContent=label;el.classList.toggle('wide',wide);area.append(el);
+ }
+ function pair(a,b){field(...a);field(...b);}
+ function columns(){for(const t of ['予定','実績']){const el=document.createElement('strong');el.className='scheduleColumn';el.textContent=t;area.append(el);}}
+ heading('予定・実績');columns();
+ pair(['返却予定日','返却予定日'],['返却日','返却日']);
+ pair(['12点検予定日','12点検予定日'],['12点検終了日','12点検終了日']);
+ pair(['板金予定日','鈑金予定日'],['鈑金実施日','鈑金実施日']);
+ pair(['名変予定日','名変予定日'],['名義変更日','名変日']);
+ pair(['納車予定日','納車予定日'],['引渡し','納車日']);
+ field('メモ','メモ',true);
+ heading('代車');columns();
+ pair(['代車予定日','代車貸出予定日'],['代車開始日','代車貸出日']);
+ pair(['代車返却予定日','代車返却予定日'],['代車返却日','代車返却日']);
+ field('代車メモ','代車メモ',true);
+ heading('車検');pair(['車検予定日','車検予定日'],['車検満了日','車検満了日']);
+ const rest=fields.filter(f=>!used.has(f));if(rest.length){heading('その他・過去データ');rest.forEach(f=>area.append(makeField(f)));}
+}
+
+function isDateField(name){
+  const n = String(name || '').trim();
+  return /(?:予定日|満了日|変更日|開始日|返却日|実施日|終了日|貸出日)$/.test(n)
+    || ['引渡し','返却日'].includes(n);
+}
+function toISODate(v){
+ const s=String(v||'').trim();if(!s)return '';
+ let m=s.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})/);
+ if(!m){m=s.match(/^R(\d{1,2})[.\/年](\d{1,2})[.\/月](\d{1,2})/i);if(m)m=[null,String(Number(m[1])+2018),m[2],m[3]]}
+ if(!m)return '';
+ const y=+m[1],mo=+m[2],d=+m[3],dt=new Date(y,mo-1,d);
+ return dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d?[y,String(mo).padStart(2,'0'),String(d).padStart(2,'0')].join('-'):'';
+}
+function makeField(f){const wrap=document.createElement('div');wrap.className='field'+(/備考|メモ/.test(f.rawName)?' wide':'');const lab=document.createElement('label');lab.textContent=f.name;wrap.append(lab);let input;if(String(f.rawName||'').trim()==='管理区分'){input=makeSelect(getManagementGroups(),f)}else if(String(f.rawName||'').trim()==='区分/ステータス'){input=makeSelect(VEHICLE_STATUSES,f)}else if(/備考|メモ/.test(f.rawName)){input=document.createElement('textarea')}
+else{input=document.createElement('input');input.type=(isDateField(f.rawName)||isDateField(f.name))?'date':'text'}const raw=Object.prototype.hasOwnProperty.call(f,'edit')?f.edit:(f.value||'');
+input.value=input.type==='date'?toISODate(raw):raw;input.disabled=f.readonly;input.dataset.col=f.col;
+ if(f.url){
+  const link=document.createElement('a');link.href=f.url;link.target='_blank';link.rel='noopener noreferrer';
+  link.textContent=/フォルダ/.test(f.rawName)?'📁 フォルダを開く':'📄 書類を開く';
+  link.className='fileLink';wrap.append(link);
+ }else if(/^(車両フォルダ|📁 車両書類フォルダ|📄 最新車両書類)$/.test(f.rawName)){
+  const hint=document.createElement('div');hint.className='small';hint.textContent='リンク未設定、またはリンク先を取得できません';wrap.append(hint);
+ }
+input.addEventListener(input.tagName==='SELECT'?'change':'input',()=>{f.edit=input.value;setMessage('未保存の変更があります')});wrap.append(input);return wrap}
+function loadWaiting(){api('GF_名変待ち一覧取得',[],data=>{waitingData=data;renderWaiting();renderDashboard()})}
+function renderWaiting(){
+ const list=$('waitingList');list.replaceChildren();
+ if(!waitingData.waiting.length)list.textContent='現在、名変待ちはありません。';
+ waitingData.waiting.forEach(p=>{
+  const card=document.createElement('div');card.className='panel';
+  const name=document.createElement('strong');name.textContent=p.name;
+  const meta=document.createElement('div');meta.className='small';meta.textContent=[p.company,p.base,p.memo,p.progress].filter(Boolean).join(' ・ ');
+  const sel=document.createElement('select');sel.style.marginTop='10px';
+  const opt=document.createElement('option');opt.value='';opt.textContent='割り当てる車両を選択';sel.append(opt);
+  waitingData.cars.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=[c.region,c.plate||c.vin||'車番・車体番号未登録',c.id].filter(Boolean).join(' / ');sel.append(o)});
+  const action=btn('この車両を割り当てる',false,()=>{
+   if(!sel.value){alert('車両を選んでください');return}
+   const c=waitingData.cars.find(x=>x.id===sel.value);
+   if(!confirm(p.name+' さんに '+c.region+' '+(c.plate||c.vin||c.id)+' を割り当てますか？\n車両台帳の現在使用者を更新します。'))return;
+   action.disabled=true;
+   api('GF_名変待ち車両割当',[{sourceRow:p.sourceRow,name:p.name,vehicleId:sel.value}],r=>{
+    alert(r.name+' さんへの割当を保存しました');loadWaiting();api('GF_一覧取得',[],d=>{cars=d.cars;renderCars()});
+   },e=>{action.disabled=false;alert(e.message||String(e));loadWaiting();});
+  },'save');action.style.marginTop='10px';action.disabled=true;
+  const cancel=btn('依頼取消',false,()=>{
+   if(!confirm(p.name+' さんの車両依頼を取り消しますか？\n名変待ち一覧から外れ、取消履歴に残ります。'))return;
+   cancel.disabled=true;action.disabled=true;sel.disabled=true;
+   api('GF_名変待ち依頼取消',[{sourceRow:p.sourceRow,name:p.name}],r=>{if(r.hidden===false)alert('取消済みですが、シートの非表示に失敗しました。');loadWaiting();},e=>{cancel.disabled=false;action.disabled=false;sel.disabled=false;alert(e.message||String(e));loadWaiting();});
+  });cancel.disabled=true;cancel.style.cssText='margin:10px 0 0 10px;color:#b91c1c;border-color:#fca5a5';
+  card.append(name,meta,sel,action,cancel);list.append(card);
+ });
+ const hist=$('waitingHistory');hist.replaceChildren();
+ if(!waitingData.history.length)hist.textContent='履歴はまだありません。';
+ waitingData.history.forEach(h=>{const line=document.createElement('div');line.className='car';
+  const txt=document.createElement('div');txt.textContent=[h.time,h.name,h.plate,h.action].join(' ・ ');line.append(txt);
+  if(h.action==='割当'&&!waitingData.history.some(x=>x.sourceRow===h.sourceRow&&waitingData.history.indexOf(x)<waitingData.history.indexOf(h))){
+   const b=btn('割当取消',false,()=>{if(!confirm(h.name+' さんの割当を取り消しますか？'))return;api('GF_名変待ち割当取消',[{sourceRow:h.sourceRow}],()=>{loadWaiting();api('GF_一覧取得',[],d=>{cars=d.cars;renderCars()})})});b.disabled=true;line.append(b);
+  }
+  if(h.action==='依頼取消'&&(waitingData.restorable||[]).some(x=>x.sourceRow===h.sourceRow&&x.name===h.name)&&!waitingData.history.some(x=>x.sourceRow===h.sourceRow&&waitingData.history.indexOf(x)<waitingData.history.indexOf(h))){
+   const b=btn('依頼を復活する',false,()=>{if(!confirm(h.name+' さんの依頼を復活しますか？'))return;b.disabled=true;api('GF_名変待ち依頼復活',[{sourceRow:h.sourceRow,name:h.name}],r=>{if(r.shown===false)alert('復活済みですがシートの再表示に失敗しました。');loadWaiting();},e=>{b.disabled=false;alert(e.message||String(e));loadWaiting();});});b.style.cssText='color:#15803d;border-color:#86efac';b.disabled=true;line.append(b);
+  }
+  hist.append(line);
+ });
+}
+$('viewVehicles').onclick=()=>{$('waitingPanel').classList.add('hidden');$('vehicleListPanel').classList.remove('hidden');$('viewVehicles').classList.add('active');$('viewWaiting').classList.remove('active')};
+$('viewWaiting').onclick=()=>{$('waitingPanel').classList.remove('hidden');$('vehicleListPanel').classList.add('hidden');$('detail').classList.add('hidden');$('viewWaiting').classList.add('active');$('viewVehicles').classList.remove('active');loadWaiting();$('waitingPanel').scrollIntoView({behavior:'smooth'})};
+function save(){if(!selected)return;const changes=selected.fields.filter(f=>Object.prototype.hasOwnProperty.call(f,'edit')&&f.edit!==f.value).map(f=>({col:f.col,value:f.edit,original:f.value}));if(!changes.length){setMessage('変更はありません');return}if(!confirm(changes.length+'項目を保存しますか？'))return;$('save').disabled=true;setMessage('保存中…');api('GF_保存',[{id:selected.id,changes}],r=>{setMessage(r.count+'項目を保存しました');$('save').disabled=false;api('GF_一覧取得',[],data=>{cars=data.cars;groups=data.groups;hasGroup=data.hasGroup;renderGroups();renderCars();api('GF_詳細取得',[selected.id],d=>{selected=d;renderDetail()})})})}
+
+function openAddVehicle(){
+ const sel=$('addGroup');sel.replaceChildren();getManagementGroups().forEach(g=>{const o=document.createElement('option');o.value=g;o.textContent=g;sel.append(o)});
+ sel.value='通常管理';$('addStatus').value='空車';
+ ['addRegion','addPlate','addVin','addModel','addColor','addDriver','addNotes'].forEach(id=>$(id).value='');
+ $('addVehicleMessage').textContent='画面確認用（保存なし）';$('addVehiclePanel').classList.remove('hidden');$('addVehiclePanel').scrollIntoView({behavior:'smooth'});
+}
+$('addVehicleBtn').onclick=openAddVehicle;
+$('cancelVehicleBtn').onclick=()=>$('addVehiclePanel').classList.add('hidden');
+$('addGroup').onchange=()=>{$('addStatus').value=$('addGroup').value==='一時抹消・廃車'?'終了':'空車'};
+$('submitVehicleBtn').disabled=true; $('save').disabled=true;
+
+$('search').addEventListener('input',renderCars);$('save').onclick=save;$('close').onclick=()=>{$('detail').classList.add('hidden');selected=null;renderCars()};
+api('GF_一覧取得',[],data=>{cars=data.cars;groups=data.groups;hasGroup=data.hasGroup;renderGroups();renderCars();if(waitingPayload)loadWaiting();else $('metricWait').textContent='—';},e=>{$('cars').textContent='車両を取得できません。ログインを確認してください。';});
+</script></body></html>
