@@ -17,8 +17,20 @@
 <div class="metric"><span>通常管理</span><strong id="metricNormal">—</strong></div>
 </div>
 <div class="panel"><div class="tabs"><button class="tab active" id="viewVehicles">車両一覧</button><button class="tab" id="viewWaiting">名変待ち・車両割当</button></div><div id="vehicleListPanel"><input class="search" id="search" placeholder="車番・車体番号・ドライバー名・VehicleIDで検索"><div class="chips" id="groups"></div><div class="chips hidden" id="subgroups"></div><div class="top"><span class="muted">車番の小さい順・数字は先頭一致</span><span class="muted" id="count"></span></div><div class="cars" id="cars">読み込み中…</div></div></div>
-<div class="panel hidden" id="addVehiclePanel"><div class="top"><h2>＋ 新しい車両を登録</h2><button class="chip" type="button" id="cancelVehicleBtn">閉じる ×</button></div><div class="notice"><h3>📷 AI車両書類読取り</h3><p>記録事項・自賠責・車検証を各1枚撮影または選択。記録事項から車両情報を読み取り、3枚を基本書類として保存します。</p><div class="grid">
-<div class="field"><label>自動車検査証記録事項</label><input type="file" id="docCamera0" accept="image/jpeg,image/png,image/webp" capture="environment"><label>写真から選択</label><input type="file" id="docPicker0" accept="image/jpeg,image/png,image/webp"><span id="docName0" class="muted">未選択</span><img id="docPreview0" alt="自動車検査証記録事項のプレビュー" hidden style="max-width:100%;max-height:150px;object-fit:contain"></div><div class="field"><label>自賠責保険証明書</label><input type="file" id="docCamera1" accept="image/jpeg,image/png,image/webp" capture="environment"><label>写真から選択</label><input type="file" id="docPicker1" accept="image/jpeg,image/png,image/webp"><span id="docName1" class="muted">未選択</span><img id="docPreview1" alt="自賠責保険証明書のプレビュー" hidden style="max-width:100%;max-height:150px;object-fit:contain"></div><div class="field"><label>自動車検査証</label><input type="file" id="docCamera2" accept="image/jpeg,image/png,image/webp" capture="environment"><label>写真から選択</label><input type="file" id="docPicker2" accept="image/jpeg,image/png,image/webp"><span id="docName2" class="muted">未選択</span><img id="docPreview2" alt="自動車検査証のプレビュー" hidden style="max-width:100%;max-height:150px;object-fit:contain"></div></div><button class="save" type="button" id="docOCR">✨ AIで書類を読み取る</button><p id="docMessage" aria-live="polite" class="muted">3種類の画像を選択してください。</p></div><p class="muted">読み取り結果を確認・修正してから登録してください。書類がない場合は手入力も可能です。</p><div class="grid">
+<div class="panel hidden" id="addVehiclePanel"><div class="top"><h2>＋ 新しい車両を登録</h2><button class="chip" type="button" id="cancelVehicleBtn">閉じる ×</button></div><div class="notice"><h3>📷 AI車両書類読取り</h3><p>記録事項・自賠責・車検証の3枚を順不同で撮影・選択してください。AIは記録事項を判別し、その内容だけを読み取ります。</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+<button type="button" class="save" id="docStartCamera">📷 連続撮影</button>
+<button type="button" class="chip" id="docChoose">写真をまとめて選択</button><button type="button" class="chip" id="docNativeBtn" hidden>端末のカメラで撮影</button>
+<input type="file" id="docPicker" accept="image/jpeg,image/png,image/webp" multiple hidden>
+<input type="file" id="docNativeCamera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
+</div>
+<div id="docCameraPanel" hidden style="margin:10px 0">
+<video id="docVideo" autoplay playsinline muted style="display:block;width:100%;max-width:440px;max-height:380px;object-fit:contain;background:#172033;border-radius:9px"></video>
+<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="save" id="docTakePhoto">撮影する</button><button type="button" class="chip" id="docStopCamera">カメラを閉じる</button></div>
+</div>
+<div id="docThumbnails" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0"></div>
+<p id="docCount" class="muted">0 / 3 枚</p>
+<button class="save" type="button" id="docOCR" disabled>✨ AIで記録事項を読み取る</button><p id="docMessage" aria-live="polite" class="muted">3枚の写真を選択してください。</p></div><p class="muted">読み取り結果を確認・修正してから登録してください。書類がない場合は手入力も可能です。</p><div class="grid">
 <div class="field"><label>管理区分</label><select id="addGroup"></select></div>
 <div class="field"><label>区分/ステータス</label><select id="addStatus"><option>空車</option><option>納車</option><option>貸出中</option><option>返却</option><option>12点検</option><option>整備</option><option>板金</option><option>車検</option><option>代車</option><option>代車余剰</option><option>終了</option></select></div>
 <div class="field"><label>管轄</label><input id="addRegion" placeholder="例：大宮481り"></div>
@@ -250,16 +262,73 @@ $('viewWaiting').onclick=()=>{if(!leaveDetail())return;selected=null;$('waitingP
 function save(){if(!selected)return;const changes=selected.fields.filter(f=>Object.prototype.hasOwnProperty.call(f,'edit')&&f.edit!==f.value).map(f=>({col:f.col,value:f.edit,original:f.value}));if(!changes.length){setMessage('変更はありません');return}if(!confirm(changes.length+'項目を保存しますか？'))return;$('save').disabled=true;setMessage('保存中…');api('GF_保存',[{id:selected.id,changes}],r=>{selected.fields.forEach(f=>{if(Object.hasOwn(f,'edit')){f.value=f.edit;delete f.edit}});setMessage(r.count+'項目を保存しました（反映待ち）');$('save').disabled=false;api('GF_一覧取得',[],data=>{cars=data.cars;groups=data.groups;hasGroup=data.hasGroup;renderGroups();renderCars();api('GF_詳細取得',[selected.id],d=>{selected=d;renderDetail()})})})}
 
 
-let docFiles=[null,null,null],docUrls=[null,null,null],docRequestId=null,docBusy=false,docLocked=false;
+let docFiles=[],docUrls=[],docRequestId=null,docBusy=false,docLocked=false,docStream=null,docCameraGeneration=0,docCapturing=false;
 async function documentApi(name,body){
  const token=await auth();const r=await fetch(project+'/functions/v1/'+name,{method:'POST',headers:{Authorization:'Bearer '+token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error((name.endsWith('ocr')?'AI読取り':'書類保存')+'に失敗しました（'+(d.error||r.status)+'）。入力内容と選択画像は保持しています。');return d;
 }
-function setDocBusy(x){docBusy=x;$('addVehicleBtn').disabled=x;$('docOCR').disabled=x||docLocked;$('submitVehicleBtn').disabled=x;$('cancelVehicleBtn').disabled=x;for(let i=0;i<3;i++){ $('docCamera'+i).disabled=x||docLocked;$('docPicker'+i).disabled=x||docLocked;}}
-function resetDocs(){docLocked=false;docRequestId=null;for(let i=0;i<3;i++){if(docUrls[i])URL.revokeObjectURL(docUrls[i]);docUrls[i]=null;docFiles[i]=null;$('docCamera'+i).value='';$('docPicker'+i).value='';$('docPreview'+i).removeAttribute('src');$('docPreview'+i).hidden=true;$('docName'+i).textContent='未選択';}$('docMessage').textContent='3種類の画像を選択してください。';setDocBusy(false);}
-for(let i=0;i<3;i++)for(const prefix of ['docCamera','docPicker'])$(prefix+i).addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(docLocked){e.target.value='';return;}if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>10000000){e.target.value='';$('docMessage').textContent='JPEG・PNG・WebPの画像を10MB以内で選択してください。';return;}if(docUrls[i])URL.revokeObjectURL(docUrls[i]);docFiles[i]=f;docUrls[i]=URL.createObjectURL(f);$('docName'+i).textContent=f.name;$('docPreview'+i).src=docUrls[i];$('docPreview'+i).hidden=false;$(prefix==='docCamera'?'docPicker'+i:'docCamera'+i).value='';docRequestId=null;$('docMessage').textContent=docFiles.every(Boolean)?'3点選択済み。AIで読み取れます。':docFiles.filter(Boolean).length+'/3 点選択済み';});
-async function encodeDocs(){if(!docFiles.every(Boolean))throw Error('記録事項・自賠責・車検証の3点を選択してください。');if(docFiles.reduce((n,f)=>n+f.size,0)>10000000)throw Error('3枚の画像合計を10MB以内にしてください。');return Promise.all(docFiles.map(f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(Error('画像を読み込めませんでした'));r.onload=()=>resolve({'MIMEタイプ':f.type,Base64:String(r.result).split(',')[1]});r.readAsDataURL(f)})));}
-$('docOCR').onclick=async()=>{if(docBusy||docLocked)return;setDocBusy(true);$('docMessage').textContent='AI読み取り中…';try{const images=await encodeDocs();const d=await documentApi('gf-vehicle-document-ocr',{images});const f=d.result;if(!f||f['成功']!==true||(!f['車番']&&!f['車体番号']))throw Error(f?.['メッセージ']||'記録事項を読み取れませんでした。写真を確認してください。');
+
+function refreshDocControls(){
+ const locked=docBusy||docLocked||docCapturing;
+ $('docOCR').disabled=locked||docFiles.length!==3;
+ $('docChoose').disabled=locked||docFiles.length>=3;
+ $('docPicker').disabled=locked||docFiles.length>=3;
+ $('docNativeCamera').disabled=locked||docFiles.length>=3;$('docNativeBtn').disabled=locked||docFiles.length>=3;$('submitVehicleBtn').disabled=docBusy||docCapturing;
+ $('docStartCamera').disabled=locked||docFiles.length>=3||!!docStream;
+ $('docTakePhoto').disabled=locked||!docStream||docFiles.length>=3;
+ $('docThumbnails').querySelectorAll('button').forEach(b=>b.disabled=locked);
+}
+function renderDocFiles(){
+ const box=$('docThumbnails');box.replaceChildren();
+ for(let i=0;i<docFiles.length;i++){
+  const item=document.createElement('div');item.style.cssText='border:1px solid #cbd5e1;border-radius:8px;background:white;padding:6px;min-width:0';
+  const img=document.createElement('img');img.src=docUrls[i];img.alt='書類写真 '+(i+1);img.style.cssText='width:100%;height:112px;object-fit:contain;display:block';
+  const button=document.createElement('button');button.type='button';button.className='chip';button.textContent='削除 ×';button.style.cssText='display:block;margin:4px auto;font-size:12px;padding:4px 8px';
+  button.onclick=()=>{if(docBusy||docLocked||docCapturing)return;URL.revokeObjectURL(docUrls[i]);docUrls.splice(i,1);docFiles.splice(i,1);docRequestId=null;renderDocFiles();$('docMessage').textContent='写真を追加してください。';};
+  item.append(img,button);box.append(item);
+ }
+ $('docCount').textContent=docFiles.length+' / 3 枚';refreshDocControls();
+}
+function setDocBusy(x){docBusy=x;$('addVehicleBtn').disabled=x;$('submitVehicleBtn').disabled=x;$('cancelVehicleBtn').disabled=x;if(x)stopDocCamera();refreshDocControls();}
+function stopDocCamera(){docCameraGeneration++;if(docStream){docStream.getTracks().forEach(t=>t.stop());docStream=null;}$('docVideo').srcObject=null;$('docCameraPanel').hidden=true;refreshDocControls();}
+function resetDocs(){stopDocCamera();docLocked=false;docRequestId=null;docUrls.forEach(u=>URL.revokeObjectURL(u));docUrls=[];docFiles=[];$('docPicker').value='';$('docNativeCamera').value='';$('docMessage').textContent='3枚の写真を選択してください。';setDocBusy(false);renderDocFiles();}
+function addDocFiles(incoming){
+ if(docBusy||docLocked||!incoming.length)return;
+ if(incoming.length+docFiles.length>3){$('docMessage').textContent='書類は3枚までです。不要な写真を削除してください。';return;}
+ if(incoming.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||!f.size||f.size>10000000)){ $('docMessage').textContent='JPEG・PNG・WebPの画像を選択してください。';return;}
+ if([...docFiles,...incoming].reduce((n,f)=>n+f.size,0)>10000000){$('docMessage').textContent='3枚の画像合計は10MB以内にしてください。';return;}
+ for(const f of incoming){docFiles.push(f);docUrls.push(URL.createObjectURL(f));}
+ docRequestId=null;if(docFiles.length===3)stopDocCamera();renderDocFiles();
+ $('docMessage').textContent=docFiles.length===3?'3枚選択済み。AIで記録事項を読み取れます。':'あと'+(3-docFiles.length)+'枚追加してください。';
+}
+$('docNativeBtn').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3)$('docNativeCamera').click();};
+$('docChoose').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3)$('docPicker').click();};
+for(const id of ['docPicker','docNativeCamera'])$(id).addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);e.target.value='';addDocFiles(incoming);});
+$('docStartCamera').onclick=async()=>{
+ if(docBusy||docLocked||docFiles.length>=3||docStream)return;
+ if(!navigator.mediaDevices?.getUserMedia){$('docNativeBtn').hidden=false;$('docNativeCamera').click();return;}
+ const generation=++docCameraGeneration;$('docStartCamera').disabled=true;
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}},audio:false});
+  if(generation!==docCameraGeneration||docBusy||docLocked||docFiles.length>=3){stream.getTracks().forEach(t=>t.stop());return;}
+  docStream=stream;$('docVideo').srcObject=stream;$('docCameraPanel').hidden=false;await $('docVideo').play();refreshDocControls();
+ }catch(e){if(generation!==docCameraGeneration)return;stopDocCamera();$('docMessage').textContent='連続撮影カメラを起動できませんでした。「端末のカメラで撮影」から1枚ずつ追加できます。';$('docNativeBtn').hidden=false;}
+};
+$('docStopCamera').onclick=stopDocCamera;
+$('docTakePhoto').onclick=async()=>{
+ const video=$('docVideo');if(!docStream||docCapturing||docFiles.length>=3||!video.videoWidth||!video.videoHeight)return;
+ const generation=docCameraGeneration;docCapturing=true;refreshDocControls();
+ try{
+  const canvas=document.createElement('canvas'),scale=Math.min(1,2560/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+  canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('撮影できませんでした')),'image/jpeg',0.93));
+  if(generation===docCameraGeneration)addDocFiles([new File([blob],'車両書類_'+(docFiles.length+1)+'.jpg',{type:'image/jpeg'})]);
+ }catch(e){$('docMessage').textContent=e.message||'撮影できませんでした。';}finally{docCapturing=false;refreshDocControls();}
+};
+window.addEventListener('pagehide',()=>{if(docStream)stopDocCamera()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&docStream)stopDocCamera()});
+async function encodeDocs(){if(docFiles.length!==3)throw Error('記録事項・自賠責・車検証の3点を選択してください。');if(docFiles.reduce((n,f)=>n+f.size,0)>10000000)throw Error('3枚の画像合計を10MB以内にしてください。');return Promise.all(docFiles.map(f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(Error('画像を読み込めませんでした'));r.onload=()=>resolve({'MIMEタイプ':f.type,Base64:String(r.result).split(',')[1]});r.readAsDataURL(f)})));}
+$('docOCR').onclick=async()=>{if(docBusy||docLocked||docFiles.length!==3)return;setDocBusy(true);$('docMessage').textContent='3枚の中から記録事項を判別して読み取り中…';try{const images=await encodeDocs();const d=await documentApi('gf-vehicle-document-ocr',{images});const f=d.result;if(!f||f['成功']!==true||(!f['車番']&&!f['車体番号']))throw Error(f?.['メッセージ']||'記録事項を読み取れませんでした。写真を確認してください。');
  for(const [k,id] of Object.entries({'管轄':'addRegion','車番':'addPlate','車体番号':'addVin','車種':'addModel','所有者':'addOwner','所在地':'addLocation','稼働拠点':'addBase','走行距離(km)':'addMileage','車検満了日':'addExpiry','使用者氏名':'addRecordedUser','記録年月日':'addRecordDate'})){if(typeof f[k]==='string'&&f[k].trim())$(id).value=f[k].trim();}
  $('docMessage').textContent='読取り完了。入力欄の内容を確認して登録してください。使用者氏名・記録年月日はメモに保存します。';}catch(e){$('docMessage').textContent=e.message;}finally{setDocBusy(false);}};
 
