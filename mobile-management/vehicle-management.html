@@ -212,7 +212,7 @@ function renderPhotoCompare(area,vehicle){
  const dispose=()=>{closed=true;ctl.abort();for(const p of panes)p.abort?.abort();for(const u of allUrls)URL.revokeObjectURL(u);allUrls.clear();if(zoom){zoom.remove();zoom=null;}};
  activePhotoCompare=dispose;
  const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{10,150}$/.test(v);
- const errText=e=>({NO_VEHICLE_FOLDER:'車両フォルダが未登録です。',DRIVE_ACCESS_FAILED:'Driveの写真を読み取る権限を確認してください。',DRIVE_NOT_CONFIGURED:'Driveとの接続設定がありません。',DRIVE_AUTH_FAILED:'Drive認証に失敗しました。',OPEN_IN_DRIVE:'この画像はアプリ内表示に対応していません。Driveで開いてください。',TOO_MANY_PHOTOS:'写真が多いため、車両フォルダから確認してください。'}[e]||'写真を取得できません。時間をおいて再試行してください。');
+ const errText=e=>({NO_VEHICLE_FOLDER:'車両フォルダが未登録です。',DRIVE_ACCESS_FAILED:'Driveの写真を読み取る権限を確認してください。',DRIVE_API_DISABLED:'Google Drive APIが有効になっていません。管理者にご確認ください。',DRIVE_NOT_CONFIGURED:'Driveとの接続設定がありません。',DRIVE_AUTH_FAILED:'Drive認証に失敗しました。',OPEN_IN_DRIVE:'この画像はアプリ内表示に対応していません。Driveで開いてください。',TOO_MANY_PHOTOS:'写真が多いため、車両フォルダから確認してください。'}[e]||'写真を取得できません。時間をおいて再試行してください。');
  async function call(body,signal){
   const token=await auth();if(signal.aborted)throw new DOMException('Aborted','AbortError');
   const res=await fetch(project+'/functions/v1/gf-mobile-vehicle-links-read',{method:'POST',headers:{Authorization:'Bearer '+token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify({vehicle_id:vehicle.id,...body}),signal,cache:'no-store'});
