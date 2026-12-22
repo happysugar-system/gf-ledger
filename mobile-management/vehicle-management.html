@@ -98,7 +98,7 @@ async function read(name,token){
  if(!res.ok)throw Error('取得できません（'+res.status+'）');return res.json();
 }
 function str(v){return String(v??'')}
-function summary(v){return {id:str(v.VehicleID),plate:str(v['車番']),vin:str(v['車体番号']),region:str(v['管轄']),driver:str(v['現在使用者']),mileage:str(v['走行距離(km)']),status:str(v['区分/ステータス']),priority:str(v['代車優先順位']),group:str(v['管理区分'])||'通常管理',subgroup:str(v['代車内区分'])}}
+function summary(v){return {id:str(v.VehicleID),plate:str(v['車番']),vin:str(v['車体番号']),region:str(v['管轄']),memo:str(v['メモ']),driver:str(v['現在使用者']),mileage:str(v['走行距離(km)']),status:str(v['区分/ステータス']),priority:str(v['代車優先順位']),group:str(v['管理区分'])||'通常管理',subgroup:str(v['代車内区分'])}}
 function detail(id){
  const v=ledger.find(x=>x.VehicleID===id);if(!v)throw Error('車両が見つかりません');
  const used=new Set(),fields=[];function push(k,section){if(used.has(k))return;used.add(k);const raw=str(v[k]);let url='';if(/フォルダ|書類|車両画像/.test(k)&&/^https:\/\/(drive|docs)\.google\.com\//i.test(raw))url=raw;fields.push({key:k,col:k,name:k,rawName:k,section,value:raw,readonly:!editable.has(k),url})}
@@ -235,7 +235,7 @@ function renderWaiting(){
   const meta=document.createElement('div');meta.className='small';meta.textContent=[p.company,p.base,p.memo,p.progress].filter(Boolean).join(' ・ ');
   const sel=document.createElement('select');sel.style.marginTop='10px';
   const opt=document.createElement('option');opt.value='';opt.textContent='割り当てる車両を選択';sel.append(opt);
-  waitingData.cars.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=[c.region,c.plate||c.vin||'車番・車体番号未登録',c.id].filter(Boolean).join(' / ');sel.append(o)});
+  waitingData.cars.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=[c.memo.trim().replace(/\s+/g,' '),c.region,c.plate||c.vin||'車番・車体番号未登録',c.id].filter(Boolean).join(' / ');sel.append(o)});
   const action=btn('この車両を割り当てる',false,()=>{
    if(!sel.value){alert('車両を選んでください');return}
    const c=waitingData.cars.find(x=>x.id===sel.value);
