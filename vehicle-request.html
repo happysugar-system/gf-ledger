@@ -150,6 +150,10 @@
     }
 
     .docTitle { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .contact-duplicate-notice { margin: 18px 0 12px; padding: 12px; border: 1px solid #e7b4b4; border-radius: 8px; background: #fff3f3; color: #922b2b; font-size: 14px; line-height: 1.6; }
+    .contact-duplicate-error { color: #b42318; font-size: 13px; font-weight: 700; margin: 4px 0 10px; line-height: 1.5; }
+    .contact-duplicate-error[hidden] { display: none !important; }
+    #page2 input[aria-invalid="true"] { border-color: #b42318; background: #fff7f7; }
     .docHelp { color: #666; font-size: 13px; line-height: 1.6; margin-bottom: 12px; }
 
     .docPreview {
@@ -499,14 +503,17 @@
       <label class="fieldLabel" for="emailConfirm">契約者メールアドレス（確認用）<span class="required">必須</span></label>
       <input id="emailConfirm" type="email" autocomplete="off" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="もう一度入力してください">
 
+      <div class="contact-duplicate-notice" role="note"><strong>緊急連絡先（連帯保証人）について</strong><br>契約者ご本人と同じ電話番号・メールアドレスは使用できません。緊急連絡先の方ご本人に連絡が取れる電話番号とメールアドレスを入力してください。どちらか一方でも同じ場合は受付できません。</div>
       <label class="fieldLabel">連帯保証人 氏名<span class="required">必須</span></label>
       <input id="guarantorName" type="text">
 
       <label class="fieldLabel">連帯保証人 電話番号<span class="required">必須</span></label>
-      <input id="guarantorPhone" type="tel" inputmode="tel">
+      <input id="guarantorPhone" type="tel" inputmode="tel" aria-describedby="guarantorPhoneDuplicateError">
+      <div id="guarantorPhoneDuplicateError" class="contact-duplicate-error" role="alert" hidden>契約者と同じ電話番号は使用できません。緊急連絡先の方の電話番号を入力してください。</div>
 
       <label class="fieldLabel">連帯保証人 メールアドレス<span class="required">必須</span></label>
-      <input id="guarantorEmail" type="email" inputmode="email" autocapitalize="off" spellcheck="false">
+      <input id="guarantorEmail" type="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-describedby="guarantorEmailDuplicateError">
+      <div id="guarantorEmailDuplicateError" class="contact-duplicate-error" role="alert" hidden>契約者と同じメールアドレスは使用できません。緊急連絡先の方のメールアドレスを入力してください。</div>
       <div class="docHelp">連帯保証人へのご連絡に使用します。ご本人に確認したアドレスを入力してください。</div>
       <label class="fieldLabel" for="guarantorEmailConfirm">連帯保証人 メールアドレス（確認用）<span class="required">必須</span></label>
       <input id="guarantorEmailConfirm" type="email" autocomplete="off" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="もう一度入力してください">
@@ -896,7 +903,36 @@
     return document.getElementById(id).value.trim();
   }
 
+  function GF_contactConflicts(phone,email,guarantorPhone,guarantorEmail) {
+    const normalizePhone=v=>String(v||'').normalize('NFKC').replace(/[\s()\-‐‑‒–—−]/g,'');
+    const normalizeEmail=v=>String(v||'').trim().toLowerCase();
+    const p=normalizePhone(phone),gp=normalizePhone(guarantorPhone),e=normalizeEmail(email),ge=normalizeEmail(guarantorEmail);
+    return {phone:!!p&&p===gp,email:!!e&&e===ge};
+  }
+  function GF_renderDistinctContactErrors() {
+    const conflicts=GF_contactConflicts(value('phone'),value('email'),value('guarantorPhone'),value('guarantorEmail'));
+    for(const [id,invalid] of [['guarantorPhone',conflicts.phone],['guarantorEmail',conflicts.email]]){
+      const field=document.getElementById(id),error=document.getElementById(id+'DuplicateError');
+      error.hidden=!invalid;
+      if(invalid)field.setAttribute('aria-invalid','true');else field.removeAttribute('aria-invalid');
+    }
+    return conflicts;
+  }
+  function GF_checkDistinctContacts() {
+    const c=GF_renderDistinctContactErrors();
+    if(!c.phone&&!c.email)return true;
+    showPage(2);
+    const labels=[c.phone?'電話番号':'',c.email?'メールアドレス':''].filter(Boolean).join('と');
+    alert('契約者と緊急連絡先の'+labels+'が同じため受付できません。緊急連絡先の方ご本人の連絡先を入力してください。');
+    document.getElementById(c.phone?'guarantorPhone':'guarantorEmail').focus();
+    return false;
+  }
+  for(const id of ['phone','email','guarantorPhone','guarantorEmail']){
+    document.getElementById(id).addEventListener('input',GF_renderDistinctContactErrors);
+  }
+
   function showPage(n) {
+    if(n>=2){const c=GF_renderDistinctContactErrors();if(n>2&&(c.phone||c.email))n=2;}
     draft.change(n);
     document.querySelectorAll('.page').forEach(el => el.classList.remove('on'));
     document.querySelectorAll('.step').forEach(el => el.classList.remove('on'));
@@ -923,7 +959,7 @@
       else if(['email','guarantorEmail'].includes(id)&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))msg=label+'の形式を確認してください。';
       if(msg){showPage(p);alert(msg);document.getElementById(id).focus();return false;}
     }
-    return true;
+    return page===1||GF_checkDistinctContacts();
   }
 
   function nextPage(n) {
@@ -1348,6 +1384,8 @@
       invalid_signature:'書類の形式を確認してください。免許証は画像、住民票はPDFで送信してください。',
       intake_documents_pending:'必要な書類がすべて保存できていません。書類を確認して再送信してください。',
       intake_driver_review:'氏名・電話番号と既存登録の照合が必要です。GOLDFIRSTへお問い合わせください。',
+      duplicate_contact_phone:'契約者と緊急連絡先の電話番号が同じため受付できません。',
+      duplicate_contact_email:'契約者と緊急連絡先のメールアドレスが同じため受付できません。',
       terms_required:'車両利用条件への同意を確認できません。利用条件を確認して同意してください。',
       already_accepted:'この車両依頼はすでに受付済みです。マイページで受付状況をご確認ください。',
       resident_method_locked:'住民票の提出方法を変更できません。フォームを開き直してください。'
