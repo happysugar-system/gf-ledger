@@ -198,16 +198,43 @@ async function openLicenseCamera(side){
  document.body.append(dialog);
  const video=dialog.querySelector('video'),preview=dialog.querySelector('img'),status=dialog.querySelector('[data-camera-status]'),shutter=dialog.querySelector('[data-camera-shutter]'),confirm=dialog.querySelector('[data-camera-confirm]');
  const permit=dialog.querySelector('[data-camera-permit]'),alternatives=dialog.querySelector('[data-camera-alternatives]'),help=dialog.querySelector('[data-camera-help]');
- let stream=null,captured=null,previewUrl='',closed=false,taking=false,generation=0;
+ let stream=null,captured=null,previewUrl='',closed=false,taking=false,generation=0,popup=null,popupNonce='',popupTimer=0;
+ const embedded=window.top!==window;
+ const clearPopup=()=>{if(popupTimer)clearInterval(popupTimer);popupTimer=0;try{if(popup&&!popup.closed)popup.close();}catch(_){}popup=null;popupNonce='';};
+ const acceptPhoto=file=>{
+  if(closed||!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size<1||file.size>7000000)return false;
+  generation++;stopStream();releasePreview();captured=file;previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.hidden=false;video.hidden=true;
+  permit.hidden=true;permit.disabled=false;shutter.hidden=true;alternatives.hidden=true;help.hidden=true;confirm.hidden=false;status.textContent='文字や四隅がはっきり見えますか？';return true;
+ };
+ const receivePopup=e=>{
+  if(closed||!popup||e.source!==popup||e.origin!==location.origin||e.data?.nonce!==popupNonce||e.data?.side!==side)return;
+  if(e.data.type==='GF_LICENSE_CAPTURE_READY'){popup.postMessage({type:'GF_LICENSE_CAPTURE_READY_ACK',nonce:popupNonce,side},location.origin);return;}
+  if(e.data.type!=='GF_LICENSE_CAPTURE_RESULT'||!(e.data.blob instanceof Blob))return;
+  const b=e.data.blob;if(!['image/jpeg','image/png','image/webp'].includes(b.type)||b.size<1||b.size>7000000)return;
+  const file=new File([b],'license-'+side+'.'+({ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[b.type]),{type:b.type});
+  if(!acceptPhoto(file))return;
+  popup.postMessage({type:'GF_LICENSE_CAPTURE_RESULT_ACK',nonce:popupNonce,side},location.origin);clearPopup();
+ };
+ const startPopup=()=>{
+  if(closed)return;generation++;stopStream();releasePreview();captured=null;preview.hidden=true;confirm.hidden=true;video.hidden=true;shutter.hidden=true;permit.hidden=false;permit.disabled=false;alternatives.hidden=false;help.hidden=true;
+  clearPopup();popupNonce=crypto.randomUUID();const url=new URL('./license-camera-popup.html',location.href);url.hash=new URLSearchParams({nonce:popupNonce,side}).toString();
+  try{popup=window.open(url.href,'gf-license-'+popupNonce,'popup,width=660,height=760,resizable=yes,scrollbars=yes');}catch(_){popup=null;}
+  if(!popup){popupNonce='';status.textContent='撮影ウィンドウを開けません。';help.textContent='ブラウザでこのサイトのポップアップを許可してもう一度押すか、写真を選択してください。';help.hidden=false;return;}
+  status.textContent='撮影ウィンドウで撮影し、「この写真を使う」を押してください。';
+  popupTimer=setInterval(()=>{if(!popup||popup.closed){clearPopup();if(!closed&&!captured){status.textContent='撮影ウィンドウが閉じられました。もう一度撮影できます。';}}},500);
+ };
+ window.addEventListener('message',receivePopup);
+ if(embedded){permit.textContent='📷 カメラで撮影する';status.textContent='撮影専用ウィンドウで写真を撮影します。入力内容はそのまま残ります。';}
  const stopStream=()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;};
  const releasePreview=()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl='';preview.removeAttribute('src');};
- const cleanup=()=>{if(closed)return;closed=true;generation++;stopStream();releasePreview();captured=null;dialog.remove();if(activeLicenseCamera===cleanup)activeLicenseCamera=null;if(trigger?.isConnected)trigger.focus();};
+ const cleanup=()=>{if(closed)return;closed=true;generation++;clearPopup();window.removeEventListener('message',receivePopup);stopStream();releasePreview();captured=null;dialog.remove();if(activeLicenseCamera===cleanup)activeLicenseCamera=null;if(trigger?.isConnected)trigger.focus();};
  activeLicenseCamera=cleanup;
  dialog.addEventListener('cancel',e=>{e.preventDefault();cleanup();});
  dialog.addEventListener('close',cleanup);
  dialog.querySelector('[data-camera-cancel]').addEventListener('click',cleanup);
  const start=async()=>{
   if(closed||permit.disabled)return;
+  if(embedded){startPopup();return;}
   const attempt=++generation;stopStream();releasePreview();captured=null;preview.hidden=true;confirm.hidden=true;video.hidden=true;shutter.hidden=true;shutter.disabled=true;permit.hidden=false;permit.disabled=true;help.hidden=true;alternatives.hidden=false;
   status.textContent='ブラウザでカメラの使用を許可してください…';
   try{
@@ -234,9 +261,7 @@ async function openLicenseCamera(side){
   dialog.querySelector('[data-camera-'+kind+']').addEventListener('click',()=>input.click());
   input.addEventListener('change',()=>{
    const file=input.files?.[0];input.value='';if(!file||closed)return;
-   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>7000000){status.textContent='JPEG・PNG・WebP形式、7MB以下の写真を選択してください。';return;}
-   generation++;stopStream();releasePreview();captured=file;previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.hidden=false;video.hidden=true;
-   permit.hidden=true;permit.disabled=false;shutter.hidden=true;alternatives.hidden=true;help.hidden=true;confirm.hidden=false;status.textContent='文字や四隅がはっきり見えますか？';
+   if(!acceptPhoto(file)){status.textContent='JPEG・PNG・WebP形式、7MB以下の写真を選択してください。';return;}clearPopup();
   });
  }
  shutter.addEventListener('click',async()=>{
