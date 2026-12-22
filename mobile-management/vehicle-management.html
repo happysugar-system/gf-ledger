@@ -16,7 +16,7 @@
 .vehicle-bottom-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:62px;text-decoration:none;color:#64748b;font-size:11px;font-weight:500;gap:2px;padding:6px 2px}
 .vehicle-bottom-nav a b{font-size:22px;line-height:1.2}
 .vehicle-bottom-nav a[aria-current="page"]{color:#176cbd;background:#edf5fc;font-weight:800}
-</style></head><body><div class="app"><div class="notice" id="previewStatus">車両データを取得中…</div><p><a href="./">スタッフ用管理アプリへ戻る</a></p>
+</style></head><body data-auth-pending><style>body[data-auth-pending] .app>:not(#previewStatus):not(#staffLoginLink),body[data-auth-pending] .vehicle-bottom-nav{display:none!important}</style><div class="app"><div class="notice" id="previewStatus">スタッフ認証を確認中…</div><p id="staffLoginLink" hidden><a href="../portal/?return=staff-vehicles">スタッフログイン画面へ</a></p><p><a href="./">スタッフ用管理アプリへ戻る</a></p>
 <div class="top"><div><h1>🚗 GOLD FIRST 車両管理</h1><div class="muted">検索・閲覧・編集</div></div><div class="top"><span class="muted"></span><button class="save" id="addVehicleBtn" type="button">＋ 車両追加</button></div></div>
 <div class="metrics">
 <div class="metric"><span>全車両</span><strong id="metricAll">—</strong></div>
@@ -89,7 +89,7 @@ let ledger=[], waitingPayload;
 const editable=new Set(['メモ', '管理区分', '区分/ステータス', '管轄', '車番', '車体番号', '車種', 'カラー', '所在地', '稼働拠点', '駆動', '所有者', 'スペア', 'カギNo.', 'タイヤサイズ', '走行距離(km)', '仕入れ値', 'GPS番号', 'GPS', '仕入れ日/会場', '保険会社', '免責', '備考', 'フォルダ備考', '代車メモ', '代車優先順位', '納車予定日', '返却予定日', '代車予定日', '代車返却予定日', '12点検予定日', '車検予定日', '名変予定日', '引渡し', '返却日', '12点検終了日', '鈑金実施日', '代車開始日', '代車貸出先', '代車貸出エリア', '代車貸出備考', '代車返却日', '板金予定日', '整備予定日', '返却/12点検_備考', '車検満了日', '名義変更日']);
 async function auth(){
  if(!client)throw Error('認証ライブラリを読み込めません');
- const {data:{session}}=await client.auth.getSession();if(!session?.access_token)throw Error('スタッフ用管理アプリからログインしてください');
+ const {data:{session}}=await client.auth.getSession();if(!session?.access_token){if(document.body.hasAttribute('data-auth-pending'))location.replace('../portal/?return=staff-vehicles');throw Error('スタッフログインが必要です。');}
  const {data,error}=await client.rpc('gf_staff_access_self');if(error||!data?.[0]?.access_granted)throw Error('スタッフ権限がありません');
  return session.access_token;
 }
@@ -118,7 +118,7 @@ async function loadData(){
  }
  try{const linkData=await read('gf-mobile-vehicle-links-read',token);const map=new Map((linkData.items||[]).map(v=>[v.vehicle_id,v.links]));ledger=ledger.map(v=>({...v,...Object.fromEntries(Object.entries(map.get(v.VehicleID)||{}).filter(([k,value])=>value&&['車両フォルダ','📄 最新車両書類','📁 車両書類フォルダ'].includes(k)))}));}catch(e){console.warn('書類リンクの取得に失敗',e)}
  try{waitingPayload=await apiCall('requests');}catch(e){waitingPayload=null;$('waitingList').textContent='名変待ちを取得できません';}
- $('previewStatus').textContent='車両データを取得しました';
+ document.body.removeAttribute('data-auth-pending');$('staffLoginLink').hidden=true;$('previewStatus').textContent='車両データを取得しました';
  return {cars:ledger.map(summary),groups:MANAGEMENT_GROUPS,hasGroup:true}
 }
 async function apiCall(action,payload={},operationId=null){
@@ -368,5 +368,5 @@ document.querySelectorAll('.vehicle-bottom-nav a').forEach(a=>a.addEventListener
 }));
 
 $('search').addEventListener('input',renderCars);$('save').onclick=save;$('close').onclick=()=>{if(!leaveDetail())return;$('detail').classList.add('hidden');selected=null;renderCars()};
-api('GF_一覧取得',[],data=>{cars=data.cars;groups=data.groups;hasGroup=data.hasGroup;renderGroups();renderCars();if(waitingPayload)loadWaiting();else $('metricWait').textContent='—';},e=>{$('cars').textContent='車両を取得できません。ログインを確認してください。';});
+api('GF_一覧取得',[],data=>{cars=data.cars;groups=data.groups;hasGroup=data.hasGroup;renderGroups();renderCars();if(waitingPayload)loadWaiting();else $('metricWait').textContent='—';},e=>{$('cars').textContent='車両を取得できません。ログインを確認してください。';if(document.body.hasAttribute('data-auth-pending'))$('staffLoginLink').hidden=false;});
 </script></body></html>
