@@ -1316,6 +1316,22 @@
       '確認エラー：' + String(reason || 'ENTRY_CHECK_FAILED').slice(0, 140) + '。公式LINEから「車両依頼」を開き直してください。';
   }
   let gfOfficialEntry = '';
+  let gfExistingProfile = null;
+  function GF_applyExistingProfile() {
+    if(!GF_OFFICIAL_ENTRY_MODE || !gfExistingProfile) return;
+    for(const key of ['name','kana','phone','referrer','company','area','email','guarantorName','guarantorPhone','guarantorEmail']) {
+      const field=document.getElementById(key), known=gfExistingProfile[key];
+      if(typeof known!=='string'||!known.trim())continue;
+      const identity=key==='name'||key==='phone';
+      if(identity||!field.value.trim())field.value=known;
+      if(identity) field.readOnly=true;
+      const confirm=document.getElementById(key+'Confirm');
+      if(confirm && field.value===known && !confirm.value.trim())confirm.value=known;
+    }
+    const note=document.getElementById('liffStatus');
+    note.textContent='登録済み情報を引き継ぎました。不足項目を入力し、今回の依頼内容をご確認ください。';
+    GF_renderDistinctContactErrors();
+  }
   async function GFVehicleEntryCheckOnOpen() {
     const entry = new URLSearchParams(location.search).get('gf_entry') || '';
     if (GF_OFFICIAL_ENTRY_MODE) {
@@ -1331,6 +1347,13 @@
         const result=await response.json();
         if (!response.ok || result.ok!==true || !/^[a-f0-9]{64}$/i.test(result.entry)) throw Error('ENTRY_HTTP_' + response.status + '_' + String(result.code || 'UNKNOWN'));
         gfOfficialEntry=result.entry;
+        gfExistingProfile=result.prefill && typeof result.prefill==='object' ? result.prefill : null;
+        if(!gfExistingProfile){
+          const note=document.getElementById('liffStatus');
+          note.textContent='LINEログインを確認しました。既存ドライバーの方は、先に';
+          const link=document.createElement('a');link.href='https://liff.line.me/2012058414-v4n3pGAf?mypage=driver';link.textContent='マイページでLINE連携';
+          note.append(link,document.createTextNode('してから車両依頼を開くと登録済み情報を引き継げます。'));
+        }
         GFVehicleEntryCheck({valid:true});
       } catch (err) {
         GFVehicleEntryCheckFailed(String(err && (err.message || err.name) || 'ENTRY_FETCH_FAILED'));
@@ -1602,6 +1625,7 @@ const draft = (()=>{
    form.before(panel);
    panel.textContent='車両依頼フォームを読み込んでいます…';
    function start(enabled,n=1){
+     GF_applyExistingProfile();
      panel.remove();form.style.display='block';
      form.querySelectorAll('.draftSave').forEach(b=>b.disabled=!enabled);
      showPage(n);active=enabled;
