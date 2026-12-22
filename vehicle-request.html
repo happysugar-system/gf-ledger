@@ -6,6 +6,13 @@
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#f5f6f8">
   <title>車両依頼</title>
+  <script>
+    // The official vehicle LIFF also serves the replacement request route.
+    // Read only a non-sensitive route flag from the LIFF redirect state.
+    const GF_REPLACEMENT_ROUTE=(()=>{const q=new URLSearchParams(location.search);const state=new URLSearchParams((q.get('liff.state')||'').replace(/^\?/,''));return q.get('gf_replacement')==='1'||state.get('gf_replacement')==='1';})();
+    if(GF_REPLACEMENT_ROUTE){document.documentElement.classList.add('gf-replacement-route');document.title='GOLDFIRST｜代車依頼';}
+  </script>
+  <style>.gf-replacement-route body>.wrap,.gf-replacement-route body>.cameraModal{display:none!important}.gf-replacement-route body{margin:0;background:white}.gf-replacement-route #gfReplacementFrame{border:0;width:100%;height:100vh;height:100dvh;display:block}</style>
 
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -710,7 +717,22 @@
     if (el) el.textContent = message;
   }
 
+  async function GF_openReplacementRoute(){
+    const panel=document.createElement('div');panel.id='gfReplacementLoading';panel.style.cssText='padding:24px;text-align:center;font-family:sans-serif';panel.textContent='代車依頼のLINE認証を確認しています…';document.body.prepend(panel);
+    try{
+      if(!window.liff)throw Error('LINE SDK');
+      await liff.init({liffId:LIFF_ID,withLoginOnExternalBrowser:true});
+      if(!liff.isLoggedIn()){liff.login({redirectUri:location.origin+location.pathname+'?gf_replacement=1'});return;}
+      if(!liff.getIDToken())throw Error('LINE ID token');
+      window.GF_REPLACEMENT_LIFF_READY=true;
+      const frame=document.createElement('iframe');frame.id='gfReplacementFrame';frame.title='代車手配のお申し込み';frame.src='/replacement-car-request.html?gf_parent_auth=1';panel.replaceWith(frame);
+    }catch(_){
+      panel.textContent='LINE認証を確認できませんでした。公式LINEから開き直してください。';
+      const fallback=document.createElement('a');fallback.href='https://liff.line.me/2012058414-8akhUIYn?gf_keep_old=1';fallback.textContent='手入力で代車依頼を開く';fallback.style.cssText='display:block;margin-top:20px';panel.append(fallback);
+    }
+  }
   async function initializeLiff() {
+    if(GF_REPLACEMENT_ROUTE)return GF_openReplacementRoute();
     if (!window.liff) {
       setLiffStatus('LINE連携ライブラリを読み込めませんでした。通信環境をご確認ください。');
       return;
@@ -1367,7 +1389,7 @@
     document.head.appendChild(script);
     setTimeout(GFVehicleEntryCheckFailed, 12000);
   }
-  window.addEventListener('DOMContentLoaded', async ()=>{ await Promise.race([liffInitialized,new Promise(resolve=>setTimeout(resolve,12000))]); GFVehicleEntryCheckOnOpen(); });
+  window.addEventListener('DOMContentLoaded', async ()=>{ if(GF_REPLACEMENT_ROUTE)return; await Promise.race([liffInitialized,new Promise(resolve=>setTimeout(resolve,12000))]); GFVehicleEntryCheckOnOpen(); });
 
   // This is progress feedback, NOT a fabricated receipt or proof of server success.
   let gfProgressTick = null;

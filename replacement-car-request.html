@@ -89,6 +89,10 @@ const identity=document.getElementById('identity');
 const notice=document.getElementById('notice');
 const PROFILE_ENDPOINT='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-driver-profile-stage';
 const LIFF_ID='2012058414-8akhUIYn';
+const parentAuth=(()=>{try{return new URLSearchParams(location.search).get('gf_parent_auth')==='1'&&window.parent!==window&&window.parent.location.origin===location.origin&&window.parent.GF_REPLACEMENT_LIFF_READY===true;}catch(_){return false;}})();
+const gfAuth=parentAuth?window.parent.liff:window.liff;
+const keepOld=(()=>{const q=new URLSearchParams(location.search);return q.get('gf_keep_old')==='1'||new URLSearchParams((q.get('liff.state')||'').replace(/^\?/,'' )).get('gf_keep_old')==='1';})();
+const NEW_REPLACEMENT_LIFF='https://liff.line.me/2012019621-Gu0mOfuK?gf_replacement=1';
 const INTAKE_ENDPOINT='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-replacement-request-demo';
 const loginButton=document.getElementById('login');
 const submitButton=document.getElementById('submit');
@@ -140,17 +144,19 @@ function gfManualEntry(message){
 async function gfLoadVerifiedDriver(){
  phoneProfileState='loading';gfPhoneButton();
  try{
-  if(!window.liff)throw Error('LINE認証SDKを読み込めませんでした');
-  await liff.init({liffId:LIFF_ID});
-  if(!liff.isLoggedIn()){
+  if(!gfAuth)throw Error('LINE認証SDKを読み込めませんでした');
+  if(!parentAuth)await gfAuth.init({liffId:LIFF_ID});
+  if(!gfAuth.isLoggedIn()){
    gfManualEntry('マイページ未登録の方もお申し込みできます。LINE本人確認後に送信してください。');
    gfRequireLogin();phoneProfileState='login';gfPhoneButton();document.getElementById('phoneHelp').textContent='登録番号を変更するにはLINEで本人確認してください。';return;
   }
-  const token=liff.getIDToken();
+  const token=gfAuth.getIDToken();
   if(!token)throw Error('LINE本人確認情報がありません');
   const response=await fetch(PROFILE_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'contact_read',line_id_token:token})});
   const data=await response.json();
-  if(response.status===403&&data.error==='Driver approval required'){gfManualEntry('マイページ未登録の方もお申し込みできます。');phoneProfileState='unregistered';gfEnableSubmit();gfPhoneButton();document.getElementById('phoneHelp').textContent='今回のお申し込みに使用する電話番号を入力してください。';return;}
+  if(response.status===403&&data.error==='Driver approval required'){
+   if(!parentAuth&&!keepOld){identity.textContent='マイページと同じLINE認証で登録情報を確認しています…';location.replace(NEW_REPLACEMENT_LIFF);return;}
+   gfManualEntry('マイページ未登録の方もお申し込みできます。');phoneProfileState='unregistered';gfEnableSubmit();gfPhoneButton();document.getElementById('phoneHelp').textContent='今回のお申し込みに使用する電話番号を入力してください。';return;}
   if(!response.ok||!data.driver)throw Error(data.error||'本人情報を取得できませんでした');
   const driver=data.driver;
   contactBase=driver;
@@ -170,17 +176,17 @@ async function gfLoadVerifiedDriver(){
   notice.textContent='ご登録済みの情報を表示しました。未登録の項目はご入力ください。お申し込み後、担当者が空き状況を確認します。代車の予約はこの時点では確定しません。';
  }catch(err){
   gfManualEntry('登録情報を自動表示できませんでした。マイページ未登録の方も、お名前と電話番号を入力できます。');
-  let authenticated=false;try{authenticated=!!(window.liff&&liff.isLoggedIn()&&liff.getIDToken());}catch(_authErr){}if(authenticated){readyForSubmit=false;submitButton.disabled=true;submitButton.textContent='登録情報を再確認してください';phoneProfileState='unknown';document.getElementById('phoneHelp').textContent='登録情報を確認できませんでした。「電話番号を変更する」を押すと再確認します。';}else{gfRequireLogin();phoneProfileState='login';document.getElementById('phoneHelp').textContent='登録番号を変更するにはLINEで本人確認してください。';}gfPhoneButton();
+  let authenticated=false;try{authenticated=!!(gfAuth&&gfAuth.isLoggedIn()&&gfAuth.getIDToken());}catch(_authErr){}if(authenticated){readyForSubmit=false;submitButton.disabled=true;submitButton.textContent='登録情報を再確認してください';phoneProfileState='unknown';document.getElementById('phoneHelp').textContent='登録情報を確認できませんでした。「電話番号を変更する」を押すと再確認します。';}else{gfRequireLogin();phoneProfileState='login';document.getElementById('phoneHelp').textContent='登録番号を変更するにはLINEで本人確認してください。';}gfPhoneButton();
   console.info('プロフィール自動取得を利用できませんでした:',String(err.message||err));
  }
 }
 gfLoadVerifiedDriver();
-loginButton.addEventListener('click',()=>{if(window.liff)liff.login({redirectUri:location.href.split('#')[0]});else statusBox.textContent='LINEの認証画面を開けませんでした。';});
+loginButton.addEventListener('click',()=>{if(gfAuth)gfAuth.login({redirectUri:parentAuth?window.parent.location.href.split('#')[0]:location.href.split('#')[0]});else statusBox.textContent='LINEの認証画面を開けませんでした。';});
 document.getElementById('form').addEventListener('input',()=>{pendingRequestId='';});
 document.getElementById('form').addEventListener('submit',async e=>{
  e.preventDefault();
  if(submitting)return;
- if(!readyForSubmit||!window.liff||!liff.isLoggedIn()||!liff.getIDToken()){gfRequireLogin();return;}
+ if(!readyForSubmit||!gfAuth||!gfAuth.isLoggedIn()||!gfAuth.getIDToken()){gfRequireLogin();return;}
  if(!e.currentTarget.reportValidity())return;
  const phone=phoneInput.value.replace(/[\s()\-]/g,'');
  if(!/^0\d{9,10}$/.test(phone)){statusBox.textContent='電話番号を確認してください。';return;}
@@ -193,14 +199,14 @@ document.getElementById('form').addEventListener('submit',async e=>{
   if(contactBase&&phone!==oldPhone&&(phoneChanged.checked||!oldPhone)){
    if(!contactRequest||contactRequest.phone!==phone)contactRequest={id:crypto.randomUUID(),phone};
    statusBox.textContent='登録電話番号を更新しています…';
-   const contactResponse=await fetch(PROFILE_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'contact_save',line_id_token:liff.getIDToken(),request_id:contactRequest.id,phone_number:phone,email:contactBase.email||'',expected_phone:contactBase.phone_number||'',expected_email:contactBase.email||''})});
+   const contactResponse=await fetch(PROFILE_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'contact_save',line_id_token:gfAuth.getIDToken(),request_id:contactRequest.id,phone_number:phone,email:contactBase.email||'',expected_phone:contactBase.phone_number||'',expected_email:contactBase.email||''})});
    const result=await contactResponse.json();
    if(!contactResponse.ok||!['saved','unchanged'].includes(result.status))throw Error(result.error||'電話番号を更新できませんでした');
    contactSaved=true;originalPhone=phone;contactBase={...contactBase,phone_number:phone};phoneChanged.checked=false;phoneInput.readOnly=true;
   }
   statusBox.textContent='お申し込み内容を送信しています…';
   const response=await fetch(INTAKE_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-   action:'submit',request_id:pendingRequestId,line_id_token:liff.getIDToken(),
+   action:'submit',request_id:pendingRequestId,line_id_token:gfAuth.getIDToken(),
    name:nameInput.value,phone,lease:document.getElementById('lease').value,
    repair:document.getElementById('repair').value,
    start:startUnknown.checked?'未定':startInput.value,
