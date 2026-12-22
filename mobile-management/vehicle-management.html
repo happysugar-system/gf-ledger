@@ -47,7 +47,7 @@
 <div class="metric"><span>名変待ち（人）</span><strong id="metricWait">—</strong></div>
 <div class="metric"><span>通常管理</span><strong id="metricNormal">—</strong></div>
 </div>
-<div class="panel"><div class="tabs"><button class="tab active" id="viewVehicles">車両一覧</button><button class="tab" id="viewWaiting">名変待ち・車両割当</button></div><div id="vehicleListPanel"><input class="search" id="search" placeholder="車番・車体番号・ドライバー名・VehicleIDで検索"><div class="chips" id="groups"></div><div class="chips hidden" id="subgroups"></div><div class="top"><span class="muted">車番の小さい順・数字は先頭一致</span><span class="muted" id="count"></span></div><div class="cars" id="cars">読み込み中…</div></div></div>
+<div class="panel"><div class="tabs" id="vehicleTopTabs" style="flex-wrap:wrap"><button class="tab active" id="viewVehicles">車両一覧</button><button class="tab" id="viewWaiting">名変待ち・車両割当</button><button class="tab" id="progressTab0">名義変更前</button><button class="tab" id="progressTab1">名義変更中</button><button class="tab" id="progressTab2">名義変更済み</button></div><div id="vehicleListPanel"><input class="search" id="search" placeholder="車番・車体番号・ドライバー名・VehicleIDで検索"><div class="chips" id="groups"></div><div class="chips hidden" id="subgroups"></div><div class="top"><span class="muted">車番の小さい順・数字は先頭一致</span><span class="muted" id="count"></span></div><div class="cars" id="cars">読み込み中…</div></div></div>
 <div class="panel hidden" id="addVehiclePanel"><div class="top"><h2>＋ 新しい車両を登録</h2><button class="chip" type="button" id="cancelVehicleBtn">閉じる ×</button></div><div class="notice"><h3>📷 AI車両書類読取り</h3><p>記録事項・自賠責・車検証の3枚を順不同で撮影・選択してください。AIは記録事項を判別し、その内容だけを読み取ります。</p>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
 <button type="button" class="save" id="docStartCamera">📷 連続撮影</button>
@@ -73,7 +73,7 @@
 <div class="field"><label>現在使用者</label><input id="addDriver" disabled placeholder="登録後に車両割当"></div>
 <div class="field wide"><label>備考</label><textarea id="addNotes" rows="3"></textarea></div>
 </div><div class="actions"><span class="muted" id="addVehicleMessage">車番または車体番号が必要です。</span><button class="save" type="button" id="submitVehicleBtn">重複確認して登録</button></div></div>
-<div class="panel hidden" id="waitingPanel"><h2>名変待ち・車両割当</h2><p class="muted">車両を割り当てると一覧から外れ、履歴に残ります。</p><div id="waitingList">読み込み中…</div><h2 style="margin-top:22px">割当・依頼取消・復活履歴（直近200件）</h2><div id="waitingHistory"></div></div><div class="panel hidden" id="detail"><div class="top"><div><h2>車両詳細・編集</h2><div class="muted" id="detailTitle"></div></div><button class="chip" id="close">閉じる ×</button></div><div id="groupArea"></div><div class="tabs" id="tabs"></div><div class="grid" id="fields"></div><div class="actions"><span id="message" class="muted"></span><button class="save" id="save">変更を保存</button></div></div>
+<div class="panel hidden" id="waitingPanel"><h2>名変待ち・車両割当</h2><p class="muted">車両を割り当てると一覧から外れ、履歴に残ります。</p><div id="waitingList">読み込み中…</div><h2 style="margin-top:22px">割当・依頼取消・復活履歴（直近200件）</h2><div id="waitingHistory"></div></div><div class="panel hidden" id="progressPanel"><div class="top"><h2 id="progressTitle"></h2><button class="chip" id="progressRefresh">再読み込み</button></div><div id="progressList">読み込み中…</div><div class="muted">進捗はドライバーのマイページにも自動反映されます。</div></div><div class="panel hidden" id="detail"><div class="top"><div><h2>車両詳細・編集</h2><div class="muted" id="detailTitle"></div></div><button class="chip" id="close">閉じる ×</button></div><div id="groupArea"></div><div class="tabs" id="tabs"></div><div class="grid" id="fields"></div><div class="actions"><span id="message" class="muted"></span><button class="save" id="save">変更を保存</button></div></div>
 <div class="muted">※ 表示順だけ変更し、スプレッドシートの行順は動かしません。</div>
 </div><nav class="vehicle-bottom-nav" aria-label="スタッフ用管理アプリ"><a href="./"><b aria-hidden="true">🏠</b>ホーム</a><a href="./vehicle-management.html" aria-current="page"><b aria-hidden="true">🚗</b>車両</a><a href="./?page=drivers&v=20261222-camera-popup"><b aria-hidden="true">👤</b>ドライバー</a><a href="./?page=schedule"><b aria-hidden="true">📅</b>予定</a></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script><script type="module">
 
@@ -373,8 +373,54 @@ function renderWaiting(){
   hist.append(line);
  });
 }
-$('viewVehicles').onclick=()=>{$('waitingPanel').classList.add('hidden');$('vehicleListPanel').classList.remove('hidden');$('viewVehicles').classList.add('active');$('viewWaiting').classList.remove('active')};
-$('viewWaiting').onclick=()=>{if(!leaveDetail())return;selected=null;$('waitingPanel').classList.remove('hidden');$('vehicleListPanel').classList.add('hidden');$('detail').classList.add('hidden');$('viewWaiting').classList.add('active');$('viewVehicles').classList.remove('active');loadWaiting();$('waitingPanel').scrollIntoView({behavior:'smooth'})};
+const progressStages=['名義変更前','名義変更中','名義変更済み'];
+let currentProgressStage='',progressLoadSequence=0;
+const progressTabs=progressStages.map((_,i)=>$('progressTab'+i));
+function hideProgress(){
+ currentProgressStage='';progressLoadSequence++;$('progressPanel').classList.add('hidden');progressTabs.forEach(t=>t.classList.remove('active'));
+}
+function openProgress(stage){
+ if(!leaveDetail())return;
+ selected=null;$('detail').classList.add('hidden');$('vehicleListPanel').classList.add('hidden');$('waitingPanel').classList.add('hidden');$('viewVehicles').classList.remove('active');$('viewWaiting').classList.remove('active');
+ currentProgressStage=stage;$('progressPanel').classList.remove('hidden');$('progressTitle').textContent=stage;progressTabs.forEach((t,i)=>t.classList.toggle('active',progressStages[i]===stage));loadProgress();
+}
+async function loadProgress(){
+ if(!currentProgressStage)return;
+ const seq=++progressLoadSequence,stage=currentProgressStage,list=$('progressList');list.textContent='読み込み中…';
+ try{
+  const data=await apiCall('requests');if(seq!==progressLoadSequence)return;
+  const rows=data.progress||[];
+  progressTabs.forEach((t,i)=>t.textContent=progressStages[i]+' ('+rows.filter(p=>p.stage===progressStages[i]).length+')');
+  list.replaceChildren();
+  const matches=rows.filter(p=>p.stage===stage);
+  if(!matches.length){list.textContent='該当する車両はありません。';return;}
+  for(const p of matches){
+   const card=document.createElement('div');card.className='panel';
+   const header=document.createElement('div');header.className='top';
+   const title=document.createElement('h2');title.textContent=p.plate||p.vehicle_id;title.style.fontSize='21px';
+   const who=document.createElement('strong');who.textContent=p.name+' さん';header.append(title,who);card.append(header);
+   const meta=document.createElement('div');meta.className='muted';meta.textContent=[p.vehicle_id,p.model,p.company,p.area].filter(Boolean).join(' ・ ');card.append(meta);
+   const controls=document.createElement('div');controls.className='grid';controls.style.marginTop='12px';
+   const field=(label,el)=>{const x=document.createElement('label');const t=document.createElement('div');t.textContent=label;t.className='muted';x.append(t,el);controls.append(x);};
+   const next=document.createElement('select');
+   progressStages.forEach((st,i)=>{if(Math.abs(i-progressStages.indexOf(p.stage))>1)return;const o=document.createElement('option');o.value=st;o.textContent=st;next.append(o);});next.value=p.stage;field('名義変更ステータス',next);
+   const available=document.createElement('input'),confirmed=document.createElement('input');available.type=confirmed.type='date';available.value=p.delivery_available_date||'';confirmed.value=p.delivery_confirmed_date||'';field('納車予定日',available);field('納車確定日',confirmed);
+   card.append(controls);
+   const msg=document.createElement('div');msg.className='muted';msg.style.marginTop='10px';msg.textContent=p.sync_pending?'前の変更をスプレッドシートに反映中です。':'';
+   const save=btn('変更を保存',false,async()=>{
+    if(!confirm(p.name+' さんの進捗・納車日を保存しますか？'))return;
+    save.disabled=true;next.disabled=available.disabled=confirmed.disabled=true;msg.textContent='保存中…';
+    try{await write('progress',{request_id:p.request_id,expected_updated_at:p.updated_at,stage:next.value,delivery_available_date:available.value,delivery_confirmed_date:confirmed.value});msg.textContent='保存済み・スプシ反映待ち';alert('進捗を保存しました。スプシ：反映待ち');await loadProgress();api('GF_一覧取得',[],d=>{cars=d.cars;renderCars()});}
+    catch(e){msg.textContent=e.message||String(e);save.disabled=false;next.disabled=available.disabled=confirmed.disabled=false;}
+   },'save');save.style.marginTop='10px';save.disabled=next.disabled=available.disabled=confirmed.disabled=Boolean(p.sync_pending);
+   card.append(msg,save);list.append(card);
+  }
+ }catch(e){if(seq===progressLoadSequence)list.textContent='進捗を取得できません：'+(e.message||String(e));}
+}
+progressTabs.forEach((t,i)=>t.onclick=()=>openProgress(progressStages[i]));
+$('progressRefresh').onclick=loadProgress;
+$('viewVehicles').onclick=()=>{hideProgress();$('waitingPanel').classList.add('hidden');$('vehicleListPanel').classList.remove('hidden');$('viewVehicles').classList.add('active');$('viewWaiting').classList.remove('active')};
+$('viewWaiting').onclick=()=>{if(!leaveDetail())return;hideProgress();selected=null;$('waitingPanel').classList.remove('hidden');$('vehicleListPanel').classList.add('hidden');$('detail').classList.add('hidden');$('viewWaiting').classList.add('active');$('viewVehicles').classList.remove('active');loadWaiting();$('waitingPanel').scrollIntoView({behavior:'smooth'})};
 function save(){
  if(!selected||$('save').disabled)return;
  const id=selected.id,changes=selected.fields.filter(f=>Object.prototype.hasOwnProperty.call(f,'edit')&&f.edit!==f.value).map(f=>({col:f.col,value:f.edit,original:f.value}));
