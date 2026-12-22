@@ -1,13 +1,83 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GOLDFIRST｜マイページ</title>
-<style>[hidden]{display:none!important}body{font-family:system-ui,sans-serif;background:#f4f6f8;color:#17212b;margin:0;padding:24px}.panel{max-width:520px;margin:50px auto;background:white;border-radius:18px;padding:28px;box-shadow:0 5px 30px #16263b12}h1{font-size:23px}p{line-height:1.7}button{background:#06c755;color:white;border:0;border-radius:9px;padding:14px 20px;font-weight:700;width:100%;cursor:pointer}button:disabled{background:#a4acb2;cursor:not-allowed}.muted{color:#5d6772;font-size:14px}#status{white-space:pre-wrap}*{box-sizing:border-box}@media(max-width:600px){body{padding:0;background:#fff}.panel{max-width:none;width:100%;min-height:100dvh;margin:0;padding:22px 18px 32px;border-radius:0;box-shadow:none}h1{font-size:clamp(22px,6vw,28px);line-height:1.35;margin-top:12px}h2{font-size:21px}input{font-size:16px}#lineDriverExisting{overflow-wrap:anywhere}#lineDriverProgressPanel,#lineDriverVehiclesPanel{padding:14px!important}}</style>
+<style>[hidden]{display:none!important}body{font-family:system-ui,sans-serif;background:#f4f6f8;color:#17212b;margin:0;padding:24px}.panel{max-width:520px;margin:50px auto;background:white;border-radius:18px;padding:28px;box-shadow:0 5px 30px #16263b12}h1{font-size:23px}p{line-height:1.7}button{background:#06c755;color:white;border:0;border-radius:9px;padding:14px 20px;font-weight:700;width:100%;cursor:pointer}button:disabled{background:#a4acb2;cursor:not-allowed}.muted{color:#5d6772;font-size:14px}#status{white-space:pre-wrap}*{box-sizing:border-box}@media(max-width:600px){body{padding:0;background:#fff}.panel{max-width:none;width:100%;min-height:100dvh;margin:0;padding:22px 18px 32px;border-radius:0;box-shadow:none}h1{font-size:clamp(22px,6vw,28px);line-height:1.35;margin-top:12px}h2{font-size:21px}input{font-size:16px}#lineDriverExisting{overflow-wrap:anywhere}#lineDriverProgressPanel,#lineDriverVehiclesPanel{padding:14px!important}}
+/* GOLDFIRST driver portal — mobile-first */
+:root{color-scheme:light;--gf-ink:#151516;--gf-dark:#191919;--gf-gold:#d6ac55;--gf-gold-light:#f4dfa3;--gf-paper:#f7f4ed;--gf-line:#e8dfca;--gf-muted:#706757}
+[hidden]{display:none!important}
+body{margin:0;padding:0;background:#121212;color:var(--gf-ink);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP",system-ui,sans-serif;font-size:15px;line-height:1.55}
+.panel{max-width:620px;width:100%;min-height:100dvh;margin:0 auto;padding:0 18px 32px;background:var(--gf-paper);border-radius:0;box-shadow:0 0 45px #0006}
+.gf-brand{margin:0 -18px 22px;padding:25px 22px 22px;background:linear-gradient(115deg,#111 0%,#26211a 62%,#3c2e19 100%);border-bottom:3px solid var(--gf-gold);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.gf-brand h1{margin:0;color:#f3d993;font-size:clamp(24px,7vw,34px);letter-spacing:.075em;font-weight:900;line-height:1.1}
+.gf-brand span{display:block;color:#eee4cc;font-size:11px;letter-spacing:.14em;margin-top:7px}
+.gf-brand .gf-page-label{font-size:12px;font-weight:700;color:#f3d993;white-space:nowrap;margin:0}
+#gfRealCount{font-size:12px;color:#6f5b33;display:block;text-align:right;padding:0 0 10px}
+h2,h3,h4{line-height:1.35;margin:0 0 12px;letter-spacing:.01em}h2{font-size:23px}h3{font-size:20px}h4{font-size:18px}p{line-height:1.65;margin:10px 0}
+.muted{color:var(--gf-muted);font-size:13px}
+button,a.gf-action{font:inherit;font-weight:750;color:#201909;background:linear-gradient(135deg,#f1d58d,#d5a847);border:1px solid #c49a45;border-radius:14px;padding:14px 16px;min-height:48px;cursor:pointer;box-shadow:0 3px 9px #4a391711}
+button:disabled{opacity:.52;cursor:not-allowed;box-shadow:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #9b751f;outline-offset:3px}
+input,select,textarea{max-width:100%;font:inherit;font-size:16px;color:#171717;border:1px solid #d8d1c3;border-radius:10px;background:#fff;padding:12px}
+#driverRegistration,#lineDriverProfile,#lineContactPanel,#lineDriverOnboarding,#lineFirstStage,#entry{padding:18px;background:#fff;border:1px solid var(--gf-line);border-radius:18px;box-shadow:0 6px 20px #3f2c0c09;margin-bottom:16px}
+#driverRegistration a,#lineDriverProfile a,#lineContactPanel a{color:#76571d}
+.gf-welcome{margin:0 0 16px;padding:0 2px}.gf-welcome h2{font-size:22px;margin:0 0 4px}.gf-welcome p{font-size:15px;color:#5d5548;margin:0}
+.gf-notice{border:1px solid #b18b40;border-radius:20px;overflow:hidden;color:#fff;background:linear-gradient(135deg,#191714,#352a16 100%);box-shadow:0 8px 24px #2e200b24;margin:0 0 22px}
+.gf-notice-top{padding:18px 17px 11px;display:flex;align-items:center;gap:10px;color:#f7dc97}
+.gf-notice-icon{display:grid;place-items:center;width:34px;height:34px;background:#d5a84d;color:#17130c;border-radius:50%;font-size:18px;flex:none}
+.gf-notice-top strong{font-size:19px;letter-spacing:.04em}.gf-notice-body{padding:0 17px 17px;color:#fff4d8;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.75}
+.gf-notice-body>div+div{margin-top:8px;border-top:1px solid #bca16c52;padding-top:8px}
+.gf-notice-body>div:empty{display:none}
+.gf-notice-body button{margin-top:10px;min-height:44px;font-size:13px}
+.gf-section-title{font-size:16px;font-weight:850;margin:21px 0 10px;color:#3e3424}
+.gf-tiles{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.gf-tile{width:100%;min-width:0;min-height:122px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;padding:16px 13px 13px;border-radius:17px;border:1px solid #e1d6bd;background:#fff;color:#201c15;box-shadow:0 4px 16px #4d3a0c09;text-decoration:none}
+.gf-tile strong{font-size:15px;line-height:1.35;font-weight:850;word-break:normal}
+.gf-tile small{font-size:11px;color:#756b5b;line-height:1.3;margin-top:6px}
+.gf-tile-icon{font-size:21px;line-height:1;height:32px;color:#98711c;display:block}
+.gf-tile-primary{background:linear-gradient(145deg,#202020,#161615);color:#f9e7b3;border-color:#74613f}
+.gf-tile-primary small,.gf-tile-primary .gf-tile-icon{color:#ddbb70}
+.gf-tile-next{display:flex;align-items:center;justify-content:space-between;width:100%;gap:4px}.gf-tile-next b{font-size:20px;color:#a9802e;line-height:1}
+.gf-tile-primary .gf-tile-next b{color:#e9c675}
+.gf-wide{display:flex;align-items:center;gap:12px;min-height:60px;text-align:left;width:100%;margin:10px 0;padding:13px 15px;border:1px solid #decaa0;border-radius:14px;background:#fff;font-weight:750;color:#342918;text-decoration:none}
+.gf-wide span:last-child{margin-left:auto;color:#9a772a}
+.gf-detail{margin:0!important;padding:0!important;background:transparent!important;border-radius:0!important}
+.gf-detail-header{margin:0 0 15px;padding:17px;background:#25211a;border-radius:17px;color:#f7e2a6}
+.gf-detail-header h2{margin:0;color:#fae9b9;font-size:21px}
+.gf-back{display:block;width:auto;margin:0 0 13px;padding:9px 14px;min-height:42px;background:#fff!important;color:#72531b!important;border:1px solid #decaa0!important;box-shadow:none!important;font-size:13px}
+#gfHomeDashboard button:active,.gf-wide:active{transform:scale(.985)}
+#lineDriverProgressContent>div,#lineDriverVehiclesList>div{border-color:#e9dfca!important}
+#lineDriverProgressContent>div:first-child{background:#eedcb0!important;color:#382818!important}
+#lineDriverProgressContent>div:not(:first-child){border-bottom-color:#dfd5bf!important}
+#lineDriverProgressContent>div>span:first-child[style*="border-radius:50%"]{background:#e8dfcc!important;color:#43341b!important}
+#lineDriverProgressContent>div>span:first-child[style*="color:white"]{background:#9e7828!important;color:#fff!important}
+#lineDriverProfile button:not([type=submit]),#lineContactPanel button:not([type=submit]){margin-bottom:6px}
+#lineDriverProfile button[style*="background:#e7eeeb"],#lineContactPanel button[style*="background:#e7eeeb"]{background:white!important;color:#72531b!important;border-color:#d8c69d!important}
+#demoResetArea{margin-top:20px}
+@media(max-width:350px){.panel{padding:0 12px 28px}.gf-brand{margin-left:-12px;margin-right:-12px;padding:20px 14px}.gf-tiles{gap:8px}.gf-tile{padding:13px 10px}.gf-tile strong{font-size:14px}}
+@media(min-width:700px){.panel{margin:24px auto;min-height:calc(100dvh - 48px);border-radius:24px;overflow:hidden;box-shadow:0 12px 60px #0008;padding-bottom:40px}.gf-brand{padding-top:30px;padding-bottom:26px}}
+
+</style>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script></head>
-<body><main class="panel"><div style="padding:14px 0"><strong id="gfRealCount" role="status">台数確認中</strong></div><h1>GOLDFIRST｜マイページ</h1>
+<body><main class="panel"><header class="gf-brand"><div><h1>GOLDFIRST</h1><span>DRIVER MY PAGE</span></div><span class="gf-page-label">マイページ</span></header><div style="padding:14px 0"><strong id="gfRealCount" role="status">台数確認中</strong></div>
 
 <p id="status" role="status">LINE認証の準備をしています…</p><section id="entry" hidden><p>ご利用のマイページを選択してください。</p><a href="?mypage=driver" style="display:block;text-align:center;padding:14px;background:#06c755;color:white;border-radius:9px;text-decoration:none;font-weight:700;margin:12px 0">ドライバーマイページ</a><a href="?register=driver" style="display:block;text-align:center;color:#176b55;font-weight:600;margin:4px 0 4px;text-decoration:underline">新規の方はこちら</a><p style="font-size:13px;color:#a14c26;margin:0 0 20px;text-align:center">※ 必ず先に車両依頼を行ってから登録してください。</p><a href="https://liff.line.me/2012058414-jYEPzMww?member=vehicles" style="display:block;text-align:center;padding:14px;background:#146a9b;color:white;border-radius:9px;text-decoration:none;font-weight:700">法人担当者マイページ</a><a href="https://liff.line.me/2012058414-jYEPzMww?member=apply" style="display:block;text-align:center;color:#146a9b;font-weight:600;margin:4px 0 12px;text-decoration:underline">新規の方はこちら</a></section><section id="driverRegistration" hidden><h2 style="font-size:21px">初回登録のご案内</h2><p style="color:#a14c26">車両依頼がお済みの方が対象です。車両依頼後に登録してください。</p><p>既存のドライバー情報を確認し、LINEとマイページを連携します。</p><p>既存の方は登録済みの電話番号があれば氏名＋電話番号、電話番号がなくメールアドレスのみ登録済みの場合は氏名＋メールアドレスで照合します。どちらも未登録の場合は氏名のみで連携できます。新規の方は氏名＋電話番号が必要です。</p><form id="driverForm"><label style="display:block;margin:12px 0">氏名（必須）<input id="driverName" required maxlength="80" autocomplete="name" style="box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin:12px 0">電話番号（新規の方は必須／既存で未登録の場合は空欄可）<input id="driverPhone" maxlength="20" autocomplete="tel" inputmode="tel" style="box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin:12px 0">メールアドレス（任意／電話番号未登録でメール登録済みの方は入力）<input id="driverEmail" type="email" maxlength="254" autocomplete="email" style="box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><fieldset id="intakeFields" hidden disabled style="border:0;padding:0;margin:0"><legend>車両依頼の内容を確認</legend></fieldset><button id="driverSubmit" type="submit">LINEと連携して登録する</button></form><p id="driverStatus" role="status"></p><a href="./demo-line-identity-preview.html">戻る</a></section>
 
-<section id="lineDriverStatus" hidden><h2 id="lineDriverHeading">登録状況を確認中</h2><p id="lineDriverMessage"></p><button id="lineDriverRefresh" type="button">登録状況を再確認</button><div id="lineDriverOnboarding" hidden><h3>マイページの初期設定</h3><p>マイページをご利用いただきありがとうございます。</p><p>今後の車両に関するお手続きや各種ご案内を、よりスムーズにご利用いただけるよう、お客様情報の確認・設定をお願いいたします。</p><button id="lineDriverSetup" type="button">お客様情報を確認・設定する</button></div><div id="lineDriverProfile" hidden><h3>お客様情報の確認・設定</h3><p class="muted">今後のお手続きやご案内をスムーズに行うため、お客様情報のご登録をお願いいたします。</p><div id="lineDriverExisting"></div><form id="lineDriverProfileForm"><label style="display:block;margin-top:12px">フリガナ（必須・全角カタカナ）<input id="lineDriverKana" required maxlength="80" autocomplete="off" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">電話番号（必須）<input id="lineDriverPhone" type="tel" inputmode="tel" required maxlength="20" autocomplete="tel" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">メールアドレス<input id="lineDriverEmail" type="email" maxlength="254" autocomplete="email" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><p class="muted">紹介元・所属会社名がない場合は「なし」と入力してください。</p><label style="display:block;margin-top:12px">紹介元<input id="lineDriverReferral" maxlength="100" placeholder="なければ「なし」" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">所属会社名<input id="lineDriverCompany" maxlength="100" placeholder="なければ「なし」" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">緊急連絡先のお名前<input id="lineDriverEmergencyName" maxlength="80" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">緊急連絡先の電話番号<input id="lineDriverEmergencyPhone" inputmode="tel" maxlength="20" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><button id="lineDriverProfileSave" type="submit" style="margin-top:24px">設定を保存する</button></form><p id="lineDriverProfileMessage" role="status"></p><button id="lineContactProfileOpen" type="button" style="margin:12px 0">電話番号・メールアドレスを変更する</button><button id="lineDriverProfileBack" type="button" style="background:#e7eeeb;color:#214b42">戻る</button></div><div id="lineContactPanel" hidden><h3>電話番号・メールアドレスの変更</h3><p class="muted">連絡先を変更します。ログイン方法は変わりません。台帳への反映には通常1～2分かかります。</p><form id="lineContactForm"><label style="display:block;margin-top:12px">電話番号<input id="lineContactPhone" type="tel" required maxlength="20" autocomplete="tel" style="display:block;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">メールアドレス<input id="lineContactEmail" type="email" maxlength="254" autocomplete="email" style="display:block;width:100%;padding:12px;margin-top:6px"></label><button id="lineContactSave" style="margin-top:20px" type="submit">連絡先を保存する</button></form><p id="lineContactMessage" role="status"></p><button id="lineContactReload" type="button" style="margin-top:12px">最新の連絡先を読み込む</button><button id="lineContactBack" type="button" style="margin-top:12px;background:#e7eeeb;color:#214b42">マイページに戻る</button></div><div id="lineDriverHome" hidden><h3>ドライバーマイページ</h3><p id="lineDriverWelcome"></p><aside id="lineDriverNotice" hidden aria-label="お知らせ" style="margin:12px 0;padding:14px;border:1px solid #d5e4df;border-radius:12px;background:#f4f8f6"><strong>お知らせ</strong><div id="lineDriverNoticeText" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0"></div></aside><button id="lineDriverEditProfile" type="button">お客様情報を確認・設定する</button><button id="lineContactOpen" type="button" style="margin-top:14px">電話番号・メールアドレスを変更する</button><button id="lineDriverProgressOpen" type="button" style="margin-top:14px;background:#166b56">車両のお申込み状況を見る</button><div id="lineDriverProgressPanel" hidden style="margin-top:18px;padding:16px;background:#f4f6f6;border-radius:12px"><h3>車両のお申込み状況</h3><p id="lineDriverProgressMessage" class="muted"></p><div id="lineDriverProgressContent"></div></div><button id="lineDriverVehiclesOpen" type="button" style="margin-top:14px;background:#166b56">ご利用中の車両情報を見る</button><div id="lineDriverVehiclesPanel" hidden style="margin-top:18px;padding:16px;background:#f4f6f6;border-radius:12px"><h3>ご利用中の車両</h3><p id="lineDriverVehiclesMessage" class="muted"></p><div id="lineDriverVehiclesList"></div></div><a id="lineDriverReplacementOpen" href="https://liff.line.me/2012058414-8akhUIYn" style="display:block;width:100%;text-align:center;background:#06c755;color:white;padding:14px 20px;border-radius:9px;text-decoration:none;font-weight:700;margin-top:14px">🚗 代車の手配を希望する</a><p class="muted">車両情報を確認できます。契約・書類の詳細機能は順次連携します。</p></div></section><section id="lineFirstStage" hidden><h2>既存ドライバー｜LINE初回連携</h2><p class="muted">管理者から発行された招待コードを入力してください。現在のマイページログインは変更されません。</p><label for="lineFirstCode">招待コード</label><input id="lineFirstCode" maxlength="43" autocomplete="off" style="width:100%;box-sizing:border-box;padding:14px;font-size:16px;margin:12px 0"><button id="lineFirstConnect" type="button">LINEで本人確認して連携</button><p id="lineFirstStatus" role="status"></p></section></main>
+<section id="lineDriverStatus" hidden><h2 id="lineDriverHeading">登録状況を確認中</h2><p id="lineDriverMessage"></p><button id="lineDriverRefresh" type="button">登録状況を再確認</button><div id="lineDriverOnboarding" hidden><h3>マイページの初期設定</h3><p>マイページをご利用いただきありがとうございます。</p><p>今後の車両に関するお手続きや各種ご案内を、よりスムーズにご利用いただけるよう、お客様情報の確認・設定をお願いいたします。</p><button id="lineDriverSetup" type="button">お客様情報を確認・設定する</button></div><div id="lineDriverProfile" hidden><h3>お客様情報の確認・設定</h3><p class="muted">今後のお手続きやご案内をスムーズに行うため、お客様情報のご登録をお願いいたします。</p><div id="lineDriverExisting"></div><form id="lineDriverProfileForm"><label style="display:block;margin-top:12px">フリガナ（必須・全角カタカナ）<input id="lineDriverKana" required maxlength="80" autocomplete="off" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">電話番号（必須）<input id="lineDriverPhone" type="tel" inputmode="tel" required maxlength="20" autocomplete="tel" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">メールアドレス<input id="lineDriverEmail" type="email" maxlength="254" autocomplete="email" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><p class="muted">紹介元・所属会社名がない場合は「なし」と入力してください。</p><label style="display:block;margin-top:12px">紹介元<input id="lineDriverReferral" maxlength="100" placeholder="なければ「なし」" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">所属会社名<input id="lineDriverCompany" maxlength="100" placeholder="なければ「なし」" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">緊急連絡先のお名前<input id="lineDriverEmergencyName" maxlength="80" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">緊急連絡先の電話番号<input id="lineDriverEmergencyPhone" inputmode="tel" maxlength="20" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><button id="lineDriverProfileSave" type="submit" style="margin-top:24px">設定を保存する</button></form><p id="lineDriverProfileMessage" role="status"></p><button id="lineContactProfileOpen" type="button" style="margin:12px 0">電話番号・メールアドレスを変更する</button><button id="lineDriverProfileBack" type="button" style="background:#e7eeeb;color:#214b42">戻る</button></div><div id="lineContactPanel" hidden><h3>電話番号・メールアドレスの変更</h3><p class="muted">連絡先を変更します。ログイン方法は変わりません。台帳への反映には通常1～2分かかります。</p><form id="lineContactForm"><label style="display:block;margin-top:12px">電話番号<input id="lineContactPhone" type="tel" required maxlength="20" autocomplete="tel" style="display:block;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">メールアドレス<input id="lineContactEmail" type="email" maxlength="254" autocomplete="email" style="display:block;width:100%;padding:12px;margin-top:6px"></label><button id="lineContactSave" style="margin-top:20px" type="submit">連絡先を保存する</button></form><p id="lineContactMessage" role="status"></p><button id="lineContactReload" type="button" style="margin-top:12px">最新の連絡先を読み込む</button><button id="lineContactBack" type="button" style="margin-top:12px;background:#e7eeeb;color:#214b42">マイページに戻る</button></div><div id="lineDriverHome" hidden><div id="gfHomeDashboard">
+<div class="gf-welcome"><h2>マイページ</h2><p id="lineDriverWelcome"></p></div>
+<aside id="lineDriverNotice" class="gf-notice" aria-label="お知らせ" aria-live="polite"><div class="gf-notice-top"><span class="gf-notice-icon" aria-hidden="true">!</span><strong>大切なお知らせ</strong></div><div class="gf-notice-body"><div id="gfPersonalNotice"></div><div id="lineDriverNoticeText">お知らせを確認しています…</div></div></aside>
+<h3 class="gf-section-title">車両について</h3>
+<div class="gf-tiles">
+<button id="lineDriverProgressOpen" class="gf-tile gf-tile-primary" type="button"><span class="gf-tile-icon" aria-hidden="true">▤</span><span class="gf-tile-next"><strong>お申込み・進捗</strong><b aria-hidden="true">›</b></span><small>名義変更・納車予定日</small></button>
+<button id="lineDriverVehiclesOpen" class="gf-tile gf-tile-primary" type="button"><span class="gf-tile-icon" aria-hidden="true">🚗</span><span class="gf-tile-next"><strong>ご利用中の車両</strong><b aria-hidden="true">›</b></span><small>車番・車検情報</small></button>
+</div>
+<a id="lineDriverReplacementOpen" class="gf-wide" href="https://liff.line.me/2012058414-8akhUIYn"><span aria-hidden="true">🚗</span><strong>代車の手配を希望する</strong><span aria-hidden="true">›</span></a>
+<h3 class="gf-section-title">お客様情報</h3>
+<div class="gf-tiles">
+<button id="lineDriverEditProfile" type="button" class="gf-tile"><span class="gf-tile-icon" aria-hidden="true">👤</span><span class="gf-tile-next"><strong>登録情報</strong><b aria-hidden="true">›</b></span><small>確認・設定</small></button>
+<button id="lineContactOpen" type="button" class="gf-tile"><span class="gf-tile-icon" aria-hidden="true">✉</span><span class="gf-tile-next"><strong>連絡先の変更</strong><b aria-hidden="true">›</b></span><small>電話番号・メール</small></button>
+</div></div>
+<div id="lineDriverProgressPanel" class="gf-detail" hidden><button id="gfProgressBack" type="button" class="gf-back">‹ マイページに戻る</button><div class="gf-detail-header"><h2>車両のお申込み状況</h2></div><p id="lineDriverProgressMessage" class="muted"></p><div id="lineDriverProgressContent"></div></div>
+<div id="lineDriverVehiclesPanel" class="gf-detail" hidden><button id="gfVehiclesBack" type="button" class="gf-back">‹ マイページに戻る</button><div class="gf-detail-header"><h2>ご利用中の車両</h2></div><p id="lineDriverVehiclesMessage" class="muted"></p><div id="lineDriverVehiclesList"></div></div></div></section><section id="lineFirstStage" hidden><h2>既存ドライバー｜LINE初回連携</h2><p class="muted">管理者から発行された招待コードを入力してください。現在のマイページログインは変更されません。</p><label for="lineFirstCode">招待コード</label><input id="lineFirstCode" maxlength="43" autocomplete="off" style="width:100%;box-sizing:border-box;padding:14px;font-size:16px;margin:12px 0"><button id="lineFirstConnect" type="button">LINEで本人確認して連携</button><p id="lineFirstStatus" role="status"></p></section></main>
 <script>
 'use strict';
 const DEMO_LIFF_ID='2012019621-YegcyAcd';
@@ -63,7 +133,12 @@ async function init(){
     else if(data.status==='approved'&&data.driver){heading.textContent='本人確認が完了しました';message.textContent='';document.getElementById('lineDriverWelcome').textContent=data.driver.full_name+' 様（'+data.driver.driver_id+'）';const profile=document.getElementById('lineDriverProfile'),existing=document.getElementById('lineDriverExisting'),profileMessage=document.getElementById('lineDriverProfileMessage');
  const profileEndpoint='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-driver-profile-stage';
  const profileCall=async(action,extra={})=>{const token=liff.getIDToken();if(!token)throw Error('LINE認証情報を取得できません');const response=await fetch(profileEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,line_id_token:token,...extra})});const value=await response.json();if(!response.ok)throw Error(value.error||'取得できませんでした');return value;};
- const showHome=()=>{document.getElementById('lineContactPanel').hidden=true;onboarding.hidden=true;profile.hidden=true;home.hidden=false;heading.hidden=true;message.hidden=true;refresh.hidden=true;status.hidden=true;void refreshDriverNotices();};
+ const gfDashboard=document.getElementById('gfHomeDashboard');
+ const gfBackHome=()=>{gfDashboard.hidden=false;document.getElementById('lineDriverProgressPanel').hidden=true;document.getElementById('lineDriverVehiclesPanel').hidden=true;window.scrollTo(0,0);};
+ const gfOpenDetail=id=>{gfDashboard.hidden=true;document.getElementById('lineDriverProgressPanel').hidden=id!=='lineDriverProgressPanel';document.getElementById('lineDriverVehiclesPanel').hidden=id!=='lineDriverVehiclesPanel';window.scrollTo(0,0);};
+ document.getElementById('gfProgressBack').onclick=gfBackHome;
+ document.getElementById('gfVehiclesBack').onclick=gfBackHome;
+ const showHome=()=>{gfBackHome();document.getElementById('lineContactPanel').hidden=true;onboarding.hidden=true;profile.hidden=true;home.hidden=false;heading.hidden=true;message.hidden=true;refresh.hidden=true;status.hidden=true;void refreshDriverNotices();};
 
  const detailEndpoint='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-driver-vehicles-detail-review';
  const detailRead=async(action)=>{
@@ -106,22 +181,31 @@ async function init(){
    const result=await detailRead('notices');if(request!==noticeRequest)return;
    const notices=Array.isArray(result.notices)?result.notices.filter(n=>typeof n==='string'&&n.trim()).slice(0,10):[];
    out.replaceChildren();
-   for(const notice of notices){const item=document.createElement('div');item.style.cssText='padding:8px 0;border-bottom:1px solid #d5e4df;white-space:pre-wrap;overflow-wrap:anywhere';item.textContent=notice;out.append(item);}
-   box.hidden=notices.length===0;
+   for(const notice of notices){const item=document.createElement('div');item.style.cssText='padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere';item.textContent=notice;out.append(item);}
+   if(!notices.length)out.textContent='現在、新しいお知らせはありません。';box.hidden=false;
   })();
   const menuTask=(async()=>{
    const result=await readDriverVehicles();if(request!==noticeRequest)return;
+   const personal=document.getElementById('gfPersonalNotice');personal.replaceChildren();
+   const application=result.application,requests=Array.isArray(application?.document_resubmissions)?application.document_resubmissions:[];
+   const labels={driver_license:'免許証',residence_certificate:'住民票'};
+   const pending=requests.filter(key=>Object.hasOwn(labels,key)).map(key=>labels[key]);
+   if(pending.length){const item=document.createElement('div');item.textContent=pending.join('・')+'の再提出をお願いします。';personal.append(item);}
+   const date=application?.vehicle_progress?.delivery_confirmed_date||application?.vehicle_progress?.delivery_available_date;
+   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+   if(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today){const item=document.createElement('div');item.textContent=(application.vehicle_progress.delivery_confirmed_date?'納車確定日：':'納車予定日：')+date.replace(/-/g,'/');personal.append(item);}
+   if(personal.children.length){const link=document.createElement('button');link.type='button';link.textContent='申込状況を確認する';link.onclick=()=>document.getElementById('lineDriverProgressOpen').click();personal.append(link);}
    const menus=driverMenuState(result);
-   document.getElementById('lineDriverProgressOpen').hidden=!menus.application;
-   document.getElementById('lineDriverVehiclesOpen').hidden=!menus.vehicles;
-   if(!menus.application)document.getElementById('lineDriverProgressPanel').hidden=true;
-   if(!menus.vehicles)document.getElementById('lineDriverVehiclesPanel').hidden=true;
+   document.getElementById('lineDriverProgressOpen').hidden=false;
+   document.getElementById('lineDriverVehiclesOpen').hidden=false;
+   
+   
   })();
   const results=await Promise.allSettled([noticeTask,menuTask]);
   if(request!==noticeRequest)return;
   let retry=document.getElementById('driverDataRetry');
-  if(!retry){retry=document.createElement('button');retry.id='driverDataRetry';retry.style.cssText='margin:12px 0;background:#52665e';home.prepend(retry);retry.onclick=()=>void refreshDriverNotices();}
-  const errors=results.filter(x=>x.status==='rejected').map(x=>x.reason?.message||'通信エラー');
+  if(!retry){retry=document.createElement('button');retry.id='driverDataRetry';retry.style.cssText='margin:12px 0;background:#52665e';document.getElementById('gfHomeDashboard').append(retry);retry.onclick=()=>void refreshDriverNotices();}
+  const errors=results.filter(x=>x.status==='rejected').map(x=>x.reason?.message||'通信エラー');if(results[0].status==='rejected')out.textContent='お知らせを取得できませんでした。再取得してください。';
   retry.hidden=errors.length===0;
   retry.textContent=errors.length?'情報を再取得する：'+errors.join(' / '):'情報を再取得する';
 
@@ -130,8 +214,7 @@ async function init(){
  window.addEventListener('pageshow',e=>{if(e.persisted&&!home.hidden)void refreshDriverNotices();});
  const progressPanel=document.getElementById('lineDriverProgressPanel');
  document.getElementById('lineDriverProgressOpen').onclick=async()=>{
-  if(!progressPanel.hidden){progressPanel.hidden=true;return;}
-  progressPanel.hidden=false;
+  gfOpenDetail('lineDriverProgressPanel');
   const msg=document.getElementById('lineDriverProgressMessage'),out=document.getElementById('lineDriverProgressContent');
   out.replaceChildren();msg.textContent='申込情報を取得しています…';
   try{
@@ -198,7 +281,7 @@ async function init(){
  };
  const vehiclePanel=document.getElementById('lineDriverVehiclesPanel');
  document.getElementById('lineDriverVehiclesOpen').onclick=async()=>{
-  vehiclePanel.hidden=false;
+  gfOpenDetail('lineDriverVehiclesPanel');
   const msg=document.getElementById('lineDriverVehiclesMessage'),list=document.getElementById('lineDriverVehiclesList');
   msg.textContent='車両情報を取得しています…';list.replaceChildren();
   try{
