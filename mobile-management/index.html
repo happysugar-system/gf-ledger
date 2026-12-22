@@ -194,9 +194,10 @@ async function openLicenseCamera(side){
  const trigger=document.activeElement;
  const dialog=document.createElement('dialog');
  dialog.className='license-camera-dialog';dialog.setAttribute('aria-label','免許証・'+label+'撮影');
- dialog.innerHTML='<h3>免許証・'+label+'を撮影</h3><p class="muted" data-camera-status role="status">カメラの起動を待っています…</p><video autoplay playsinline muted hidden></video><img alt="撮影した免許証の確認" hidden><button type="button" class="action primary" data-camera-shutter disabled>📷 撮影する</button><div class="grid2" data-camera-confirm hidden><button type="button" class="action secondary" data-camera-retake>撮り直す</button><button type="button" class="action primary" data-camera-use>この写真を使う</button></div><button type="button" class="action secondary" data-camera-cancel>閉じる</button>';
+ dialog.innerHTML='<h3>免許証・'+label+'を撮影</h3><p class="muted" data-camera-status role="status">カメラを許可するボタンを押し、ブラウザの確認画面で許可してください。</p><video autoplay playsinline muted hidden></video><img alt="撮影した免許証の確認" hidden><button type="button" class="action primary" data-camera-permit>📷 カメラを許可する</button><button type="button" class="action primary" data-camera-shutter hidden disabled>📷 撮影する</button><div class="grid2" data-camera-confirm hidden><button type="button" class="action secondary" data-camera-retake>撮り直す</button><button type="button" class="action primary" data-camera-use>この写真を使う</button></div><div data-camera-alternatives><button type="button" class="action secondary" data-camera-native>スマホのカメラで撮影する</button><input type="file" accept="image/*" capture="environment" data-camera-native-input hidden><button type="button" class="action secondary" data-camera-file>写真を選択する</button><input type="file" accept="image/jpeg,image/png,image/webp" data-camera-file-input hidden></div><p class="muted" data-camera-help hidden></p><button type="button" class="action secondary" data-camera-cancel>閉じる</button>';
  document.body.append(dialog);
  const video=dialog.querySelector('video'),preview=dialog.querySelector('img'),status=dialog.querySelector('[data-camera-status]'),shutter=dialog.querySelector('[data-camera-shutter]'),confirm=dialog.querySelector('[data-camera-confirm]');
+ const permit=dialog.querySelector('[data-camera-permit]'),alternatives=dialog.querySelector('[data-camera-alternatives]'),help=dialog.querySelector('[data-camera-help]');
  let stream=null,captured=null,previewUrl='',closed=false,taking=false,generation=0;
  const stopStream=()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;};
  const releasePreview=()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl='';preview.removeAttribute('src');};
@@ -206,8 +207,9 @@ async function openLicenseCamera(side){
  dialog.addEventListener('close',cleanup);
  dialog.querySelector('[data-camera-cancel]').addEventListener('click',cleanup);
  const start=async()=>{
-  const attempt=++generation;stopStream();releasePreview();captured=null;preview.hidden=true;confirm.hidden=true;video.hidden=true;shutter.hidden=false;shutter.disabled=true;
-  status.textContent='カメラの起動を待っています…';
+  if(closed||permit.disabled)return;
+  const attempt=++generation;stopStream();releasePreview();captured=null;preview.hidden=true;confirm.hidden=true;video.hidden=true;shutter.hidden=true;shutter.disabled=true;permit.hidden=false;permit.disabled=true;help.hidden=true;alternatives.hidden=false;
+  status.textContent='ブラウザでカメラの使用を許可してください…';
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw new Error('camera unavailable');
    const opened=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
@@ -216,12 +218,27 @@ async function openLicenseCamera(side){
    await video.play();
    if(closed||attempt!==generation)return;
    status.textContent='免許証全体が画面に入り、文字が読めるように撮影してください。';
-   shutter.disabled=false;
+   permit.hidden=true;shutter.hidden=false;shutter.disabled=false;alternatives.hidden=true;
   }catch(e){
-   if(closed||attempt!==generation)return;stopStream();video.hidden=true;
-   status.textContent=e.name==='NotAllowedError'?'カメラへのアクセスが許可されていません。ブラウザのカメラ権限を確認するか、閉じて写真を選択してください。':'カメラを起動できません。閉じて写真を選択してください。';
-  }
+   if(closed||attempt!==generation)return;stopStream();video.hidden=true;permit.hidden=false;shutter.hidden=true;alternatives.hidden=false;
+   let blocked=false;try{const policy=document.permissionsPolicy||document.featurePolicy;blocked=!!policy&&!policy.allowsFeature('camera');}catch(_){}
+   if(blocked){status.textContent='この埋め込み画面ではカメラの使用が制限されています。';help.textContent='「スマホのカメラで撮影する」または「写真を選択する」をお試しください。直接アプリを開く場合は、入力途中の内容は引き継がれません。';}
+   else if(e.name==='NotAllowedError'){status.textContent='カメラの許可が必要です。「カメラを許可する」をもう一度押してください。';help.textContent='確認が表示されない場合は、ブラウザのサイト設定でカメラを許可してから再試行してください。';}
+   else{status.textContent='カメラを起動できませんでした。';help.textContent='カメラの接続を確認するか、下のボタンで撮影・写真選択をしてください。';}
+   help.hidden=false;
+  }finally{if(!closed&&attempt===generation)permit.disabled=false;}
  };
+ permit.addEventListener('click',start);
+ for(const kind of ['native','file']){
+  const input=dialog.querySelector('[data-camera-'+kind+'-input]');
+  dialog.querySelector('[data-camera-'+kind+']').addEventListener('click',()=>input.click());
+  input.addEventListener('change',()=>{
+   const file=input.files?.[0];input.value='';if(!file||closed)return;
+   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>7000000){status.textContent='JPEG・PNG・WebP形式、7MB以下の写真を選択してください。';return;}
+   generation++;stopStream();releasePreview();captured=file;previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.hidden=false;video.hidden=true;
+   permit.hidden=true;permit.disabled=false;shutter.hidden=true;alternatives.hidden=true;help.hidden=true;confirm.hidden=false;status.textContent='文字や四隅がはっきり見えますか？';
+  });
+ }
  shutter.addEventListener('click',async()=>{
   if(closed||taking||!video.videoWidth||!video.videoHeight)return;
   taking=true;shutter.disabled=true;
@@ -247,7 +264,7 @@ async function openLicenseCamera(side){
   cleanup();render();
   document.querySelector('[data-license-camera="'+side+'"]')?.focus();
  });
- try{dialog.showModal();await start();}catch(e){cleanup();alert('撮影画面を開けませんでした。写真を選択してください。');}
+ try{dialog.showModal();permit.focus();}catch(e){cleanup();alert('撮影画面を開けませんでした。写真を選択してください。');}
 }
 window.addEventListener('pagehide',closeLicenseCamera);
 
