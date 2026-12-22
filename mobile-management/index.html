@@ -139,7 +139,7 @@ function calendarMarkup(all){
 }
 function nav(){const opts=[['home','🏠','ホーム'],['cars','🚗','車両'],['drivers','👤','ドライバー'],['schedule','📅','予定']];$('nav').innerHTML=opts.map(([p,i,t])=>'<button data-page="'+p+'" class="'+((page===p)||(p==='cars'&&page==='car')?'active':'')+'"><b>'+i+'</b>'+t+'</button>').join('');}
 function canLeaveDraft(){return !draft||!car()||!changed().length||confirm('未保存の変更があります。破棄して移動しますか？');}
-function go(p){if(!ready||!canLeaveDraft())return;if(p==='cars'){location.href='./vehicle-management.html';return;}page=p;draft=null;render();window.scrollTo(0,0);}
+function go(p){if(!ready||!canLeaveDraft())return;if(p==='cars'){location.href='./vehicle-management.html?v=20261222-return2';return;}page=p;draft=null;render();window.scrollTo(0,0);}
 function openCar(id){if(!canLeaveDraft())return;carReturnPage=page==='schedule'?'schedule':'cars';carId=id;detailTab='basic';ledgerSection=0;draft={...car()};page='car';render();window.scrollTo(0,0);}
 function changed(){const x=car();return Object.keys(draft||{}).filter(k=>String(x[k]??'')!==String(draft[k]??''));}
 function render(){nav();$('content').dataset.view=page;let h='';
