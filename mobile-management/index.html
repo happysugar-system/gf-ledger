@@ -5,6 +5,15 @@
 .license-camera-dialog{border:0;border-radius:16px;padding:16px;width:min(100% - 24px,510px);max-height:95dvh;overflow:auto;background:#fff;color:#213047;box-shadow:0 12px 48px #0005}
 .license-camera-dialog::backdrop{background:#102234cc}
 .license-camera-dialog h3{margin:0 0 12px}.license-camera-dialog video,.license-camera-dialog img{width:100%;max-height:55dvh;object-fit:contain;display:block;background:#111827;border-radius:12px}
+.license-camera-stage{position:relative;width:min(100%,var(--camera-max-width,100%));margin:0 auto;overflow:hidden;border-radius:12px;background:#111827;isolation:isolate}
+.license-camera-stage video{display:block;width:100%;height:auto;max-height:none;object-fit:contain;border-radius:0}
+.license-camera-guide{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--guide-width,76%);aspect-ratio:85.6/54;border:2px solid #fff;border-radius:8px;box-shadow:0 0 0 100vmax #0007,0 0 4px #000a;pointer-events:none}
+.license-camera-guide i{position:absolute;width:23px;height:23px;border:4px solid #4ade80;pointer-events:none}
+.license-camera-guide i:nth-child(1){top:-2px;left:-2px;border-right:0;border-bottom:0;border-top-left-radius:7px}
+.license-camera-guide i:nth-child(2){top:-2px;right:-2px;border-left:0;border-bottom:0;border-top-right-radius:7px}
+.license-camera-guide i:nth-child(3){bottom:-2px;left:-2px;border-right:0;border-top:0;border-bottom-left-radius:7px}
+.license-camera-guide i:nth-child(4){bottom:-2px;right:-2px;border-left:0;border-top:0;border-bottom-right-radius:7px}
+@media(max-width:799px){.license-camera-dialog{width:calc(100% - 12px);padding:12px}.license-camera-dialog .action{min-height:48px}}
 .license-camera-dialog [hidden]{display:none!important}.license-camera-dialog .grid2{margin-top:8px}.license-camera-dialog .action{text-align:center}.license-camera-dialog .muted{line-height:1.5}
 .license-photo-choice .action{text-align:center}.license-photo-choice input[type=file]{padding:8px;font-size:13px}.license-photo-choice .pill{margin:4px 0}
 
@@ -195,16 +204,19 @@ async function openLicenseCamera(side){
  const trigger=document.activeElement;
  const dialog=document.createElement('dialog');
  dialog.className='license-camera-dialog';dialog.setAttribute('aria-label','免許証・'+label+'撮影');
- dialog.innerHTML='<h3>免許証・'+label+'を撮影</h3><p class="muted" data-camera-status role="status">カメラを許可するボタンを押し、ブラウザの確認画面で許可してください。</p><video autoplay playsinline muted hidden></video><img alt="撮影した免許証の確認" hidden><button type="button" class="action primary" data-camera-permit>📷 カメラを許可する</button><button type="button" class="action primary" data-camera-shutter hidden disabled>📷 撮影する</button><div class="grid2" data-camera-confirm hidden><button type="button" class="action secondary" data-camera-retake>撮り直す</button><button type="button" class="action primary" data-camera-use>この写真を使う</button></div><div data-camera-alternatives><button type="button" class="action secondary" data-camera-native>スマホのカメラで撮影する</button><input type="file" accept="image/*" capture="environment" data-camera-native-input hidden><button type="button" class="action secondary" data-camera-file>写真を選択する</button><input type="file" accept="image/jpeg,image/png,image/webp" data-camera-file-input hidden></div><p class="muted" data-camera-help hidden></p><button type="button" class="action secondary" data-camera-cancel>閉じる</button>';
+ dialog.innerHTML='<h3>免許証・'+label+'を撮影</h3><p class="muted" data-camera-status role="status">カメラを許可するボタンを押し、ブラウザの確認画面で許可してください。</p><div class="license-camera-stage" hidden><video autoplay playsinline muted></video><div class="license-camera-guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div><img alt="撮影した免許証の確認" hidden><button type="button" class="action primary" data-camera-permit>📷 カメラを許可する</button><button type="button" class="action primary" data-camera-shutter hidden disabled>📷 撮影する</button><div class="grid2" data-camera-confirm hidden><button type="button" class="action secondary" data-camera-retake>撮り直す</button><button type="button" class="action primary" data-camera-use>この写真を使う</button></div><div data-camera-alternatives><button type="button" class="action secondary" data-camera-native>スマホのカメラで撮影する</button><input type="file" accept="image/*" capture="environment" data-camera-native-input hidden><button type="button" class="action secondary" data-camera-file>写真を選択する</button><input type="file" accept="image/jpeg,image/png,image/webp" data-camera-file-input hidden></div><p class="muted" data-camera-help hidden></p><button type="button" class="action secondary" data-camera-cancel>閉じる</button>';
  document.body.append(dialog);
  const video=dialog.querySelector('video'),preview=dialog.querySelector('img'),status=dialog.querySelector('[data-camera-status]'),shutter=dialog.querySelector('[data-camera-shutter]'),confirm=dialog.querySelector('[data-camera-confirm]');
  const permit=dialog.querySelector('[data-camera-permit]'),alternatives=dialog.querySelector('[data-camera-alternatives]'),help=dialog.querySelector('[data-camera-help]');
+ const stage=video.closest('.license-camera-stage');
+ const fitGuide=()=>{if(!video.videoWidth||!video.videoHeight)return;const ratio=video.videoWidth/video.videoHeight;stage.style.setProperty('--camera-max-width',(ratio*55)+'dvh');stage.style.setProperty('--guide-width',Math.min(88,82*85.6/54/ratio)+'%');};
+ video.addEventListener('loadedmetadata',fitGuide);video.addEventListener('resize',fitGuide);
  let stream=null,captured=null,previewUrl='',closed=false,taking=false,generation=0,popup=null,popupNonce='',popupTimer=0;
  const embedded=window.top!==window;
  const clearPopup=()=>{if(popupTimer)clearInterval(popupTimer);popupTimer=0;try{if(popup&&!popup.closed)popup.close();}catch(_){}popup=null;popupNonce='';};
  const acceptPhoto=file=>{
   if(closed||!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size<1||file.size>7000000)return false;
-  generation++;stopStream();releasePreview();captured=file;previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.hidden=false;video.hidden=true;
+  generation++;stopStream();releasePreview();captured=file;previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.hidden=false;stage.hidden=true;
   permit.hidden=true;permit.disabled=false;shutter.hidden=true;alternatives.hidden=true;help.hidden=true;confirm.hidden=false;status.textContent='文字や四隅がはっきり見えますか？';return true;
  };
  const receivePopup=e=>{
@@ -217,7 +229,7 @@ async function openLicenseCamera(side){
   popup.postMessage({type:'GF_LICENSE_CAPTURE_RESULT_ACK',nonce:popupNonce,side},location.origin);clearPopup();
  };
  const startPopup=()=>{
-  if(closed)return;generation++;stopStream();releasePreview();captured=null;preview.hidden=true;confirm.hidden=true;video.hidden=true;shutter.hidden=true;permit.hidden=false;permit.disabled=false;alternatives.hidden=false;help.hidden=true;
+  if(closed)return;generation++;stopStream();releasePreview();captured=null;preview.hidden=true;confirm.hidden=true;stage.hidden=true;shutter.hidden=true;permit.hidden=false;permit.disabled=false;alternatives.hidden=false;help.hidden=true;
   clearPopup();popupNonce=crypto.randomUUID();const url=new URL('./license-camera-popup.html',location.href);url.hash=new URLSearchParams({nonce:popupNonce,side}).toString();
   try{popup=window.open(url.href,'gf-license-'+popupNonce,'popup,width=660,height=760,resizable=yes,scrollbars=yes');}catch(_){popup=null;}
   if(!popup){popupNonce='';status.textContent='撮影ウィンドウを開けません。';help.textContent='ブラウザでこのサイトのポップアップを許可してもう一度押すか、写真を選択してください。';help.hidden=false;return;}
@@ -236,19 +248,19 @@ async function openLicenseCamera(side){
  const start=async()=>{
   if(closed||permit.disabled)return;
   if(embedded){startPopup();return;}
-  const attempt=++generation;stopStream();releasePreview();captured=null;preview.hidden=true;confirm.hidden=true;video.hidden=true;shutter.hidden=true;shutter.disabled=true;permit.hidden=false;permit.disabled=true;help.hidden=true;alternatives.hidden=false;
+  const attempt=++generation;stopStream();releasePreview();captured=null;preview.hidden=true;confirm.hidden=true;stage.hidden=true;shutter.hidden=true;shutter.disabled=true;permit.hidden=false;permit.disabled=true;help.hidden=true;alternatives.hidden=false;
   status.textContent='ブラウザでカメラの使用を許可してください…';
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw new Error('camera unavailable');
    const opened=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
    if(closed||attempt!==generation){opened.getTracks().forEach(t=>t.stop());return;}
-   stream=opened;video.srcObject=stream;video.hidden=false;
+   stream=opened;video.srcObject=stream;stage.hidden=false;
    await video.play();
    if(closed||attempt!==generation)return;
-   status.textContent='免許証全体が画面に入り、文字が読めるように撮影してください。';
+   status.textContent='免許証の四隅を緑の枠に合わせ、文字が読めるように撮影してください。';
    permit.hidden=true;shutter.hidden=false;shutter.disabled=false;alternatives.hidden=true;
   }catch(e){
-   if(closed||attempt!==generation)return;stopStream();video.hidden=true;permit.hidden=false;shutter.hidden=true;alternatives.hidden=false;
+   if(closed||attempt!==generation)return;stopStream();stage.hidden=true;permit.hidden=false;shutter.hidden=true;alternatives.hidden=false;
    let blocked=false;try{const policy=document.permissionsPolicy||document.featurePolicy;blocked=!!policy&&!policy.allowsFeature('camera');}catch(_){}
    if(blocked){status.textContent='この埋め込み画面ではカメラの使用が制限されています。';help.textContent='「スマホのカメラで撮影する」または「写真を選択する」をお試しください。直接アプリを開く場合は、入力途中の内容は引き継がれません。';}
    else if(e.name==='NotAllowedError'){status.textContent='カメラの許可が必要です。「カメラを許可する」をもう一度押してください。';help.textContent='確認が表示されない場合は、ブラウザのサイト設定でカメラを許可してから再試行してください。';}
@@ -278,7 +290,7 @@ async function openLicenseCamera(side){
    if(closed)return;
    if(!blob||blob.size>7000000)throw new Error('image size');
    captured=new File([blob],'license-'+side+'.jpg',{type:'image/jpeg'});
-   stopStream();video.hidden=true;releasePreview();previewUrl=URL.createObjectURL(captured);preview.src=previewUrl;preview.hidden=false;
+   stopStream();stage.hidden=true;releasePreview();previewUrl=URL.createObjectURL(captured);preview.src=previewUrl;preview.hidden=false;
    shutter.hidden=true;confirm.hidden=false;status.textContent='文字や四隅がはっきり見えますか？';
   }catch(e){if(!closed){status.textContent='撮影できませんでした。もう一度撮影してください。';shutter.disabled=false;}}
   finally{taking=false;}
