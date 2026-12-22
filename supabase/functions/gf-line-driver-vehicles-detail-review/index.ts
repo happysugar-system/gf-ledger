@@ -7,9 +7,11 @@ if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
 if(req.method!=='POST'||req.headers.get('origin')!==origin)return reply({error:'Forbidden'},403);
 try{
 const b=await req.json();if(typeof b.line_id_token!=='string'||b.line_id_token.length<100||b.line_id_token.length>8192)return reply({error:'Invalid request'},400);
-const r=await fetch('https://api.line.me/oauth2/v2.1/verify',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id_token:b.line_id_token,client_id:'2012058414'}),signal:AbortSignal.timeout(10000)});
+const rawAudience=(()=>{try{return JSON.parse(atob(b.line_id_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).aud}catch{return null}})();
+if(!['2012058414','2012019621'].includes(rawAudience))return reply({error:'LINE認証が無効です'},401);
+const r=await fetch('https://api.line.me/oauth2/v2.1/verify',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id_token:b.line_id_token,client_id:rawAudience}),signal:AbortSignal.timeout(10000)});
 if(!r.ok)return reply({error:'LINE認証の有効期限が切れました'},401);
-const line=await r.json();if(line.iss!=='https://access.line.me'||String(line.aud)!=='2012058414'||!/^U[0-9a-fA-F]{32}$/.test(String(line.sub))||!Number.isFinite(line.exp)||line.exp<=Date.now()/1000)return reply({error:'LINE認証が無効です'},401);
+const line=await r.json();if(line.iss!=='https://access.line.me'||String(line.aud)!==rawAudience||!/^U[0-9a-fA-F]{32}$/.test(String(line.sub))||!Number.isFinite(line.exp)||line.exp<=Date.now()/1000)return reply({error:'LINE認証が無効です'},401);
 const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
 const {data:links,error:le}=await db.from('gf_line_auth_role_links').select('subject_id').eq('line_user_id',line.sub).eq('role_type','driver').eq('status','active').limit(2);
 if(le||links?.length!==1)return reply({error:'ドライバーの承認が必要です'},403);
