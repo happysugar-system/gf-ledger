@@ -33,7 +33,7 @@ const scheduleItems=(onlyId=null)=>buildVehicleScheduleItems(cars,onlyId);
 const scheduleRows=items=>{const groups=groupScheduleItemsByMonth(items);return groups.length?groups.map(g=>'<h3>'+safe(g.month)+'（'+g.items.length+'件）</h3>'+g.items.map(v=>'<button class="item" data-car="'+safe(v.vehicleId)+'"><div class="row"><strong>'+safe(v.date)+'　'+safe(v.type)+'</strong><span class="pill">'+safe(v.status||'未設定')+'</span></div><small>'+safe(v.plate)+'　／　'+safe(v.vehicleId)+'</small></button>').join('')).join(''):'<p class="muted">該当する予定はありません</p>';};
 function nav(){const opts=[['home','🏠','ホーム'],['cars','🚗','車両'],['drivers','👤','ドライバー'],['schedule','📅','予定']];$('nav').innerHTML=opts.map(([p,i,t])=>'<button data-page="'+p+'" class="'+((page===p)||(p==='cars'&&page==='car')?'active':'')+'"><b>'+i+'</b>'+t+'</button>').join('');}
 function canLeaveDraft(){return !draft||!car()||!changed().length||confirm('未保存の変更があります。破棄して移動しますか？');}
-function go(p){if(!canLeaveDraft())return;page=p;draft=null;render();window.scrollTo(0,0);}
+function go(p){if(!canLeaveDraft())return;if(p==='cars'){location.href='./vehicle-management.html';return;}page=p;draft=null;render();window.scrollTo(0,0);}
 function openCar(id){if(!canLeaveDraft())return;carId=id;detailTab='basic';ledgerSection=0;draft={...car()};page='car';render();window.scrollTo(0,0);}
 function changed(){const x=car();return Object.keys(draft||{}).filter(k=>String(x[k]??'')!==String(draft[k]??''));}
 function render(){nav();let h='';
