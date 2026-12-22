@@ -37,11 +37,11 @@ test('進捗API: 許可外Originからの保存は拒否する（書込なし）
   assert.equal(res.status,403);
 });
 
-test('公開マイページ：申込受付・契約締結を含む7段階コードが配信されている',async()=>{
+test('公開マイページ：申込受付・契約締結を含む6段階コードが配信されている',async()=>{
   const res=await fetch('https://happysugar-system.github.io/gf-mypage-demo/',{signal:AbortSignal.timeout(15000)});
   assert.equal(res.status,200);
   const html=await res.text();
-  for(const label of ['申込受付','契約締結','車両準備中','車両手配済み','名義変更前','名義変更中','名義変更済み'])
+  for(const label of ['申込受付','契約締結','車両準備中','名義変更前','名義変更中','名義変更済み'])
     assert.ok(html.includes("'"+label+"'"),'missing: '+label);
   assert.match(html,/id="deliveryAvailableDate"/);
   assert.match(html,/id="deliveryConfirmedDate"/);
