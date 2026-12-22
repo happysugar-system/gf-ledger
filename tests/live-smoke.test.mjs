@@ -14,10 +14,17 @@ test('公開ページ：車両進捗管理が表示できる',async()=>{
   assert.match(html,/gf-vehicle-progress-admin/);
 });
 
-test('公開ページ：GOLD FIRSTトップに進捗への導線がある',async()=>{
+test('公開ページ：GOLDFIRSTトップは統合車両管理への導線のみ',async()=>{
   const res=await fetch(BASE+'/',{signal:AbortSignal.timeout(15000)});
   assert.equal(res.status,200);
-  assert.match(await res.text(),/vehicle-progress-admin\.html/);
+  const html=await res.text();
+  assert.match(html,/mobile-management\/vehicle-management\.html/);
+  assert.doesNotMatch(html,/data-tile="progress"/);
+  const integrated=await fetch(BASE+'/mobile-management/vehicle-management.html',{signal:AbortSignal.timeout(15000)});
+  assert.equal(integrated.status,200);
+  const vehicleHtml=await integrated.text();
+  for(const [id,label] of [['progressTab0','名義変更前'],['progressTab1','名義変更中'],['progressTab2','名義変更済み']]) assert.ok(vehicleHtml.includes('id="'+id+'">'+label),label);
+  assert.match(vehicleHtml,/gf-staff-vehicle-management/);
 });
 
 test('進捗API: CORSプリフライトに応答する',async()=>{
