@@ -82,3 +82,36 @@ export async function previewDriverProfilePatch(options, original, edits){
   if(result.driver_id!==patch.driver_id||result.preview_only!==true||result.saved!==false||!Array.isArray(result.changed_fields)||result.changed_fields.some(k=>!Object.hasOwn(patch.patch,k)))throw new Error('変更内容の検証結果が不正です');
   return result;
 }
+
+export async function createFullDriver(options, profile){
+  const {validateDriverRecord,DRIVER_FIELDS}=await import('./driver-form-schema.mjs');
+  const checked=validateDriverRecord(profile);
+  if(!checked.valid)throw new Error('入力内容を確認してください：'+checked.errors.map(e=>e.field).join('、'));
+  const fields=Object.fromEntries(DRIVER_FIELDS.map(f=>[f.key,checked.value[f.key]]));
+  for(const field of ['電話番号','緊急連絡先電話番号']){
+    fields[field]=fields[field].normalize('NFKC').replace(/[^0-9]/g,'');
+    if((field==='電話番号'||fields[field])&&!/^0[0-9]{9,10}$/.test(fields[field]))throw new Error(field+'の形式を確認してください');
+  }
+  const payload=await driverAdminAction({...options,body:{action:'create_full',profile:fields}});
+  if(!/^D[0-9]{6}$/.test(String(payload.driver_id||''))||payload.saved_to_supabase!==true||!payload.operation_id)throw new Error('新規登録の保存結果を確認できません');
+  return payload;
+}
+
+export async function uploadDriverLicenseImages({apiBase,accessToken,publishableKey,driverId,requestId,images,fetchImpl=fetch}){
+  if(!/^D[0-9]{6}$/.test(String(driverId||''))||!/^[0-9a-f-]{36}$/i.test(requestId))throw new Error('登録IDが正しくありません');
+  if(!accessToken)throw new Error('ログインセッションが切れています');
+  if(!Array.isArray(images)||images.length!==2||!['front','back'].every(side=>images.some(x=>x.side===side&&x.base64&&x.mime)))throw new Error('免許証の表面・裏面を選択してください');
+  const response=await fetchImpl(new URL('./gf-driver-license-stage',apiBase).href,{method:'POST',headers:{Authorization:'Bearer '+accessToken,...(publishableKey?{apikey:publishableKey}:{}),'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({driver_id:driverId,request_id:requestId,images})});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||payload.ok!==true||!['staged','drive_pending','completed'].includes(payload.status)||payload.driver_id!==driverId||payload.request_id!==requestId)throw new Error('免許証の保存に失敗しました：'+(payload.error||response.status));
+  return payload;
+}
+
+export async function getDriverLicenseImages(options,driverId){
+  const {apiBase,accessToken,publishableKey,fetchImpl=fetch}=options;
+  if(!/^D[0-9]{6}$/.test(driverId)||!accessToken)throw new Error('閲覧権限を確認できません');
+  const response=await fetchImpl(new URL('./gf-driver-license-read',apiBase).href,{method:'POST',headers:{Authorization:'Bearer '+accessToken,...(publishableKey?{apikey:publishableKey}:{}),'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({driver_id:driverId})});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||payload.ok!==true||!Array.isArray(payload.documents))throw new Error('免許証の保存状況を取得できません');
+  return payload;
+}
