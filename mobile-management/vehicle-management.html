@@ -17,7 +17,8 @@
 <div class="metric"><span>通常管理</span><strong id="metricNormal">—</strong></div>
 </div>
 <div class="panel"><div class="tabs"><button class="tab active" id="viewVehicles">車両一覧</button><button class="tab" id="viewWaiting">名変待ち・車両割当</button></div><div id="vehicleListPanel"><input class="search" id="search" placeholder="車番・車体番号・ドライバー名・VehicleIDで検索"><div class="chips" id="groups"></div><div class="chips hidden" id="subgroups"></div><div class="top"><span class="muted">車番の小さい順・数字は先頭一致</span><span class="muted" id="count"></span></div><div class="cars" id="cars">読み込み中…</div></div></div>
-<div class="panel hidden" id="addVehiclePanel"><div class="top"><h2>＋ 新しい車両を登録</h2><button class="chip" type="button" id="cancelVehicleBtn">閉じる ×</button></div><p class="muted">車番または車体番号を入力してください。登録前に重複を確認します。</p><div class="grid">
+<div class="panel hidden" id="addVehiclePanel"><div class="top"><h2>＋ 新しい車両を登録</h2><button class="chip" type="button" id="cancelVehicleBtn">閉じる ×</button></div><div class="notice"><h3>📷 AI車両書類読取り</h3><p>記録事項・自賠責・車検証を各1枚撮影または選択。記録事項から車両情報を読み取り、3枚を基本書類として保存します。</p><div class="grid">
+<div class="field"><label>自動車検査証記録事項</label><input type="file" id="docCamera0" accept="image/jpeg,image/png,image/webp" capture="environment"><label>写真から選択</label><input type="file" id="docPicker0" accept="image/jpeg,image/png,image/webp"><span id="docName0" class="muted">未選択</span><img id="docPreview0" alt="自動車検査証記録事項のプレビュー" hidden style="max-width:100%;max-height:150px;object-fit:contain"></div><div class="field"><label>自賠責保険証明書</label><input type="file" id="docCamera1" accept="image/jpeg,image/png,image/webp" capture="environment"><label>写真から選択</label><input type="file" id="docPicker1" accept="image/jpeg,image/png,image/webp"><span id="docName1" class="muted">未選択</span><img id="docPreview1" alt="自賠責保険証明書のプレビュー" hidden style="max-width:100%;max-height:150px;object-fit:contain"></div><div class="field"><label>自動車検査証</label><input type="file" id="docCamera2" accept="image/jpeg,image/png,image/webp" capture="environment"><label>写真から選択</label><input type="file" id="docPicker2" accept="image/jpeg,image/png,image/webp"><span id="docName2" class="muted">未選択</span><img id="docPreview2" alt="自動車検査証のプレビュー" hidden style="max-width:100%;max-height:150px;object-fit:contain"></div></div><button class="save" type="button" id="docOCR">✨ AIで書類を読み取る</button><p id="docMessage" aria-live="polite" class="muted">3種類の画像を選択してください。</p></div><p class="muted">読み取り結果を確認・修正してから登録してください。書類がない場合は手入力も可能です。</p><div class="grid">
 <div class="field"><label>管理区分</label><select id="addGroup"></select></div>
 <div class="field"><label>区分/ステータス</label><select id="addStatus"><option>空車</option><option>納車</option><option>貸出中</option><option>返却</option><option>12点検</option><option>整備</option><option>板金</option><option>車検</option><option>代車</option><option>代車余剰</option><option>終了</option></select></div>
 <div class="field"><label>管轄</label><input id="addRegion" placeholder="例：大宮481り"></div>
@@ -25,6 +26,7 @@
 <div class="field"><label>車体番号</label><input id="addVin" placeholder="例：S321V-0309606"></div>
 <div class="field"><label>車種</label><input id="addModel" placeholder="例：ハイゼット"></div>
 <div class="field"><label>カラー</label><input id="addColor"></div>
+<div class="field"><label>所有者</label><input id="addOwner" ></div><div class="field"><label>所在地（使用の本拠）</label><input id="addLocation" ></div><div class="field"><label>稼働拠点（使用者住所）</label><input id="addBase" ></div><div class="field"><label>走行距離(km)</label><input id="addMileage" ></div><div class="field"><label>車検満了日</label><input id="addExpiry" type="date"></div><div class="field"><label>記録事項の使用者氏名（参考）</label><input id="addRecordedUser" ></div><div class="field"><label>記録年月日（参考）</label><input id="addRecordDate" type="date"></div>
 <div class="field"><label>現在使用者</label><input id="addDriver" disabled placeholder="登録後に車両割当"></div>
 <div class="field wide"><label>備考</label><textarea id="addNotes" rows="3"></textarea></div>
 </div><div class="actions"><span class="muted" id="addVehicleMessage">車番または車体番号が必要です。</span><button class="save" type="button" id="submitVehicleBtn">重複確認して登録</button></div></div>
@@ -123,7 +125,7 @@ async function adapter(name,args){
  case 'GF_名変待ち一覧取得':return waitingView();
  case 'GF_保存':{const changes={},expected={};for(const f of p.changes){changes[f.col]=f.value;expected[f.col]=f.original}const r=await write('edit',{vehicle_id:p.id,changes,expected});return {...r,count:p.changes.length};}
  case 'GF_代車優先順位保存':await write('edit',{vehicle_id:p.id,changes:{'代車優先順位':p.value},expected:{'代車優先順位':p.original}});return {value:p.value};
- case 'GF_車両新規追加':{if(p.driver)throw Error('現在使用者は登録後に名変待ち・車両割当から設定してください。');const r=await write('create',{changes:{'管理区分':p.group,'区分/ステータス':p.status,'管轄':p.region,'車番':p.plate,'車体番号':p.vin,'車種':p.model,'カラー':p.color,'備考':p.notes}});return {id:r.vehicle_id};}
+ case 'GF_車両新規追加':{if(p.driver)throw Error('現在使用者は登録後に名変待ち・車両割当から設定してください。');const changes={'管理区分':p.group,'区分/ステータス':p.status,'管轄':p.region,'車番':p.plate,'車体番号':p.vin,'車種':p.model,'カラー':p.color,'備考':p.notes,'所有者':p.owner,'所在地':p.location,'稼働拠点':p.base,'走行距離(km)':p.mileage,'車検満了日':p.expiry};if(p.recordedUser||p.recordDate)changes['メモ']=[p.recordedUser?'記録事項の使用者：'+p.recordedUser:'',p.recordDate?'記録年月日：'+p.recordDate:''].filter(Boolean).join('\n');if(p.documentImages){const id=docRequestId;await documentApi('gf-vehicle-document-stage',{request_id:id,images:p.documentImages});const r=await apiCall('create',{changes,document_request_id:id},id);return {id:r.vehicle_id,docs:true};}const r=await write('create',{changes});return {id:r.vehicle_id};}
  case 'GF_名変待ち車両割当':await write('assign',{request_id:p.sourceRow,vehicle_id:p.vehicleId});return {name:p.name};
  case 'GF_名変待ち割当取消':return write('undo',{request_id:p.sourceRow});
  case 'GF_名変待ち依頼取消':return write('cancel',{request_id:p.sourceRow});
@@ -247,21 +249,36 @@ $('viewVehicles').onclick=()=>{$('waitingPanel').classList.add('hidden');$('vehi
 $('viewWaiting').onclick=()=>{if(!leaveDetail())return;selected=null;$('waitingPanel').classList.remove('hidden');$('vehicleListPanel').classList.add('hidden');$('detail').classList.add('hidden');$('viewWaiting').classList.add('active');$('viewVehicles').classList.remove('active');loadWaiting();$('waitingPanel').scrollIntoView({behavior:'smooth'})};
 function save(){if(!selected)return;const changes=selected.fields.filter(f=>Object.prototype.hasOwnProperty.call(f,'edit')&&f.edit!==f.value).map(f=>({col:f.col,value:f.edit,original:f.value}));if(!changes.length){setMessage('変更はありません');return}if(!confirm(changes.length+'項目を保存しますか？'))return;$('save').disabled=true;setMessage('保存中…');api('GF_保存',[{id:selected.id,changes}],r=>{selected.fields.forEach(f=>{if(Object.hasOwn(f,'edit')){f.value=f.edit;delete f.edit}});setMessage(r.count+'項目を保存しました（反映待ち）');$('save').disabled=false;api('GF_一覧取得',[],data=>{cars=data.cars;groups=data.groups;hasGroup=data.hasGroup;renderGroups();renderCars();api('GF_詳細取得',[selected.id],d=>{selected=d;renderDetail()})})})}
 
+
+let docFiles=[null,null,null],docUrls=[null,null,null],docRequestId=null,docBusy=false,docLocked=false;
+async function documentApi(name,body){
+ const token=await auth();const r=await fetch(project+'/functions/v1/'+name,{method:'POST',headers:{Authorization:'Bearer '+token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error((name.endsWith('ocr')?'AI読取り':'書類保存')+'に失敗しました（'+(d.error||r.status)+'）。入力内容と選択画像は保持しています。');return d;
+}
+function setDocBusy(x){docBusy=x;$('addVehicleBtn').disabled=x;$('docOCR').disabled=x||docLocked;$('submitVehicleBtn').disabled=x;$('cancelVehicleBtn').disabled=x;for(let i=0;i<3;i++){ $('docCamera'+i).disabled=x||docLocked;$('docPicker'+i).disabled=x||docLocked;}}
+function resetDocs(){docLocked=false;docRequestId=null;for(let i=0;i<3;i++){if(docUrls[i])URL.revokeObjectURL(docUrls[i]);docUrls[i]=null;docFiles[i]=null;$('docCamera'+i).value='';$('docPicker'+i).value='';$('docPreview'+i).removeAttribute('src');$('docPreview'+i).hidden=true;$('docName'+i).textContent='未選択';}$('docMessage').textContent='3種類の画像を選択してください。';setDocBusy(false);}
+for(let i=0;i<3;i++)for(const prefix of ['docCamera','docPicker'])$(prefix+i).addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(docLocked){e.target.value='';return;}if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>10000000){e.target.value='';$('docMessage').textContent='JPEG・PNG・WebPの画像を10MB以内で選択してください。';return;}if(docUrls[i])URL.revokeObjectURL(docUrls[i]);docFiles[i]=f;docUrls[i]=URL.createObjectURL(f);$('docName'+i).textContent=f.name;$('docPreview'+i).src=docUrls[i];$('docPreview'+i).hidden=false;$(prefix==='docCamera'?'docPicker'+i:'docCamera'+i).value='';docRequestId=null;$('docMessage').textContent=docFiles.every(Boolean)?'3点選択済み。AIで読み取れます。':docFiles.filter(Boolean).length+'/3 点選択済み';});
+async function encodeDocs(){if(!docFiles.every(Boolean))throw Error('記録事項・自賠責・車検証の3点を選択してください。');if(docFiles.reduce((n,f)=>n+f.size,0)>10000000)throw Error('3枚の画像合計を10MB以内にしてください。');return Promise.all(docFiles.map(f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(Error('画像を読み込めませんでした'));r.onload=()=>resolve({'MIMEタイプ':f.type,Base64:String(r.result).split(',')[1]});r.readAsDataURL(f)})));}
+$('docOCR').onclick=async()=>{if(docBusy||docLocked)return;setDocBusy(true);$('docMessage').textContent='AI読み取り中…';try{const images=await encodeDocs();const d=await documentApi('gf-vehicle-document-ocr',{images});const f=d.result;if(!f||f['成功']!==true||(!f['車番']&&!f['車体番号']))throw Error(f?.['メッセージ']||'記録事項を読み取れませんでした。写真を確認してください。');
+ for(const [k,id] of Object.entries({'管轄':'addRegion','車番':'addPlate','車体番号':'addVin','車種':'addModel','所有者':'addOwner','所在地':'addLocation','稼働拠点':'addBase','走行距離(km)':'addMileage','車検満了日':'addExpiry','使用者氏名':'addRecordedUser','記録年月日':'addRecordDate'})){if(typeof f[k]==='string'&&f[k].trim())$(id).value=f[k].trim();}
+ $('docMessage').textContent='読取り完了。入力欄の内容を確認して登録してください。使用者氏名・記録年月日はメモに保存します。';}catch(e){$('docMessage').textContent=e.message;}finally{setDocBusy(false);}};
+
 function openAddVehicle(){
+ if(docLocked){$('addVehiclePanel').classList.remove('hidden');return;}resetDocs();
  const sel=$('addGroup');sel.replaceChildren();getManagementGroups().forEach(g=>{const o=document.createElement('option');o.value=g;o.textContent=g;sel.append(o)});
  sel.value='通常管理';$('addStatus').value='空車';
- ['addRegion','addPlate','addVin','addModel','addColor','addDriver','addNotes'].forEach(id=>$(id).value='');
+ ['addRegion','addPlate','addVin','addModel','addColor','addDriver','addNotes','addOwner','addLocation','addBase','addMileage','addExpiry','addRecordedUser','addRecordDate'].forEach(id=>$(id).value='');
  $('addVehicleMessage').textContent='車番または車体番号が必要です。';$('addVehiclePanel').classList.remove('hidden');$('addVehiclePanel').scrollIntoView({behavior:'smooth'});
 }
 $('addVehicleBtn').onclick=openAddVehicle;
-$('cancelVehicleBtn').onclick=()=>$('addVehiclePanel').classList.add('hidden');
+$('cancelVehicleBtn').onclick=()=>{if(docLocked&&!confirm('登録結果が未確認です。車両一覧を確認してから再登録してください。この入力を閉じますか？'))return;if(!docLocked&&docFiles.some(Boolean)&&!confirm('選択した書類を破棄しますか？'))return;resetDocs();$('addVehiclePanel').classList.add('hidden');};
 $('addGroup').onchange=()=>{$('addStatus').value=$('addGroup').value==='一時抹消・廃車'?'終了':'空車'};
-$('submitVehicleBtn').onclick=()=>{
- const data={group:$('addGroup').value,status:$('addStatus').value,region:$('addRegion').value.trim(),plate:$('addPlate').value.trim(),vin:$('addVin').value.trim(),model:$('addModel').value.trim(),color:$('addColor').value.trim(),driver:$('addDriver').value.trim(),notes:$('addNotes').value.trim()};
+$('submitVehicleBtn').onclick=async()=>{if(docBusy)return;
+ const data={group:$('addGroup').value,status:$('addStatus').value,region:$('addRegion').value.trim(),plate:$('addPlate').value.trim(),vin:$('addVin').value.trim(),model:$('addModel').value.trim(),color:$('addColor').value.trim(),driver:$('addDriver').value.trim(),notes:$('addNotes').value.trim(),owner:$('addOwner').value.trim(),location:$('addLocation').value.trim(),base:$('addBase').value.trim(),mileage:$('addMileage').value.trim(),expiry:$('addExpiry').value,recordedUser:$('addRecordedUser').value.trim(),recordDate:$('addRecordDate').value};
  if(!data.plate&&!data.vin){$('addVehicleMessage').textContent='車番または車体番号を入力してください。';return}
  if(!confirm('新規車両を登録しますか？\n'+(data.plate||data.vin)))return;
- const b=$('submitVehicleBtn');b.disabled=true;$('addVehicleMessage').textContent='登録処理中…';
- api('GF_車両新規追加',[data],r=>{b.disabled=false;$('addVehiclePanel').classList.add('hidden');alert('VehicleID：'+r.id+'\n車両情報：保存済み\nスプレッドシート・Drive：反映待ち');api('GF_一覧取得',[],d=>{cars=d.cars;groups=d.groups;hasGroup=d.hasGroup;selectedGroup='すべて';renderGroups();renderCars();openCar(r.id)})},e=>{b.disabled=false;$('addVehicleMessage').textContent=e.message});
+ const b=$('submitVehicleBtn');setDocBusy(true);$('addVehicleMessage').textContent='登録処理中…';if(docFiles.some(Boolean)){try{data.documentImages=await encodeDocs();if(!docRequestId)docRequestId=crypto.randomUUID();docLocked=true;}catch(e){setDocBusy(false);$('addVehicleMessage').textContent=e.message;return;}}
+ api('GF_車両新規追加',[data],r=>{resetDocs();$('addVehiclePanel').classList.add('hidden');alert('VehicleID：'+r.id+'\n車両情報：保存済み\nスプレッドシート・Drive：反映待ち'+(r.docs?'\n車両書類3点：反映待ち':''));api('GF_一覧取得',[],d=>{cars=d.cars;groups=d.groups;hasGroup=d.hasGroup;selectedGroup='すべて';renderGroups();renderCars();openCar(r.id)})},e=>{setDocBusy(false);$('addVehicleMessage').textContent=e.message});
 };
 
 $('search').addEventListener('input',renderCars);$('save').onclick=save;$('close').onclick=()=>{if(!leaveDetail())return;$('detail').classList.add('hidden');selected=null;renderCars()};
