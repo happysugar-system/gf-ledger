@@ -56,8 +56,8 @@ async function init(){
    status.textContent='LINEログインを確認しました。';
    document.getElementById('lineDriverStatus').hidden=false;
    const heading=document.getElementById('lineDriverHeading'),message=document.getElementById('lineDriverMessage'),refresh=document.getElementById('lineDriverRefresh'),onboarding=document.getElementById('lineDriverOnboarding'),home=document.getElementById('lineDriverHome');
-   const check=async()=>{refresh.disabled=true;message.textContent='登録状態を確認しています…';try{const token=liff.getIDToken();if(!token)throw Error('LINE認証情報を取得できません');const res=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-first-driver-status-stage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'status',line_id_token:token})});const data=await res.json();if(res.status===401){heading.textContent='LINE認証の更新が必要です';message.textContent='LINEの認証情報を確認できませんでした。下のボタンからLINEに再ログインしてください。';refresh.textContent='LINEに再ログイン';refresh.onclick=()=>{liff.logout();location.replace(location.origin+location.pathname+'?mypage=driver');};return;}if(!res.ok)throw Error('登録状態を取得できませんでした（'+res.status+'）');onboarding.hidden=true;home.hidden=true;
-    if(data.status==='not_registered'){document.getElementById('driverRegistration').hidden=false;heading.textContent='初回登録のご案内';message.textContent='受付情報を確認しています…';await loadDriverIntake();message.textContent=driverIntake?'車両依頼の情報をご確認ください。':'登録情報を入力してください。';}
+   const check=async()=>{refresh.disabled=true;message.textContent='登録状態を確認しています…';try{const token=liff.getIDToken();if(!token)throw Error('LINE認証情報を取得できません');const res=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-first-driver-status-stage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'status',line_id_token:token})});const data=await res.json();if(res.status===401){heading.textContent='LINE認証の更新が必要です';message.textContent='LINEの認証情報を確認できませんでした。下のボタンからLINEに再ログインしてください。';refresh.textContent='LINEに再ログイン';refresh.onclick=()=>{liff.logout();location.replace(location.origin+location.pathname+'?mypage=driver');};return;}if(!res.ok)throw Error('登録状態を取得できませんでした（'+res.status+'）');onboarding.hidden=true;home.hidden=true;heading.hidden=false;document.getElementById('driverRegistration').hidden=true;
+    if(data.status==='not_registered'){document.getElementById('driverRegistration').hidden=false;heading.hidden=true;message.textContent='受付情報を確認しています…';await loadDriverIntake();message.textContent='';}
     else if(data.status==='pending'||data.status==='reviewing'){document.getElementById('driverRegistration').hidden=true;heading.textContent='管理者確認待ち';message.textContent='管理者の確認をお待ちください。（確認時刻：'+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'）';}
     else if(data.status==='rejected'){heading.textContent='登録内容の確認が必要です';message.textContent='GOLDFIRSTにお問い合わせください。';}
     else if(data.status==='approved'&&data.driver){heading.textContent='本人確認が完了しました';message.textContent='';document.getElementById('lineDriverWelcome').textContent=data.driver.full_name+' 様（'+data.driver.driver_id+'）';const profile=document.getElementById('lineDriverProfile'),existing=document.getElementById('lineDriverExisting'),profileMessage=document.getElementById('lineDriverProfileMessage');
@@ -139,9 +139,12 @@ async function init(){
    const a=result.application;
    if(!a){msg.textContent='現在のお申込みはありません。';return;}
    msg.textContent='';
-   const status=document.createElement('div');status.style.cssText='background:#e9f3ee;color:#176b55;border-radius:10px;padding:14px;font-weight:700;margin-bottom:12px';status.textContent='現在：'+(a.stage||'確認中');out.append(status);
-   const steps=['申込受付','契約締結','車両準備中','車両手配済み','名義変更前','名義変更中','名義変更済み'];
-   const stage=a.stage==='名義変更'?'名義変更中':a.stage==='引渡可能'?'名義変更済み':a.stage;
+   const assigned=(result.vehicles||[]).find(v=>v.vehicle_id===a.vehicle_progress?.vehicle_id);
+   const hasAssigned=Boolean(a.vehicle_progress?.vehicle_id);
+   const stage=a.stage==='名義変更'?'名義変更中':a.stage==='引渡可能'?'名義変更済み':a.stage==='車両手配済み'?(hasAssigned?'名義変更前':'車両準備中'):a.stage==='契約締結'?'車両準備中':a.stage;
+   const status=document.createElement('div');status.style.cssText='background:#e9f3ee;color:#176b55;border-radius:10px;padding:14px;font-weight:700;margin-bottom:12px';status.textContent='現在：'+(stage||'確認中');out.append(status);
+   if(assigned){const plate=document.createElement('div');plate.style.cssText='margin-top:6px;font-size:15px';plate.textContent='割当車番：'+(assigned.full_vehicle_number||assigned.vehicle_number||'未登録');status.append(plate);}
+   const steps=['申込受付','契約締結','車両準備中','名義変更前','名義変更中','名義変更済み'];
    const current=Math.max(0,steps.indexOf(stage));
    const stageDates=a.vehicle_progress?.stage_dates||{};
    const displayDate=v=>{
@@ -160,7 +163,6 @@ async function init(){
    }
    const info=document.createElement('div');info.style.cssText='background:white;border-radius:10px;padding:14px;margin-top:16px';
    for(const [label,key] of [['申込番号','receipt_id'],['受付状況','reception_status'],['受付日時','received_at'],['納車希望','delivery_wish'],['稼働開始希望','start_wish'],['稼働エリア','application_area'],['申込時メールアドレス','application_email'],['契約状況','contract_status']]){const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0ef;padding:10px 0;font-size:14px';const left=document.createElement('span');left.textContent=label;const right=document.createElement('strong');right.style.cssText='text-align:right;overflow-wrap:anywhere';right.textContent=key==='reception_status'&&String(a[key]||'').trim()==='確認待ち'?'受付済み':a[key]||'未定';row.append(left,right);info.append(row);}out.append(info);
-   const assigned=(result.vehicles||[]).find(v=>v.vehicle_id===a.vehicle_progress?.vehicle_id);
    if(assigned){
      const car=document.createElement('p');
      car.textContent=['割当車両',assigned.full_vehicle_number||assigned.vehicle_number,assigned['車種']]
@@ -298,13 +300,13 @@ async function init(){
  }catch(e){status.textContent='LINE認証の初期化に失敗しました。LINEから開き直してください。';}
 }
 const driverRegistrationEndpoint='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-driver-self-registration-staging';
-let driverIntake=null;
+let driverIntake=null;let driverIntakeLoaded=false;
 async function loadDriverIntake(){
  const submit=document.getElementById('driverSubmit');
  const fields=document.getElementById('intakeFields');
- submit.disabled=true;
+ driverIntakeLoaded=false;submit.disabled=true;
  const response=await fetch(driverRegistrationEndpoint,{
-  method:'POST',headers:{'Content-Type':'application/json'},
+  method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({action:'prefill',line_id_token:liff.getIDToken()}),signal:AbortSignal.timeout(12000)
  });
  if(!response.ok)throw Error('受付情報を取得できませんでした。登録状況を再確認してください。');
@@ -330,11 +332,11 @@ async function loadDriverIntake(){
   }
 
  }
- submit.disabled=false;
+ driverIntakeLoaded=true;submit.disabled=false;
 }
-document.getElementById('driverForm').addEventListener('submit',async e=>{e.preventDefault();const button=document.getElementById('driverSubmit'),out=document.getElementById('driverStatus');button.disabled=true;out.textContent='送信中…';try{const idToken=liff.getIDToken();if(!idToken)throw Error('LINE認証を取得できませんでした');const response=await fetch(driverRegistrationEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(driverIntake
+document.getElementById('driverForm').addEventListener('submit',async e=>{e.preventDefault();if(!driverIntakeLoaded)return;const button=document.getElementById('driverSubmit'),out=document.getElementById('driverStatus');button.disabled=true;out.textContent='送信中…';try{const idToken=liff.getIDToken();if(!idToken)throw Error('LINE認証を取得できませんでした');const response=await fetch(driverRegistrationEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(driverIntake
    ? {action:'confirm_intake',line_id_token:idToken,receipt:driverIntake.receipt,missing:{...Object.fromEntries(new FormData(e.currentTarget)),preferredContact:'line'}}
-   : {action:'submit',line_id_token:idToken,full_name:document.getElementById('driverName').value,phone_number:document.getElementById('driverPhone').value,email:document.getElementById('driverEmail').value})});const data=await response.json();if(!response.ok||!data.received)throw Error(data.error||'送信できませんでした');out.textContent=data.message||'申請を受け付けました。';button.textContent='登録完了';if(data.status==='approved'){location.reload();}}catch(err){out.textContent=err.message||'通信に失敗しました';button.disabled=false;}});
+   : {action:'submit',line_id_token:idToken,full_name:document.getElementById('driverName').value,phone_number:document.getElementById('driverPhone').value,email:document.getElementById('driverEmail').value})});const data=await response.json();if(response.status===409&&data.error==='最新の受付内容を確認してから登録してください'){await loadDriverIntake();out.textContent='最新の車両依頼の内容を表示しました。内容を確認して、もう一度登録してください。';return;}if(!response.ok||!data.received)throw Error(data.error||'送信できませんでした');out.textContent=data.message||'申請を受け付けました。';button.textContent='登録完了';if(data.status==='approved'){location.reload();}}catch(err){out.textContent=err.message||'通信に失敗しました';button.disabled=!driverIntakeLoaded;}});
 
 init();
 </script><script>(function(){let seq=0;async function update(){const n=++seq;const e=document.getElementById('gfRealCount');if(!e)return;e.textContent='台数確認中';try{const r=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-replacement-available-count',{cache:'no-store',signal:AbortSignal.timeout(10000)});const d=await r.json();if(!r.ok||!Number.isSafeInteger(d.count)||d.count<0)throw Error();if(n===seq)e.textContent='現在の代車可能台数：'+d.count+'台';}catch{}}window.addEventListener('pageshow',update);window.addEventListener('hashchange',update);update()})();</script></body></html>
