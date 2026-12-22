@@ -95,13 +95,13 @@ async function photoHandler(req:Request){
    return reply(200,{ok:true,dates,empty_dates:dated.length-dates.length});
   }
   if(!validId(b.file_id)||!validId(b.date_id))return reply(400,{ok:false,error:"INVALID_REQUEST"});
-  // Verify the entire folder lineage before sending any file content.
-  const date=await metadata(drive,b.date_id);
-  if(date.trashed||date.mimeType!==folderType||!validDate(date.name)||!Array.isArray(date.parents)||date.parents.length!==1||!validId(date.parents[0]))return reply(404,{ok:false,error:"PHOTO_NOT_FOUND"});
-  const state=await metadata(drive,date.parents[0]);
-  if(state.trashed||state.mimeType!==folderType||state.name!=="車両状態画像"||!state.parents?.includes(root))return reply(404,{ok:false,error:"PHOTO_NOT_FOUND"});
-  const file=await metadata(drive,b.file_id);
-  if(file.trashed||!mimeAllowed(file.mimeType)||!file.parents?.includes(date.id))return reply(404,{ok:false,error:"PHOTO_NOT_FOUND"});
+  // Verify membership using the same Drive listing API as the photo index.
+  const states=(await list(drive,parentsQuery([root])+" and trashed=false and mimeType='"+folderType+"' and name='車両状態画像'",20)).filter(x=>validId(x.id)&&x.name==="車両状態画像"&&x.parents?.includes(root));
+  if(!states.length)return reply(404,{ok:false,error:"PHOTO_NOT_FOUND"});
+  const date=(await list(drive,parentsQuery(states.map(x=>x.id))+" and trashed=false and mimeType='"+folderType+"'",300)).find(x=>x.id===b.date_id&&validDate(x.name)&&x.parents?.some((p:string)=>states.some(s=>s.id===p)));
+  if(!date)return reply(404,{ok:false,error:"PHOTO_NOT_FOUND"});
+  const file=(await list(drive,parentsQuery([date.id])+" and trashed=false and mimeType contains 'image/'",2000)).find(x=>x.id===b.file_id&&mimeAllowed(x.mimeType)&&x.parents?.includes(date.id));
+  if(!file)return reply(404,{ok:false,error:"PHOTO_NOT_FOUND"});
   if(!["image/jpeg","image/png","image/webp","image/gif","image/avif","image/bmp"].includes(file.mimeType)||!(Number(file.size)>0)||Number(file.size)>12000000)return reply(422,{ok:false,error:"OPEN_IN_DRIVE"});
   const image=await driveRequest(drive,"files/"+encodeURIComponent(file.id),{alt:"media",supportsAllDrives:"true"});
   return new Response(image.body,{status:200,headers:{...h,"Content-Type":file.mimeType,"X-Content-Type-Options":"nosniff"}});
