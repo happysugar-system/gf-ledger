@@ -354,18 +354,39 @@ async function watchSavedOperation(id,operationId,count){
 }
 
 
-let docFiles=[],docUrls=[],docRequestId=null,docBusy=false,docLocked=false,docStream=null,docCameraGeneration=0,docCapturing=false;
+let docFiles=[],docUrls=[],docRequestId=null,docBusy=false,docLocked=false,docStream=null,docCameraGeneration=0,docCapturing=false,docPopup=null,docPopupNonce='',docPopupTimer=0;
+function clearDocPopup(){if(docPopupTimer)clearInterval(docPopupTimer);docPopupTimer=0;try{if(docPopup&&!docPopup.closed)docPopup.close();}catch(_){}docPopup=null;docPopupNonce='';}
+function openDocPopup(){
+ if(docBusy||docLocked||docCapturing||docFiles.length>=3||docPopup)return;
+ const remaining=3-docFiles.length,budget=10000000-docFiles.reduce((n,f)=>n+f.size,0);
+ if(budget<=0){$('docMessage').textContent='画像合計が10MBに達しました。写真を削除してください。';return;}
+ stopDocCamera();docPopupNonce=crypto.randomUUID();const url=new URL('./vehicle-document-camera-popup.html',location.href);url.hash=new URLSearchParams({nonce:docPopupNonce,remaining:String(remaining),budget:String(budget)}).toString();
+ try{docPopup=window.open(url.href,'gf-vehicle-doc-'+docPopupNonce,'popup,width=720,height=800,resizable=yes,scrollbars=yes');}catch(_){docPopup=null;}
+ if(!docPopup){docPopupNonce='';$('docMessage').textContent='撮影ウィンドウを開けません。ポップアップを許可して再試行するか、写真を選択してください。';$('docNativeBtn').hidden=false;refreshDocControls();return;}
+ $('docMessage').textContent='撮影ウィンドウで残り'+remaining+'枚を撮影してください。入力内容は保持されます。';refreshDocControls();
+ docPopupTimer=setInterval(()=>{if(!docPopup||docPopup.closed){clearDocPopup();refreshDocControls();$('docMessage').textContent='撮影ウィンドウを閉じました。必要な写真を追加できます。';}},500);
+}
+window.addEventListener('message',e=>{
+ if(!docPopup||e.source!==docPopup||e.origin!==location.origin||e.data?.nonce!==docPopupNonce)return;
+ if(e.data.type==='GF_VEH_DOC_READY'){docPopup.postMessage({type:'GF_VEH_DOC_READY_ACK',nonce:docPopupNonce},location.origin);return;}
+ if(e.data.type!=='GF_VEH_DOC_RESULT'||docBusy||docLocked||$('addVehiclePanel').classList.contains('hidden'))return;
+ const blobs=e.data.blobs;
+ if(!Array.isArray(blobs)||!blobs.length||blobs.length+docFiles.length>3||blobs.some(b=>!(b instanceof Blob)||!['image/jpeg','image/png','image/webp'].includes(b.type)||b.size<1)||[...docFiles,...blobs].reduce((n,b)=>n+b.size,0)>10000000){docPopup.postMessage({type:'GF_VEH_DOC_ERROR',nonce:docPopupNonce},location.origin);return;}
+ const files=blobs.map((b,i)=>new File([b],'車両書類_'+(docFiles.length+i+1)+'.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[b.type]),{type:b.type}));
+ docPopup.postMessage({type:'GF_VEH_DOC_RESULT_ACK',nonce:docPopupNonce},location.origin);clearDocPopup();addDocFiles(files);
+});
+
 async function documentApi(name,body){
  const token=await auth();const r=await fetch(project+'/functions/v1/'+name,{method:'POST',headers:{Authorization:'Bearer '+token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error((name.endsWith('ocr')?'AI読取り':'書類保存')+'に失敗しました（'+(d.error||r.status)+'）。入力内容と選択画像は保持しています。');return d;
 }
 
 function refreshDocControls(){
- const locked=docBusy||docLocked||docCapturing;
+ const locked=docBusy||docLocked||docCapturing||!!docPopup;
  $('docOCR').disabled=locked||docFiles.length!==3;
  $('docChoose').disabled=locked||docFiles.length>=3;
  $('docPicker').disabled=locked||docFiles.length>=3;
- $('docNativeCamera').disabled=locked||docFiles.length>=3;$('docNativeBtn').disabled=locked||docFiles.length>=3;$('submitVehicleBtn').disabled=docBusy||docCapturing;
+ $('docNativeCamera').disabled=locked||docFiles.length>=3;$('docNativeBtn').disabled=locked||docFiles.length>=3;$('submitVehicleBtn').disabled=docBusy||docCapturing||!!docPopup;
  $('docStartCamera').disabled=locked||docFiles.length>=3||!!docStream;
  $('docTakePhoto').disabled=locked||!docStream||docFiles.length>=3;
  $('docThumbnails').querySelectorAll('button').forEach(b=>b.disabled=locked);
@@ -376,16 +397,16 @@ function renderDocFiles(){
   const item=document.createElement('div');item.style.cssText='border:1px solid #cbd5e1;border-radius:8px;background:white;padding:6px;min-width:0';
   const img=document.createElement('img');img.src=docUrls[i];img.alt='書類写真 '+(i+1);img.style.cssText='width:100%;height:112px;object-fit:contain;display:block';
   const button=document.createElement('button');button.type='button';button.className='chip';button.textContent='削除 ×';button.style.cssText='display:block;margin:4px auto;font-size:12px;padding:4px 8px';
-  button.onclick=()=>{if(docBusy||docLocked||docCapturing)return;URL.revokeObjectURL(docUrls[i]);docUrls.splice(i,1);docFiles.splice(i,1);docRequestId=null;renderDocFiles();$('docMessage').textContent='写真を追加してください。';};
+  button.onclick=()=>{if(docBusy||docLocked||docCapturing||docPopup)return;URL.revokeObjectURL(docUrls[i]);docUrls.splice(i,1);docFiles.splice(i,1);docRequestId=null;renderDocFiles();$('docMessage').textContent='写真を追加してください。';};
   item.append(img,button);box.append(item);
  }
  $('docCount').textContent=docFiles.length+' / 3 枚';refreshDocControls();
 }
 function setDocBusy(x){docBusy=x;$('addVehicleBtn').disabled=x;$('submitVehicleBtn').disabled=x;$('cancelVehicleBtn').disabled=x;if(x)stopDocCamera();refreshDocControls();}
-function stopDocCamera(){docCameraGeneration++;if(docStream){docStream.getTracks().forEach(t=>t.stop());docStream=null;}$('docVideo').srcObject=null;$('docCameraPanel').hidden=true;refreshDocControls();}
+function stopDocCamera(){clearDocPopup();docCameraGeneration++;if(docStream){docStream.getTracks().forEach(t=>t.stop());docStream=null;}$('docVideo').srcObject=null;$('docCameraPanel').hidden=true;refreshDocControls();}
 function resetDocs(){stopDocCamera();docLocked=false;docRequestId=null;docUrls.forEach(u=>URL.revokeObjectURL(u));docUrls=[];docFiles=[];$('docPicker').value='';$('docNativeCamera').value='';$('docMessage').textContent='3枚の写真を選択してください。';setDocBusy(false);renderDocFiles();}
 function addDocFiles(incoming){
- if(docBusy||docLocked||!incoming.length)return;
+ if(docBusy||docLocked||docPopup||!incoming.length)return;
  if(incoming.length+docFiles.length>3){$('docMessage').textContent='書類は3枚までです。不要な写真を削除してください。';return;}
  if(incoming.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||!f.size||f.size>10000000)){ $('docMessage').textContent='JPEG・PNG・WebPの画像を選択してください。';return;}
  if([...docFiles,...incoming].reduce((n,f)=>n+f.size,0)>10000000){$('docMessage').textContent='3枚の画像合計は10MB以内にしてください。';return;}
@@ -397,7 +418,8 @@ $('docNativeBtn').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3)$('doc
 $('docChoose').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3)$('docPicker').click();};
 for(const id of ['docPicker','docNativeCamera'])$(id).addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);e.target.value='';addDocFiles(incoming);});
 $('docStartCamera').onclick=async()=>{
- if(docBusy||docLocked||docFiles.length>=3||docStream)return;
+ if(docBusy||docLocked||docFiles.length>=3||docStream||docPopup)return;
+ if(window.top!==window||matchMedia('(min-width: 800px)').matches){openDocPopup();return;}
  if(!navigator.mediaDevices?.getUserMedia){$('docNativeBtn').hidden=false;$('docNativeCamera').click();return;}
  const generation=++docCameraGeneration;$('docStartCamera').disabled=true;
  try{
@@ -417,7 +439,7 @@ $('docTakePhoto').onclick=async()=>{
   if(generation===docCameraGeneration)addDocFiles([new File([blob],'車両書類_'+(docFiles.length+1)+'.jpg',{type:'image/jpeg'})]);
  }catch(e){$('docMessage').textContent=e.message||'撮影できませんでした。';}finally{docCapturing=false;refreshDocControls();}
 };
-window.addEventListener('pagehide',()=>{if(docStream)stopDocCamera()});
+window.addEventListener('pagehide',()=>{if(docStream||docPopup)stopDocCamera()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&docStream)stopDocCamera()});
 async function encodeDocs(){if(docFiles.length!==3)throw Error('記録事項・自賠責・車検証の3点を選択してください。');if(docFiles.reduce((n,f)=>n+f.size,0)>10000000)throw Error('3枚の画像合計を10MB以内にしてください。');return Promise.all(docFiles.map(f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(Error('画像を読み込めませんでした'));r.onload=()=>resolve({'MIMEタイプ':f.type,Base64:String(r.result).split(',')[1]});r.readAsDataURL(f)})));}
 $('docOCR').onclick=async()=>{if(docBusy||docLocked||docFiles.length!==3)return;setDocBusy(true);$('docMessage').textContent='3枚の中から記録事項を判別して読み取り中…';try{const images=await encodeDocs();const d=await documentApi('gf-vehicle-document-ocr',{images});const f=d.result;if(!f||f['成功']!==true||(!f['車番']&&!f['車体番号']))throw Error(f?.['メッセージ']||'記録事項を読み取れませんでした。写真を確認してください。');
@@ -431,10 +453,10 @@ function openAddVehicle(){
  ['addRegion','addPlate','addVin','addModel','addColor','addDriver','addNotes','addOwner','addLocation','addBase','addMileage','addExpiry','addRecordedUser','addRecordDate'].forEach(id=>$(id).value='');
  $('addVehicleMessage').textContent='車番または車体番号が必要です。';$('addVehiclePanel').classList.remove('hidden');$('addVehiclePanel').scrollIntoView({behavior:'smooth'});
 }
-$('addVehicleBtn').onclick=openAddVehicle;
-$('cancelVehicleBtn').onclick=()=>{if(docLocked&&!confirm('登録結果が未確認です。車両一覧を確認してから再登録してください。この入力を閉じますか？'))return;if(!docLocked&&docFiles.some(Boolean)&&!confirm('選択した書類を破棄しますか？'))return;resetDocs();$('addVehiclePanel').classList.add('hidden');};
+$('addVehicleBtn').onclick=()=>{if(docPopup){try{docPopup.focus();}catch(_){}return;}openAddVehicle();};
+$('cancelVehicleBtn').onclick=()=>{if(docPopup){if(!confirm('撮影ウィンドウを閉じますか？'))return;clearDocPopup();refreshDocControls();}if(docLocked&&!confirm('登録結果が未確認です。車両一覧を確認してから再登録してください。この入力を閉じますか？'))return;if(!docLocked&&docFiles.some(Boolean)&&!confirm('選択した書類を破棄しますか？'))return;resetDocs();$('addVehiclePanel').classList.add('hidden');};
 $('addGroup').onchange=()=>{$('addStatus').value=$('addGroup').value==='一時抹消・廃車'?'終了':'空車'};
-$('submitVehicleBtn').onclick=async()=>{if(docBusy)return;
+$('submitVehicleBtn').onclick=async()=>{if(docBusy||docPopup)return;
  const data={group:$('addGroup').value,status:$('addStatus').value,region:$('addRegion').value.trim(),plate:$('addPlate').value.trim(),vin:$('addVin').value.trim(),model:$('addModel').value.trim(),color:$('addColor').value.trim(),driver:$('addDriver').value.trim(),notes:$('addNotes').value.trim(),owner:$('addOwner').value.trim(),location:$('addLocation').value.trim(),base:$('addBase').value.trim(),mileage:$('addMileage').value.trim(),expiry:$('addExpiry').value,recordedUser:$('addRecordedUser').value.trim(),recordDate:$('addRecordDate').value};
  if(!data.plate&&!data.vin){$('addVehicleMessage').textContent='車番または車体番号を入力してください。';return}
  if(!confirm('新規車両を登録しますか？\n'+(data.plate||data.vin)))return;
@@ -443,10 +465,10 @@ $('submitVehicleBtn').onclick=async()=>{if(docBusy)return;
 };
 
 let leavingViaNav=false;
-function newVehicleDirty(){return !$('addVehiclePanel').classList.contains('hidden')&&(docFiles.length||docLocked||['addRegion','addPlate','addVin','addModel','addColor','addNotes','addOwner','addLocation','addBase','addMileage','addExpiry','addRecordedUser','addRecordDate'].some(id=>$(id)?.value?.trim()));}
+function newVehicleDirty(){return !$('addVehiclePanel').classList.contains('hidden')&&(docFiles.length||docLocked||docPopup||['addRegion','addPlate','addVin','addModel','addColor','addNotes','addOwner','addLocation','addBase','addMileage','addExpiry','addRecordedUser','addRecordDate'].some(id=>$(id)?.value?.trim()));}
 document.querySelectorAll('.vehicle-bottom-nav a, .gf-menu-return').forEach(a=>a.addEventListener('click',e=>{
  if(a.getAttribute('aria-current')==='page'){e.preventDefault();return;}
- if(docBusy||docCapturing||(dirty()&&$('save').disabled)){e.preventDefault();alert('処理中です。完了してから移動してください。');return;}
+ if(docBusy||docCapturing||docPopup||(dirty()&&$('save').disabled)){e.preventDefault();alert('処理中です。完了してから移動してください。');return;}
  if((dirty()||newVehicleDirty())&&!confirm('未保存の変更や書類があります。破棄して移動しますか？')){e.preventDefault();return;}
  e.preventDefault();leavingViaNav=true;stopDocCamera();window.location.assign(a.href);
 }));
