@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>GOLDFIRST｜免許証撮影</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6fa;color:#213047;font:16px system-ui,sans-serif}main{max-width:620px;margin:auto;padding:20px}h1{font-size:21px;margin:0 0 10px}p{line-height:1.5;font-size:14px;color:#52657a}video,img{width:100%;max-height:56dvh;object-fit:contain;background:#111827;border-radius:10px;display:block}button{display:block;width:100%;margin:10px 0;padding:14px;border:0;border-radius:10px;font:inherit;font-weight:700;background:#176cbd;color:white;cursor:pointer}button.secondary{background:#e5eef7;color:#173b64}button:disabled{opacity:.55;cursor:not-allowed}[hidden]{display:none!important}
+</style></head><body><main><h1 id="title">GOLDFIRST｜免許証撮影</h1><p id="status" role="status">元の管理画面に接続しています…</p><video id="video" autoplay playsinline muted hidden></video><img id="preview" alt="撮影した写真の確認" hidden><button id="permit" disabled>📷 カメラを許可する</button><button id="shutter" hidden disabled>📷 撮影する</button><button id="use" hidden>この写真を使う</button><button class="secondary" id="retake" hidden>撮り直す</button><button class="secondary" id="cancel">閉じる</button></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),status=$('status'),permit=$('permit'),shutter=$('shutter'),use=$('use'),retake=$('retake');
+const q=new URLSearchParams(location.hash.slice(1)),nonce=q.get('nonce'),side=q.get('side'),openerWindow=window.opener;
+const valid=!!openerWindow&&/^[a-f0-9-]{36}$/i.test(nonce||'')&&['front','back'].includes(side);
+let ready=false,stream=null,blob=null,previewUrl='',generation=0,waiting=false,handshakeTimer=0,ackTimer=0;
+const msg=type=>({type,nonce,side});
+function stop(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;}
+function release(){if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl='';preview.removeAttribute('src');blob=null;}
+function shutdown(){generation++;stop();release();clearInterval(handshakeTimer);clearTimeout(ackTimer);}
+function start(){
+ if(!ready||permit.disabled)return;
+ const attempt=++generation;stop();release();permit.hidden=false;permit.disabled=true;shutter.hidden=true;shutter.disabled=true;preview.hidden=true;video.hidden=true;use.hidden=true;retake.hidden=true;
+ status.textContent='ブラウザでカメラの使用を許可してください。';
+ (async()=>{try{
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('camera');
+  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+  if(attempt!==generation){s.getTracks().forEach(t=>t.stop());return;}stream=s;video.srcObject=s;video.hidden=false;await video.play();if(attempt!==generation)return;
+  permit.hidden=true;shutter.hidden=false;shutter.disabled=false;status.textContent='免許証全体を画面内に入れて撮影してください。';
+ }catch(e){if(attempt!==generation)return;stop();video.hidden=true;status.textContent=e.name==='NotAllowedError'?'カメラが拒否されています。ブラウザのサイト設定でカメラを許可して再試行してください。':'カメラを起動できません。接続や設定を確認してください。';}
+ finally{if(attempt===generation)permit.disabled=false;}})();
+}
+permit.addEventListener('click',start);retake.addEventListener('click',start);
+shutter.addEventListener('click',async()=>{
+ if(!ready||shutter.disabled||!video.videoWidth||!video.videoHeight)return;
+ const attempt=generation;shutter.disabled=true;
+ try{const canvas=document.createElement('canvas'),scale=Math.min(1,2560/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);const ctx=canvas.getContext('2d');if(!ctx)throw Error('canvas');ctx.drawImage(video,0,0,canvas.width,canvas.height);const b=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));if(attempt!==generation)return;if(!b||b.size<1||b.size>7000000)throw Error('size');stop();release();blob=b;previewUrl=URL.createObjectURL(blob);preview.src=previewUrl;preview.hidden=false;video.hidden=true;shutter.hidden=true;use.hidden=false;retake.hidden=false;status.textContent='文字や四隅がはっきり写っていますか？';}
+ catch(_){if(attempt===generation){shutter.disabled=false;status.textContent='撮影できませんでした。もう一度お試しください。';}}
+});
+use.addEventListener('click',()=>{if(!ready||!blob||waiting)return;waiting=true;use.disabled=true;retake.disabled=true;status.textContent='元の管理画面に写真を戻しています…';try{openerWindow.postMessage({...msg('GF_LICENSE_CAPTURE_RESULT'),blob},location.origin);}catch(_){waiting=false;use.disabled=false;retake.disabled=false;status.textContent='送信できません。元の管理画面を確認してください。';return;}ackTimer=setTimeout(()=>{waiting=false;use.disabled=false;retake.disabled=false;status.textContent='元の画面からの応答がありません。画面を残したまま再試行してください。';},6000);});
+window.addEventListener('message',e=>{if(!valid||e.source!==openerWindow||e.origin!==location.origin||e.data?.nonce!==nonce||e.data?.side!==side)return;
+ if(e.data.type==='GF_LICENSE_CAPTURE_READY_ACK'&&!ready){ready=true;clearInterval(handshakeTimer);permit.disabled=false;status.textContent='カメラを許可するボタンを押してください。';}
+ if(e.data.type==='GF_LICENSE_CAPTURE_RESULT_ACK'&&waiting){shutdown();window.close();}
+});
+$('cancel').addEventListener('click',()=>{shutdown();window.close();});
+window.addEventListener('pagehide',shutdown);
+if(valid){$('title').textContent='GOLDFIRST｜免許証・'+(side==='front'?'表面':'裏面')+'撮影';const send=()=>{try{openerWindow.postMessage(msg('GF_LICENSE_CAPTURE_READY'),location.origin);}catch(_){}};send();handshakeTimer=setInterval(send,500);setTimeout(()=>{if(!ready){clearInterval(handshakeTimer);status.textContent='元の管理画面に接続できません。閉じて、元の画面から開き直してください。';}},10000);}else{status.textContent='元の管理画面から撮影ボタンを押して開いてください。';}
+</script></body></html>
