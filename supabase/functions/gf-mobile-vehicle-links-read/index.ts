@@ -50,7 +50,7 @@ function rootId(url:unknown){if(typeof url!=="string")return null;try{const u=ne
 async function driveRequest(token:string,path:string,query:Record<string,string>){
  const u=new URL("https://www.googleapis.com/drive/v3/"+path);Object.entries(query).forEach(([k,v])=>u.searchParams.set(k,v));
  const r=await fetch(u,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(20000)});
- if(!r.ok)throw Error(r.status===403||r.status===404?"DRIVE_ACCESS_FAILED":"DRIVE_READ_FAILED");return r;
+ if(!r.ok){const j=await r.json().catch(()=>({}));const reason=String(j?.error?.errors?.[0]?.reason||j?.error?.details?.find((x:any)=>x?.reason)?.reason||'');console.warn("GF_PHOTO_DRIVE_READ",r.status,/^[a-zA-Z0-9_]+$/.test(reason)?reason:"unknown");throw Error(reason==="accessNotConfigured"||reason==="SERVICE_DISABLED"||reason==="serviceDisabled"?"DRIVE_API_DISABLED":r.status===403||r.status===404?"DRIVE_ACCESS_FAILED":"DRIVE_READ_FAILED");}return r;
 }
 const metaFields="id,name,mimeType,parents,trashed,size";
 async function metadata(token:string,id:string){return (await driveRequest(token,"files/"+encodeURIComponent(id),{fields:metaFields,supportsAllDrives:"true"})).json();}
@@ -105,5 +105,5 @@ async function photoHandler(req:Request){
   if(!["image/jpeg","image/png","image/webp","image/gif","image/avif","image/bmp"].includes(file.mimeType)||!(Number(file.size)>0)||Number(file.size)>12000000)return reply(422,{ok:false,error:"OPEN_IN_DRIVE"});
   const image=await driveRequest(drive,"files/"+encodeURIComponent(file.id),{alt:"media",supportsAllDrives:"true"});
   return new Response(image.body,{status:200,headers:{...h,"Content-Type":file.mimeType,"X-Content-Type-Options":"nosniff"}});
- }catch(e){const error=e instanceof Error?e.message:"DRIVE_READ_FAILED";const allowed=["DRIVE_NOT_CONFIGURED","DRIVE_AUTH_FAILED","DRIVE_ACCESS_FAILED","DRIVE_READ_FAILED","TOO_MANY_PHOTOS"];return reply(502,{ok:false,error:allowed.includes(error)?error:"DRIVE_READ_FAILED"});}
+ }catch(e){const error=e instanceof Error?e.message:"DRIVE_READ_FAILED";const allowed=["DRIVE_NOT_CONFIGURED","DRIVE_AUTH_FAILED","DRIVE_ACCESS_FAILED","DRIVE_API_DISABLED","DRIVE_READ_FAILED","TOO_MANY_PHOTOS"];return reply(502,{ok:false,error:allowed.includes(error)?error:"DRIVE_READ_FAILED"});}
 }
