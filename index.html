@@ -261,15 +261,6 @@ window.addEventListener('DOMContentLoaded',async()=>{
     <span class="arrow">›</span>
   </button>
 
-  <button data-tile="progress" class="menu" type="button" onclick="window.location.href='./vehicle-progress-admin.html'" style="margin-top:10px;border-color:#d8e9df">
-    <span class="menuIcon" style="background:#e9f5ec">📍</span>
-    <span class="menuText">
-      <span class="menuTitle">車両進捗・納車日管理</span>
-      <span class="menuSub">車両管理に連動｜マイページの7段階・納車可能日</span>
-    </span>
-    <span class="arrow">›</span>
-  </button>
-
   <button data-tile="monthly" class="menu" type="button" onclick="window.location.href='./monthly-delivery-staff-review.html'" style="margin-top:10px;border-color:#e6d7b2">
     <span class="menuIcon">📊</span>
     <span class="menuText"><span class="menuTitle">月別納車管理</span><span class="menuSub">納車予定・完了台数・納車実績登録</span></span>
@@ -429,7 +420,7 @@ let authCheckInProgress = false;
 
 // スタッフ認証を共有する車両・ドライバー管理アプリ（車両タブから開始）
 function openLedger(){
-  window.location.href = './mobile-management/vehicle-management.html?v=20261222-return2';
+  window.location.href = './mobile-management/vehicle-management.html?v=20261222-progress';
 }
 
 async function refreshOwnerAccessMenu(){
