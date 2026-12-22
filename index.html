@@ -427,10 +427,9 @@ let currentLineCount = null;
 let currentRegistrationCount = null;
 let authCheckInProgress = false;
 
-// 既存リンクは変更しない
+// スタッフ認証を共有する車両・ドライバー管理アプリ（車両タブから開始）
 function openLedger(){
-  window.location.href =
-    'https://script.google.com/macros/s/AKfycbzDrU44saPdqQLxP3yyTPA8UgGkbw0fWSkNcUZp9XCEF2QErzk5uQki4_4eVDVwl4Hw0g/exec';
+  window.location.href = './mobile-management/vehicle-management.html';
 }
 
 async function refreshOwnerAccessMenu(){
