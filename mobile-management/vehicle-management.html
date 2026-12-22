@@ -38,6 +38,7 @@
 .assign-vehicle-placeholder{color:#475569;font-weight:600}
 #addVehicleBtn{font-size:18px;min-height:54px;min-width:180px;padding:14px 24px;border-radius:12px;white-space:nowrap;box-shadow:0 2px 6px #1769e026}#addVehicleBtn:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}@media(max-width:640px){#addVehicleBtn{font-size:16px;min-height:50px;min-width:136px;padding:12px 15px}}
 .staff-return-links{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:9px 0 12px}.gf-menu-return{display:inline-flex;align-items:center;color:#1769e0;background:#eaf2ff;border:1px solid #bdd4f3;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:700;text-decoration:none;min-height:40px}@media(max-width:799px){.staff-return-links{flex-direction:column;align-items:flex-start;gap:8px}}
+.photo-compare{grid-column:1/-1;min-width:0}.photo-compare .photo-compare-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.photo-compare .photo-compare-head h3{margin:0;font-size:16px}.photo-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}.photo-pane{border:1px solid #dbe3ed;border-radius:12px;padding:12px;min-width:0;background:#f8fafc}.photo-pane h4{font-size:14px;margin:0 0 8px}.photo-pane select{width:100%;min-width:0;margin:5px 0}.photo-preview{display:flex;align-items:center;justify-content:center;min-height:220px;aspect-ratio:4/3;background:#eaf0f6;border-radius:8px;overflow:hidden;margin:8px 0;color:#586a80;text-align:center;padding:6px;font-size:12px}.photo-preview img{width:100%;height:100%;object-fit:contain;cursor:zoom-in;max-height:440px}.photo-nav{display:flex;gap:6px;align-items:center;justify-content:space-between}.photo-nav button{padding:7px 12px}.photo-drive-link{display:inline-block;color:#1769e0;font-size:12px;margin-top:6px;overflow-wrap:anywhere}.photo-zoom{border:0;border-radius:12px;padding:10px;width:min(95vw,1050px);max-height:95dvh;background:white}.photo-zoom::backdrop{background:#172033c9}.photo-zoom img{max-width:100%;max-height:80dvh;object-fit:contain;display:block;margin:auto}.photo-zoom button{display:block;margin:8px auto 0}@media(max-width:640px){.photo-compare-grid{gap:6px}.photo-pane{padding:6px}.photo-pane h4{font-size:12px}.photo-pane select{font-size:12px;padding:6px 3px}.photo-preview{min-height:100px}.photo-nav button{padding:5px 7px}}
 </style></head><body data-auth-pending><style>body[data-auth-pending] .app>:not(#previewStatus):not(#staffLoginLink),body[data-auth-pending] .vehicle-bottom-nav{display:none!important}</style><div class="app"><div class="notice" id="previewStatus">スタッフ認証を確認中…</div><p id="staffLoginLink" hidden><a href="../portal/?return=staff-vehicles">スタッフログイン画面へ</a></p><p class="staff-return-links"><a class="gf-menu-return" href="../">← GF業務システムへ戻る</a><a href="./">スタッフ用管理アプリへ戻る</a></p>
 <div class="top"><div><h1>🚗 GOLDFIRST 車両管理</h1><div class="muted">検索・閲覧・編集</div></div><div class="top"><span class="muted"></span><button class="save" id="addVehicleBtn" type="button">＋ 車両追加</button></div></div>
 <div class="metrics">
@@ -196,7 +197,62 @@ function dirty(){return !!selected?.fields.some(f=>Object.hasOwn(f,'edit')&&f.ed
 function leaveDetail(){return !dirty()||confirm('未保存の変更を破棄しますか？')}
 window.addEventListener('beforeunload',e=>{if(!leavingViaNav&&(dirty()||newVehicleDirty())){e.preventDefault();e.returnValue=''}});
 function openCar(id){if(selected&&selected.id!==id&&!leaveDetail())return;setMessage('読み込み中…');api('GF_詳細取得',[id],data=>{selected=data;activeSection='基本情報';$('detail').classList.remove('hidden');$('detailTitle').textContent=[data.plate?[data.region,data.plate].filter(Boolean).join(' '):(data.vin||'車番・車体番号未登録'),data.id].filter(Boolean).join(' ・ ');renderDetail();renderCars();setMessage('');$('detail').scrollIntoView({behavior:'smooth',block:'start'})})}
-function renderDetail(){if(!selected)return;const sections=[...new Set(selected.fields.map(f=>f.section).filter(x=>x!=='管理'))];$('tabs').replaceChildren();sections.forEach(s=>$('tabs').append(btn(s,s===activeSection,()=>{activeSection=s;renderDetail()},'tab')));const group=$('groupArea');group.replaceChildren();if(!hasGroup){const d=document.createElement('div');d.className='notice';d.textContent='「管理区分」列が未作成です。スタンドアロンGASの GF_管理区分列を追加する を一度だけ実行してください。';group.append(d)}else{const f=selected.fields.find(x=>x.section==='管理');if(f)group.append(makeField(f))}const fieldArea=$('fields');fieldArea.replaceChildren();if(activeSection==='予定・実績'){renderScheduleFields(fieldArea)}else{selected.fields.filter(f=>f.section===activeSection).forEach(f=>fieldArea.append(makeField(f)))}}
+
+let activePhotoCompare=null;
+function clearPhotoCompare(){if(activePhotoCompare){activePhotoCompare();activePhotoCompare=null;}}
+function renderPhotoCompare(area,vehicle){
+ const root=document.createElement('div');root.className='photo-compare';
+ const head=document.createElement('div');head.className='photo-compare-head';const title=document.createElement('h3');title.textContent='車両状態写真の比較';head.append(title);
+ const folder=vehicle.fields.find(f=>f.rawName==='車両フォルダ')?.url;
+ if(folder&&/^https:\/\/drive\.google\.com\/drive\/folders\//.test(folder)){const a=document.createElement('a');a.className='photo-drive-link';a.href=folder;a.target='_blank';a.rel='noopener noreferrer';a.textContent='車両フォルダを開く ↗';head.append(a);}
+ const note=document.createElement('p');note.className='muted';note.textContent='撮影日を選択して貸出時と返却・次回貸出時の状態を見比べられます。旧写真は撮影日で管理されており、貸出・返却の区分は自動判定しません。';
+ const message=document.createElement('p');message.setAttribute('role','status');message.className='muted';message.textContent='保存済み写真を取得中…';
+ const grid=document.createElement('div');grid.className='photo-compare-grid';root.append(head,note,message,grid);area.append(root);
+ let closed=false;const ctl=new AbortController(),panes=[],allUrls=new Set();let zoom=null;
+ const dispose=()=>{closed=true;ctl.abort();for(const p of panes)p.abort?.abort();for(const u of allUrls)URL.revokeObjectURL(u);allUrls.clear();if(zoom){zoom.remove();zoom=null;}};
+ activePhotoCompare=dispose;
+ const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{10,150}$/.test(v);
+ const errText=e=>({NO_VEHICLE_FOLDER:'車両フォルダが未登録です。',DRIVE_ACCESS_FAILED:'Driveの写真を読み取る権限を確認してください。',DRIVE_NOT_CONFIGURED:'Driveとの接続設定がありません。',DRIVE_AUTH_FAILED:'Drive認証に失敗しました。',OPEN_IN_DRIVE:'この画像はアプリ内表示に対応していません。Driveで開いてください。',TOO_MANY_PHOTOS:'写真が多いため、車両フォルダから確認してください。'}[e]||'写真を取得できません。時間をおいて再試行してください。');
+ async function call(body,signal){
+  const token=await auth();if(signal.aborted)throw new DOMException('Aborted','AbortError');
+  const res=await fetch(project+'/functions/v1/gf-mobile-vehicle-links-read',{method:'POST',headers:{Authorization:'Bearer '+token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify({vehicle_id:vehicle.id,...body}),signal,cache:'no-store'});
+  if(!res.ok){const j=await res.json().catch(()=>({}));throw Error(j.error||'PHOTO_READ_FAILED');}
+  return body.operation==='image'?res.blob():res.json();
+ }
+ function addOption(select,value,label){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}
+ function showZoom(src,name){if(zoom)zoom.remove();zoom=document.createElement('dialog');zoom.className='photo-zoom';const img=document.createElement('img');img.src=src;img.alt=name;const close=document.createElement('button');close.className='chip';close.textContent='閉じる';close.onclick=()=>zoom?.close();zoom.append(img,close);document.body.append(zoom);zoom.addEventListener('close',()=>{zoom?.remove();zoom=null;},{once:true});zoom.showModal();}
+ function createPane(label,dates,initial){
+  const section=document.createElement('section');section.className='photo-pane';const h=document.createElement('h4');h.textContent=label;
+  const dateSel=document.createElement('select');dateSel.setAttribute('aria-label',label+'の撮影日');addOption(dateSel,'','撮影日を選択');dates.forEach((d,i)=>addOption(dateSel,d.id,d.date+'（'+d.images.length+'枚）'+(i===0?'・最新':i===1?'・前回':'')));
+  const fileSel=document.createElement('select');fileSel.setAttribute('aria-label',label+'の写真');const frame=document.createElement('div');frame.className='photo-preview';
+  const bar=document.createElement('div');bar.className='photo-nav';const prev=document.createElement('button'),next=document.createElement('button'),num=document.createElement('span');prev.className=next.className='chip';prev.type=next.type='button';prev.textContent='‹';next.textContent='›';prev.setAttribute('aria-label','前の写真');next.setAttribute('aria-label','次の写真');num.className='muted';bar.append(prev,num,next);
+  const link=document.createElement('a');link.className='photo-drive-link';link.target='_blank';link.rel='noopener noreferrer';link.textContent='写真をDriveで開く ↗';link.hidden=true;
+  section.append(h,dateSel,frame,bar,fileSel,link);grid.append(section);
+  const p={abort:null,url:''};panes.push(p);
+  function release(){p.abort?.abort();p.abort=null;if(p.url){URL.revokeObjectURL(p.url);allUrls.delete(p.url);p.url='';}}
+  function selectedDate(){return dates.find(d=>d.id===dateSel.value);}
+  const choosePhoto=async()=>{
+   release();if(closed)return;const date=selectedDate(),files=date?.images||[],i=Number(fileSel.value),f=files[i];
+   num.textContent=f?(i+1)+' / '+files.length:'0 / 0';prev.disabled=!f||i===0;next.disabled=!f||i>=files.length-1;fileSel.disabled=!files.length;link.hidden=!f;
+   if(!f){frame.textContent='撮影日を選択してください';return;}
+   link.href='https://drive.google.com/file/d/'+encodeURIComponent(f.id)+'/view';
+   frame.textContent='写真を読み込んでいます…';const req=new AbortController();p.abort=req;
+   try{const blob=await call({operation:'image',date_id:date.id,file_id:f.id},req.signal);if(closed||req.signal.aborted)return;if(!blob.size)throw Error('PHOTO_READ_FAILED');p.url=URL.createObjectURL(blob);allUrls.add(p.url);const img=document.createElement('img');img.src=p.url;img.alt=f.name;img.tabIndex=0;img.title='クリックで拡大';img.onclick=()=>showZoom(img.src,f.name);img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showZoom(img.src,f.name);}};img.onerror=()=>{frame.textContent='この写真はDriveで確認してください。';};frame.replaceChildren(img);}
+   catch(e){if(!closed&&!req.signal.aborted)frame.textContent=errText(e.message);}
+  };
+  function chooseDate(){fileSel.replaceChildren();const files=selectedDate()?.images||[];files.forEach((f,i)=>addOption(fileSel,String(i),(i+1)+' . '+f.name));if(files.length)fileSel.value='0';choosePhoto();}
+  dateSel.addEventListener('change',chooseDate);fileSel.addEventListener('change',choosePhoto);prev.onclick=()=>{fileSel.value=String(Number(fileSel.value)-1);choosePhoto();};next.onclick=()=>{fileSel.value=String(Number(fileSel.value)+1);choosePhoto();};dateSel.value=initial||'';chooseDate();
+ }
+ call({operation:'list'},ctl.signal).then(data=>{
+  if(closed)return;
+  const dates=(Array.isArray(data.dates)?data.dates:[]).filter(d=>validId(d.id)&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&Array.isArray(d.images)).map(d=>({...d,images:d.images.filter(f=>validId(f.id)&&typeof f.name==='string')})).filter(d=>d.images.length);
+  if(!dates.length){message.textContent='比較できる保存済み写真がありません。'+(data.empty_dates?'日付フォルダはありますが画像が登録されていません。':'');return;}
+  message.textContent=dates.length+'回分の撮影日があります。左右の撮影日と写真を選択してください。';
+  createPane('比較元（貸出時）',dates,dates[1]?.id||dates[0].id);createPane('比較先（返却・次回貸出時）',dates,dates[1]?dates[0].id:'');
+ }).catch(e=>{if(!closed&&!ctl.signal.aborted){message.textContent=errText(e.message);const retry=document.createElement('button');retry.className='chip';retry.textContent='再取得';retry.onclick=()=>{if(!closed)renderDetail();};root.append(retry);}});
+}
+window.addEventListener('pagehide',clearPhotoCompare);
+function renderDetail(){clearPhotoCompare();if(!selected)return;const sections=[...new Set([...selected.fields.map(f=>f.section).filter(x=>x!=='管理'),'📷 写真比較'])];$('tabs').replaceChildren();sections.forEach(s=>$('tabs').append(btn(s,s===activeSection,()=>{activeSection=s;renderDetail()},'tab')));const group=$('groupArea');group.replaceChildren();if(!hasGroup){const d=document.createElement('div');d.className='notice';d.textContent='「管理区分」列が未作成です。スタンドアロンGASの GF_管理区分列を追加する を一度だけ実行してください。';group.append(d)}else{const f=selected.fields.find(x=>x.section==='管理');if(f)group.append(makeField(f))}const fieldArea=$('fields');fieldArea.replaceChildren();if(activeSection==='📷 写真比較'){renderPhotoCompare(fieldArea,selected)}else if(activeSection==='予定・実績'){renderScheduleFields(fieldArea)}else{selected.fields.filter(f=>f.section===activeSection).forEach(f=>fieldArea.append(makeField(f)))}}
 
 function renderScheduleFields(area){
  const fields=selected.fields.filter(f=>f.section==='予定・実績'),used=new Set();
@@ -473,6 +529,6 @@ document.querySelectorAll('.vehicle-bottom-nav a, .gf-menu-return').forEach(a=>a
  e.preventDefault();leavingViaNav=true;stopDocCamera();window.location.assign(a.href);
 }));
 
-$('search').addEventListener('input',renderCars);$('save').onclick=save;$('close').onclick=()=>{if(!leaveDetail())return;$('detail').classList.add('hidden');selected=null;renderCars()};
+$('search').addEventListener('input',renderCars);$('save').onclick=save;$('close').onclick=()=>{if(!leaveDetail())return;clearPhotoCompare();$('detail').classList.add('hidden');selected=null;renderCars()};
 api('GF_一覧取得',[],data=>{cars=data.cars;groups=data.groups;hasGroup=data.hasGroup;renderGroups();renderCars();if(waitingPayload)loadWaiting();else $('metricWait').textContent='—';},e=>{$('cars').textContent='車両を取得できません。ログインを確認してください。';if(document.body.hasAttribute('data-auth-pending'))$('staffLoginLink').hidden=false;});
 </script></body></html>
