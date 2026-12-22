@@ -40,7 +40,7 @@
 <p id="docCount" class="muted">0 / 3 枚</p>
 <button class="save" type="button" id="docOCR" disabled>✨ AIで記録事項を読み取る</button><p id="docMessage" aria-live="polite" class="muted">3枚の写真を選択してください。</p></div><p class="muted">読み取り結果を確認・修正してから登録してください。書類がない場合は手入力も可能です。</p><div class="grid">
 <div class="field"><label>管理区分</label><select id="addGroup"></select></div>
-<div class="field"><label>区分/ステータス</label><select id="addStatus"><option>空車</option><option>納車</option><option>貸出中</option><option>返却</option><option>12点検</option><option>整備</option><option>板金</option><option>車検</option><option>代車</option><option>代車余剰</option><option>終了</option></select></div>
+<div class="field"><label>区分/ステータス</label><select id="addStatus"><option>空車</option><option>納車</option><option>貸出中</option><option>名義変更前</option><option>返却</option><option>12点検</option><option>整備</option><option>板金</option><option>車検</option><option>代車</option><option>代車余剰</option><option>終了</option></select></div>
 <div class="field"><label>管轄</label><input id="addRegion" placeholder="例：大宮481り"></div>
 <div class="field"><label>車番</label><input id="addPlate" placeholder="例：87-84"></div>
 <div class="field"><label>車体番号</label><input id="addVin" placeholder="例：S321V-0309606"></div>
@@ -59,7 +59,7 @@ const START_ROW=0;
 let waitingData={waiting:[],history:[],cars:[]};
 const $=id=>document.getElementById(id);
 const MANAGEMENT_GROUPS = ['通常管理','名変済み・納車待ち','返却予定','板金','12点検','修理','代車','200積','余剰','新規車両','他県NO','他社レンタル','軽冷蔵','トラック&1tバン','一時抹消・廃車','売却','買取完済'];
-const VEHICLE_STATUSES = ['空車','納車','貸出中','返却','12点検','整備','板金','車検','代車','代車余剰','終了'];
+const VEHICLE_STATUSES = ['空車','納車','貸出中','名義変更前','返却','12点検','整備','板金','車検','代車','代車余剰','終了'];
 function getManagementGroups(){return [...new Set([...MANAGEMENT_GROUPS,...groups,...cars.map(c=>c.group)].map(v=>String(v??'').trim()).filter(Boolean))];}
 function makeSelect(options,f){
  const input=document.createElement('select');
