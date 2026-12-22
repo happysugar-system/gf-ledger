@@ -170,8 +170,8 @@ async function gfLoadVerifiedDriver(){
   phoneChangedLabel.style.display='block';
   phoneProfileState=data.sync_pending?'pending':'registered';
   identity.textContent='マイページの登録情報を表示しています。';
-  document.getElementById('phoneHelp').textContent=originalPhone?'電話番号を変更する場合は「電話番号を変更する」を押してください。送信時にマイページの登録番号も変更し、台帳へ自動反映します。':'電話番号が未登録です。ご連絡先を入力してください。';
-  if(data.sync_pending){document.getElementById('phoneHelp').textContent='前回の連絡先変更を台帳へ反映中です。再変更は反映後にお願いします。';if(!originalPhone)throw Error('連絡先の同期中');}
+  document.getElementById('phoneHelp').textContent=originalPhone?'電話番号を変更する場合は「電話番号を変更する」を押してください。送信時に登録電話番号も更新します。':'電話番号が未登録です。ご連絡先を入力してください。';
+  if(data.sync_pending){document.getElementById('phoneHelp').textContent='前回の変更を処理中です。少し待ってから再度変更してください。';if(!originalPhone)throw Error('連絡先の同期中');}
   gfEnableSubmit();gfPhoneButton();
   notice.textContent='ご登録済みの情報を表示しました。未登録の項目はご入力ください。お申し込み後、担当者が空き状況を確認します。代車の予約はこの時点では確定しません。';
  }catch(err){
@@ -214,7 +214,7 @@ document.getElementById('form').addEventListener('submit',async e=>{
   })});
   const data=await response.json();
   if(!response.ok||!data.ok)throw Error(data.error||'保存できませんでした');
-  statusBox.textContent='お申し込み内容を保存しました。\n受付番号：'+data.request_id+'\n担当者による受付確認・代車の予約確定はまだ完了していません。'+(contactSaved?'\n登録電話番号を更新しました。台帳へ自動反映します。':'');
+  statusBox.textContent='お申し込み内容を保存しました。\n受付番号：'+data.request_id+'\n担当者による受付確認・代車の予約確定はまだ完了していません。'+(contactSaved?'\n登録電話番号を更新しました。':'');
   submitButton.textContent='送信済み';submitButton.disabled=true;readyForSubmit=false;
  }catch(err){statusBox.textContent=(contactSaved?'登録電話番号は更新済みです。代車依頼の送信を再試行してください。\n':'')+String(err.message||err);submitButton.disabled=false;}finally{submitting=false;controls.forEach(x=>x.disabled=false);gfPhoneButton();}
 });
