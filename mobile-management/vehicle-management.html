@@ -36,6 +36,7 @@
 .assign-vehicle-meta{display:block;color:#64748b;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
 .assign-vehicle-memo{display:block;color:#334155;font-size:13px;margin-top:7px;padding:7px 9px;background:#f1f5f9;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}
 .assign-vehicle-placeholder{color:#475569;font-weight:600}
+#addVehicleBtn{font-size:18px;min-height:54px;min-width:180px;padding:14px 24px;border-radius:12px;white-space:nowrap;box-shadow:0 2px 6px #1769e026}#addVehicleBtn:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}@media(max-width:640px){#addVehicleBtn{font-size:16px;min-height:50px;min-width:136px;padding:12px 15px}}
 </style></head><body data-auth-pending><style>body[data-auth-pending] .app>:not(#previewStatus):not(#staffLoginLink),body[data-auth-pending] .vehicle-bottom-nav{display:none!important}</style><div class="app"><div class="notice" id="previewStatus">スタッフ認証を確認中…</div><p id="staffLoginLink" hidden><a href="../portal/?return=staff-vehicles">スタッフログイン画面へ</a></p><p><a href="./">スタッフ用管理アプリへ戻る</a></p>
 <div class="top"><div><h1>🚗 GOLDFIRST 車両管理</h1><div class="muted">検索・閲覧・編集</div></div><div class="top"><span class="muted"></span><button class="save" id="addVehicleBtn" type="button">＋ 車両追加</button></div></div>
 <div class="metrics">
@@ -72,7 +73,7 @@
 </div><div class="actions"><span class="muted" id="addVehicleMessage">車番または車体番号が必要です。</span><button class="save" type="button" id="submitVehicleBtn">重複確認して登録</button></div></div>
 <div class="panel hidden" id="waitingPanel"><h2>名変待ち・車両割当</h2><p class="muted">車両を割り当てると一覧から外れ、履歴に残ります。</p><div id="waitingList">読み込み中…</div><h2 style="margin-top:22px">割当・依頼取消・復活履歴（直近200件）</h2><div id="waitingHistory"></div></div><div class="panel hidden" id="detail"><div class="top"><div><h2>車両詳細・編集</h2><div class="muted" id="detailTitle"></div></div><button class="chip" id="close">閉じる ×</button></div><div id="groupArea"></div><div class="tabs" id="tabs"></div><div class="grid" id="fields"></div><div class="actions"><span id="message" class="muted"></span><button class="save" id="save">変更を保存</button></div></div>
 <div class="muted">※ 表示順だけ変更し、スプレッドシートの行順は動かしません。</div>
-</div><nav class="vehicle-bottom-nav" aria-label="スタッフ用管理アプリ"><a href="./"><b aria-hidden="true">🏠</b>ホーム</a><a href="./vehicle-management.html" aria-current="page"><b aria-hidden="true">🚗</b>車両</a><a href="./?page=drivers"><b aria-hidden="true">👤</b>ドライバー</a><a href="./?page=schedule"><b aria-hidden="true">📅</b>予定</a></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script><script type="module">
+</div><nav class="vehicle-bottom-nav" aria-label="スタッフ用管理アプリ"><a href="./"><b aria-hidden="true">🏠</b>ホーム</a><a href="./vehicle-management.html" aria-current="page"><b aria-hidden="true">🚗</b>車両</a><a href="./?page=drivers&v=20261222-camera-popup"><b aria-hidden="true">👤</b>ドライバー</a><a href="./?page=schedule"><b aria-hidden="true">📅</b>予定</a></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script><script type="module">
 
 import {VEHICLE_HEADERS} from "./vehicle-schema.mjs";
 const START_ROW=0;
