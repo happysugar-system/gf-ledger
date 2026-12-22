@@ -267,7 +267,39 @@ function renderWaiting(){
 }
 $('viewVehicles').onclick=()=>{$('waitingPanel').classList.add('hidden');$('vehicleListPanel').classList.remove('hidden');$('viewVehicles').classList.add('active');$('viewWaiting').classList.remove('active')};
 $('viewWaiting').onclick=()=>{if(!leaveDetail())return;selected=null;$('waitingPanel').classList.remove('hidden');$('vehicleListPanel').classList.add('hidden');$('detail').classList.add('hidden');$('viewWaiting').classList.add('active');$('viewVehicles').classList.remove('active');loadWaiting();$('waitingPanel').scrollIntoView({behavior:'smooth'})};
-function save(){if(!selected)return;const changes=selected.fields.filter(f=>Object.prototype.hasOwnProperty.call(f,'edit')&&f.edit!==f.value).map(f=>({col:f.col,value:f.edit,original:f.value}));if(!changes.length){setMessage('変更はありません');return}if(!confirm(changes.length+'項目を保存しますか？'))return;$('save').disabled=true;setMessage('保存中…');api('GF_保存',[{id:selected.id,changes}],r=>{selected.fields.forEach(f=>{if(Object.hasOwn(f,'edit')){f.value=f.edit;delete f.edit}});setMessage(r.count+'項目を保存しました（反映待ち）');$('save').disabled=false;api('GF_一覧取得',[],data=>{cars=data.cars;groups=data.groups;hasGroup=data.hasGroup;renderGroups();renderCars();api('GF_詳細取得',[selected.id],d=>{selected=d;renderDetail()})})})}
+function save(){
+ if(!selected||$('save').disabled)return;
+ const id=selected.id,changes=selected.fields.filter(f=>Object.prototype.hasOwnProperty.call(f,'edit')&&f.edit!==f.value).map(f=>({col:f.col,value:f.edit,original:f.value}));
+ if(!changes.length){setMessage('変更はありません');return}if(!confirm(changes.length+'項目を保存しますか？'))return;
+ $('save').disabled=true;setMessage('保存中…');
+ api('GF_保存',[{id,changes}],r=>{
+  // The server has committed this exact change. Refresh the local row without loading every vehicle again.
+  const row=ledger.find(v=>v.VehicleID===id);
+  if(row){for(const f of changes)row[f.col]=f.value;cars=cars.map(c=>c.id===id?summary(row):c);}
+  if(selected?.id===id){
+   for(const change of changes){const f=selected.fields.find(x=>x.col===change.col);if(!f)continue;f.value=change.value;if(f.edit===change.value)delete f.edit;}
+   if(row){Object.assign(selected,summary(row));$('detailTitle').textContent=[selected.region,selected.plate,selected.id].filter(Boolean).join(' ');}
+   $('save').disabled=false;
+   setMessage(r.count+'項目を保存しました（スプシ反映待ち）');
+  }
+  renderCars();
+  if(r.operation_id)watchSavedOperation(id,r.operation_id,r.count);
+ });
+}
+const latestSaveOps=new Map();
+async function watchSavedOperation(id,operationId,count){
+ latestSaveOps.set(id,operationId);
+ for(let n=0;n<8;n++){
+  await new Promise(resolve=>setTimeout(resolve,n===0?1500:3000));
+  if(latestSaveOps.get(id)!==operationId||selected?.id!==id||dirty()||$('save').disabled)return;
+  try{
+   const r=await apiCall('status',{},operationId);
+   if(latestSaveOps.get(id)!==operationId||selected?.id!==id||dirty()||$('save').disabled)return;
+   if(r.status==='done'||r.status==='sheet_done'){setMessage(count+'項目を保存しました（スプシ反映済み）');return;}
+   if(r.status==='conflict'){setMessage('保存済みですが、スプシの内容が変わっているため反映を確認してください。',true);return;}
+  }catch(_){return;}
+ }
+}
 
 
 let docFiles=[],docUrls=[],docRequestId=null,docBusy=false,docLocked=false,docStream=null,docCameraGeneration=0,docCapturing=false;
