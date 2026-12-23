@@ -42,10 +42,12 @@ const patches={
     ]
   ]
 };
+// Validation-only mode uses the existing authenticated dispatcher; no push message.
+patches.notify.push(["    }else if(mode===\"work\"){","    }else if(mode===\"document_health\"){\n      const account=await official();\n      let validation=0;\n      if(account===\"verified\"){\n        const {messages}=buildPayload({channel:\"line\",event_type:\"document.requested:validation\",payload:{}});\n        const test=await api(\"https://api.line.me/v2/bot/message/validate/push\",{\n          method:\"POST\",headers:{Authorization:\"Bearer \"+lineToken,\"Content-Type\":\"application/json\"},\n          body:JSON.stringify({messages})});\n        validation=test.status;\n      }\n      await rpc(\"health\",{kind:\"document_health\",official:account,validation});\n    }else if(mode===\"work\"){"]);
 if(!Object.hasOwn(patches,kind)||!input||!output||resolve(input)===resolve(output))throw Error("Provide a supported kind and distinct input/output files");
 let s=readFileSync(input,"utf8");
 for(const [a,b] of patches[kind]){
  if(s.split(a).length!==2)throw Error("Source version mismatch; no output written");
- s=s.replace(a,b);
+ s=s.replace(a,()=>b);
 }
 writeFileSync(output,s,{flag:"wx"});
