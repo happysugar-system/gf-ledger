@@ -370,7 +370,7 @@ Deno.serve(async req=>{
    db.from("gf_vehicles").select("vehicle_id,vehicle_number,vehicle_data")
   ]);
   if(drivers.error||vehicles.error)return respond(503,{error:"loan_options_unavailable"});
-  const available=(vehicles.data||[]).filter(v=>String(v.vehicle_data?.["区分/ステータス"]||"").trim()==="空車").map(v=>({id:v.vehicle_id,number:v.vehicle_number||v.vehicle_data?.["車番"]||""})).filter(v=>v.number).sort((a,b)=>a.number.localeCompare(b.number,"ja"));
+  const available=(vehicles.data||[]).filter(v=>String(v.vehicle_data?.["区分/ステータス"]||"").trim()==="代車余剰").map(v=>{const raw=String(v.vehicle_data?.["代車優先順位"]??"").normalize("NFKC").trim();return {id:v.vehicle_id,number:v.vehicle_number||v.vehicle_data?.["車番"]||"",priority:["1","2","3"].includes(raw)?raw:""};}).filter(v=>v.number).sort((a,b)=>(Number(a.priority)||4)-(Number(b.priority)||4)||a.number.localeCompare(b.number,"ja",{numeric:true}));
   return respond(200,{drivers:(drivers.data||[]).filter(v=>v.driver_id&&v.full_name).map(v=>({id:v.driver_id,name:v.full_name,email:v.email||""})),vehicles:available});
  }
  if(input.action==="members"){
