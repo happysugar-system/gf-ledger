@@ -330,10 +330,34 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
- if(!["db_document_again","db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet","replacement_list","replacement_transition"].includes(input?.action))return respond(400,{error:"invalid_action"});
- if(["replacement_list","replacement_transition"].includes(input.action)){
+ if(!["db_document_again","db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet","replacement_list","replacement_transition","replacement_loan_save"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(["replacement_list","replacement_transition","replacement_loan_save"].includes(input.action)){
   if(!["owner","staff"].includes(access.role))return respond(403,{error:"not_authorized"});
-  const fields="request_id,driver_id,applicant_name,phone_number,desired_start,planned_period,lease_use,repair_plan,memo,created_at,booking_status,confirmed_at,returned_at";
+  const fields="request_id,driver_id,applicant_name,phone_number,desired_start,planned_period,lease_use,repair_plan,memo,created_at,booking_status,confirmed_at,returned_at,loan_start_date,loan_return_due_date,loan_contract_status,loan_contract_sent_at,loan_updated_at";
+  if(input.action==="replacement_loan_save"){
+   const id=String(input.request_id||""),driver=String(input.driver_id||""),start=String(input.start||""),end=String(input.end||""),state=String(input.contract_status||"");
+   const validDate=(date:string)=>/^\d{4}-\d{2}-\d{2}$/.test(date)&&!Number.isNaN(Date.parse(date))&&new Date(date).toISOString().slice(0,10)===date;
+   if(!/^[0-9a-f-]{36}$/i.test(id)||!driver||!validDate(start)||!validDate(end)||start>end||!["未送信","送信済み","契約完了"].includes(state))return respond(400,{error:"invalid_loan_details"});
+   const {data:current,error:readErr}=await db.from("gf_replacement_requests_demo").select("driver_id,booking_status,loan_contract_status,loan_updated_at,line_user_id").eq("request_id",id).maybeSingle();
+   if(readErr)return respond(503,{error:"loan_read_failed"});
+   if(!current||current.driver_id!==driver||current.booking_status==="returned")return respond(409,{error:"loan_not_editable"});
+   if((current.loan_updated_at||null)!==(input.expected_updated_at||null))return respond(409,{error:"loan_changed"});
+   const sending=current.loan_contract_status==="未送信"&&state==="送信済み";
+   if(state!==current.loan_contract_status&&!sending&&!(current.loan_contract_status==="送信済み"&&state==="契約完了"))return respond(409,{error:"invalid_contract_transition"});
+   if(sending){
+    if(input.confirm_sent!==true)return respond(400,{error:"confirm_actual_send"});
+    const {data:d,error:de}=await db.from("gf_driver_match_master_prod").select("email").eq("driver_id",driver).maybeSingle();
+    if(de||!d?.email||!/^\S+@\S+\.\S+$/.test(d.email))return respond(409,{error:"contract_email_missing"});
+    const {data:links,error:le}=await db.from("gf_line_auth_role_links").select("subject_id").eq("line_user_id",current.line_user_id).eq("role_type","driver").eq("status","active");
+    if(le||links?.length!==1||links[0].subject_id!==driver)return respond(409,{error:"contract_line_not_linked"});
+   }
+   let update=db.from("gf_replacement_requests_demo").update({loan_start_date:start,loan_return_due_date:end,loan_contract_status:state,loan_updated_by:email}).eq("request_id",id).eq("driver_id",driver).neq("booking_status","returned");
+   update=current.loan_updated_at?update.eq("loan_updated_at",current.loan_updated_at):update.is("loan_updated_at",null);
+   const {data,error}=await update.select(fields).maybeSingle();
+   if(error)return respond(503,{error:"loan_save_failed"});
+   if(!data)return respond(409,{error:"loan_changed"});
+   return respond(200,{ok:true,request:data});
+  }
   if(input.action==="replacement_list"){
    const status=String(input.status||"submitted"),offset=Number(input.offset||0);
    if(!["submitted","confirmed","returned","all"].includes(status)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return respond(400,{error:"invalid_replacement_filter"});

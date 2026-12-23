@@ -21,6 +21,10 @@ function message(j){
       const prefix=j.payload?.test===true?"【動作確認テスト】\n":"";
       return prefix+"代車手配のお申し込みを受け付けました。\n担当者が内容を確認し、順次ご案内いたします。\nこの時点では代車の予約は確定していません。\n\n受付番号："+j.receipt+"\n\nお申し込み履歴はマイページからご確認いただけます。";
     }
+    if(event==="replacement.contract_sent"){
+      const prefix=j.payload?.test===true?"【動作確認テスト】\n":"";
+      return prefix+"代車の契約書を送信しました。メールをご確認ください。\n\nマイページからもご利用日程をご確認いただけます。";
+    }
     if(event==="replacement.confirmed"||event==="replacement.returned"){
       const prefix=j.payload?.test===true?"【動作確認テスト】\n":"";
       const message=event==="replacement.confirmed"?"代車のご予約が確定しました。\n詳しいご利用内容は担当者からのご案内をご確認ください。":"代車のご返却が完了しました。\nご利用いただきありがとうございました。";
@@ -44,7 +48,7 @@ function buildPayload(j){
   const line=j.channel==='line';
 
   const body=message(j);
-  const heading=j.event_type==="vehicle.accepted"?subject:j.event_type==="replacement.submitted"?"【GOLDFIRST】代車依頼のお申し込み受付":j.event_type==="replacement.confirmed"?"【GOLDFIRST】代車予約確定":j.event_type==="replacement.returned"?"【GOLDFIRST】代車返却完了":"【GOLDFIRST】状況更新のお知らせ";
+  const heading=j.event_type==="vehicle.accepted"?subject:j.event_type==="replacement.submitted"?"【GOLDFIRST】代車依頼のお申し込み受付":j.event_type==="replacement.confirmed"?"【GOLDFIRST】代車予約確定":j.event_type==="replacement.returned"?"【GOLDFIRST】代車返却完了":j.event_type==="replacement.contract_sent"?"【GOLDFIRST】代車契約書送信のお知らせ":"【GOLDFIRST】状況更新のお知らせ";
   return line ? {to:j.destination,messages:[{type:"flex",altText:heading,contents:{
     type:"bubble",body:{type:"box",layout:"vertical",spacing:"md",contents:[
       {type:"text",text:heading,wrap:true,weight:"bold"},
