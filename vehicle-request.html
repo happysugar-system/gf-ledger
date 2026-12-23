@@ -1379,7 +1379,7 @@
         if(!gfExistingProfile){
           const note=document.getElementById('liffStatus');
           note.textContent='LINEログインを確認しました。既存ドライバーの方は、先に';
-          const link=document.createElement('a');link.href='https://liff.line.me/2012058414-v4n3pGAf?mypage=driver';link.textContent='マイページでLINE連携';
+          const link=document.createElement('a');link.href='https://liff.line.me/2012019621-YegcyAcd?mypage=driver';link.textContent='マイページでLINE連携';
           note.append(link,document.createTextNode('してから車両依頼を開くと登録済み情報を引き継げます。'));
         }
         GFVehicleEntryCheck({valid:true});
@@ -1573,7 +1573,7 @@
         const message=document.createElement('p');message.textContent='車両のご依頼ありがとうございます。受付番号を控えて、担当者からのご案内をお待ちください。再送信は不要です。';
         const receipt=document.createElement('p');receipt.textContent='受付番号：'+result.receipt;receipt.style.overflowWrap='anywhere';
         const guide=document.createElement('p');guide.textContent='お申し込み状況や車両情報は、専用マイページから確認できます。';
-        const link=document.createElement('a');link.href='https://liff.line.me/2012058414-v4n3pGAf?register=driver';link.textContent='マイページの初回登録へ進む';link.style.cssText='display:block;background:#06c755;color:white;padding:17px 10px;border-radius:12px;text-decoration:none;font-weight:bold';
+        const link=document.createElement('a');link.href='https://liff.line.me/2012019621-YegcyAcd?register=driver';link.textContent='マイページの初回登録へ進む';link.style.cssText='display:block;font-weight:750;color:#201909;background:linear-gradient(135deg,#f1d58d,#d5a847);border:1px solid #c49a45;border-radius:14px;padding:14px 16px;min-height:48px;text-decoration:none;box-shadow:0 3px 9px #4a391711';
         done.append(brand,mark,heading,message,receipt,guide,link);document.querySelector('.wrap').append(done);window.scrollTo(0,0);
         try{
           sessionStorage.setItem('GF_VEHICLE_ACCEPTED_V1',JSON.stringify({receipt:result.receipt,at:Date.now()}));
