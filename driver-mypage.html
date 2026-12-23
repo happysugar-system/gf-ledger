@@ -236,8 +236,6 @@ async function init(){
    const back=button('‹ マイページに戻る',close);
    const title=el('h2','免許証の再提出');
    const reason=el('p','再提出依頼を確認しています…');
-   const note=el('p','動作確認テスト：実際の免許証は撮影しないでください。個人情報のないダミーカードを使用してください。');
-   note.style.cssText='background:#fff4d9;padding:10px;border-radius:8px';
    const instruction=el('h3','表面を撮影してください');
    const viewport=el('div');viewport.style.cssText='position:relative;aspect-ratio:1.586;background:#181818;border-radius:12px;overflow:hidden';
    const video=el('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.style.cssText='width:100%;height:100%;object-fit:cover';
@@ -245,10 +243,8 @@ async function init(){
    const preview=el('img');preview.alt='撮影した画像';preview.style.cssText='width:100%;height:100%;object-fit:contain;position:absolute;inset:0;background:#171717';preview.hidden=true;
    viewport.append(video,guide,preview);
    const status=el('p','');status.setAttribute('role','status');
-   const file=el('input');file.type='file';file.accept='image/*';file.setAttribute('capture','environment');file.hidden=true;
-   const fallback=button('スマートフォンのカメラで撮影',()=>file.click());
    const camera=button('カメラを起動',async()=>{
-     stop();try{if(!navigator.mediaDevices?.getUserMedia)throw Error();const newStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1000}},audio:false});if(closed){newStream.getTracks().forEach(t=>t.stop());return;}stream=newStream;video.srcObject=stream;await video.play();status.textContent='枠の中にカードを合わせてください。';capture.disabled=false;}catch{status.textContent='カメラを起動できない場合は下の撮影ボタンを使用してください。';capture.disabled=true;}
+     if(busy||closed)return;camera.disabled=true;stop();try{if(!navigator.mediaDevices?.getUserMedia)throw Error();const newStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1000}},audio:false});if(closed){newStream.getTracks().forEach(t=>t.stop());return;}stream=newStream;video.srcObject=stream;await video.play();status.textContent='枠の中にカードを合わせてください。';capture.disabled=false;camera.hidden=true;}catch{stop();status.textContent='カメラを起動できませんでした。カメラへのアクセスを許可してから、もう一度お試しください。';capture.disabled=true;camera.hidden=false;}finally{camera.disabled=false;}
    });
    function setImage(source,sw,sh,crop){
      const canvas=el('canvas');let sx=0,sy=0,w=sw,h=sh;
@@ -256,28 +252,37 @@ async function init(){
      const scale=Math.min(1,1100/Math.max(w,h));canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
      canvas.getContext('2d').drawImage(source,sx,sy,w,h,0,0,canvas.width,canvas.height);
      const url=canvas.toDataURL('image/jpeg',.82);photos[side]={url,w:canvas.width,h:canvas.height};preview.src=url;preview.hidden=false;guide.hidden=true;status.textContent='文字がはっきり写っているか確認してください。';next.hidden=false;retake.hidden=false;
-     capture.hidden=true;fallback.hidden=true;camera.hidden=true;stop();
+     capture.hidden=true;camera.hidden=true;stop();
    }
    const capture=button('撮影する',()=>{if(video.videoWidth&&video.videoHeight)setImage(video,video.videoWidth,video.videoHeight,true);});capture.disabled=true;
-   file.onchange=async()=>{const f=file.files?.[0];if(!f)return;const u=URL.createObjectURL(f);try{const im=new Image();im.src=u;await im.decode();if(!closed)setImage(im,im.naturalWidth,im.naturalHeight,false);}catch{status.textContent='画像を読み込めませんでした。撮り直してください。';}finally{URL.revokeObjectURL(u);file.value='';}};
-   const reset=()=>{photos[side]=null;preview.hidden=true;preview.removeAttribute('src');guide.hidden=false;capture.hidden=false;capture.disabled=true;fallback.hidden=false;camera.hidden=false;next.hidden=true;retake.hidden=true;status.textContent='';};
+   const reset=()=>{photos[side]=null;preview.hidden=true;preview.removeAttribute('src');guide.hidden=false;capture.hidden=false;capture.disabled=true;camera.hidden=false;next.hidden=true;retake.hidden=true;status.textContent='';};
    const retake=button('撮り直す',()=>{reset();void camera.onclick();});retake.hidden=true;
    const next=button('裏面を撮影する',async()=>{
      if(side===0){side=1;instruction.textContent='裏面を撮影してください';next.textContent='再提出する';reset();void camera.onclick();return;}
      if(!request||photos.some(x=>!x)||busy)return;
-     if(!confirm('ダミーカードの表面・裏面をテスト用Driveへ提出します。実際の免許証ではないことをご確認ください。'))return;
-     busy=true;next.disabled=true;retake.disabled=true;back.disabled=true;status.textContent='再提出しています。画面を閉じずにお待ちください。';
-     try{const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,request_version:request.updated_at,camera_test:true,pdf_base64:pilotCameraPDF(photos)});if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();}
-     catch(e){status.textContent=e.message||'再提出できませんでした';busy=false;next.disabled=false;retake.disabled=false;back.disabled=false;}
+     if(!confirm('撮影した表面・裏面の画像を提出します。個人情報のないダミーカードであることをご確認ください。'))return;
+     busy=true;next.disabled=true;retake.disabled=true;back.disabled=true;showLoading('再提出しています');
+     try{const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,request_version:request.updated_at,camera_test:true,pdf_base64:pilotCameraPDF(photos)});if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');hideLoading();busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();}
+     catch(e){hideLoading();status.textContent=e.message||'再提出できませんでした';busy=false;next.disabled=false;retake.disabled=false;back.disabled=false;}
    });next.hidden=true;
-   card.append(back,title,reason,note,instruction,viewport,status,camera,capture,fallback,file,retake,next);modal.append(card);document.body.append(modal);window.addEventListener('pagehide',stop);
-   camera.disabled=true;fallback.disabled=true;
+   const loading=el('div');loading.hidden=true;loading.setAttribute('role','alertdialog');loading.setAttribute('aria-modal','true');loading.setAttribute('aria-labelledby','gfCameraLoadingTitle');
+   loading.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(30,25,17,.6);display:flex;align-items:center;justify-content:center;padding:24px;touch-action:none';
+   const loadingCard=el('div');loadingCard.style.cssText='box-sizing:border-box;width:100%;max-width:340px;text-align:center;background:#fffdf8;border:1px solid #d6ad55;border-radius:20px;padding:26px 20px;box-shadow:0 12px 40px #0004';
+   const spinner=el('div');spinner.setAttribute('aria-hidden','true');spinner.style.cssText='width:48px;height:48px;margin:0 auto 18px;border-radius:50%;border:5px solid #eee0bc;border-top-color:#b58a39;animation:gfCameraSpin .85s linear infinite;box-sizing:border-box';
+   const css=el('style','@keyframes gfCameraSpin{to{transform:rotate(360deg)}}');
+   const loadingTitle=el('h3','読み込み中');loadingTitle.id='gfCameraLoadingTitle';loadingTitle.style.margin='0 0 10px';
+   const loadingText=el('p','画面を変えずに、そのままお待ちください。');loadingText.style.cssText='margin:0;line-height:1.6';
+   loadingCard.append(spinner,loadingTitle,loadingText);loading.append(css,loadingCard);
+   const showLoading=text=>{loadingTitle.textContent=text;loading.hidden=false;card.setAttribute('aria-busy','true');card.inert=true;};
+   const hideLoading=()=>{loading.hidden=true;card.removeAttribute('aria-busy');card.inert=false;};
+   card.append(back,title,reason,instruction,viewport,status,camera,capture,retake,next);modal.append(card,loading);document.body.append(modal);window.addEventListener('pagehide',stop);
+   busy=true;camera.disabled=true;back.disabled=true;showLoading('読み込み中');
    try{const d=await pilotDocCall('document_requests_read');if(closed)return;
      if(d.test_only!==true||d.camera_test_enabled!==true||d.document_upload_enabled!==true)throw Error('撮影による再提出は準備中です');
      request=(d.document_requests||[]).find(x=>x.document_type==='driver_license'&&x.status==='requested');
      if(!request)throw Error('現在の再提出依頼はありません。');
-     reason.textContent=request.reason?'再提出理由：'+request.reason:'免許証を撮影してください。';camera.disabled=false;fallback.disabled=false;
-   }catch(e){reason.textContent=e.message;instruction.hidden=true;viewport.hidden=true;capture.hidden=true;camera.hidden=true;fallback.hidden=true;}
+     reason.textContent=request.reason?'再提出理由：'+request.reason:'免許証を撮影してください。';camera.disabled=false;
+   }catch(e){reason.textContent=e.message;instruction.hidden=true;viewport.hidden=true;capture.hidden=true;camera.hidden=true;}finally{hideLoading();busy=false;back.disabled=false;}
  }
  let noticeRequest=0;
  async function refreshDriverNotices(){
