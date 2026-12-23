@@ -47,7 +47,7 @@
 <div class="metric"><span>名変待ち（人）</span><strong id="metricWait">—</strong></div>
 <div class="metric"><span>通常管理</span><strong id="metricNormal">—</strong></div>
 </div>
-<div class="panel"><div class="tabs" id="vehicleTopTabs" style="flex-wrap:wrap"><button class="tab active" id="viewVehicles">車両一覧</button><button class="tab" id="viewWaiting">名変待ち・車両割当</button><button class="tab" id="progressTab0">名義変更前</button><button class="tab" id="progressTab1">名義変更中</button><button class="tab" id="progressTab2">名義変更済み</button></div><div id="vehicleListPanel"><input class="search" id="search" placeholder="車番・車体番号・ドライバー名・VehicleIDで検索"><div class="chips" id="groups"></div><div class="chips hidden" id="subgroups"></div><div class="top"><span class="muted">車番の小さい順・数字は先頭一致</span><span class="muted" id="count"></span></div><div class="cars" id="cars">読み込み中…</div></div></div>
+<div class="panel"><div class="tabs" id="vehicleTopTabs" style="flex-wrap:wrap"><button class="tab active" id="viewVehicles">車両一覧</button><button class="tab" id="viewWaiting">名変待ち・車両割当</button><button class="tab" id="progressTab0">名義変更前</button><button class="tab" id="progressTab1">名義変更中</button><button class="tab" id="progressTab2">名義変更済み・納車待ち</button></div><div id="vehicleListPanel"><input class="search" id="search" placeholder="車番・車体番号・ドライバー名・VehicleIDで検索"><div class="chips" id="groups"></div><div class="chips hidden" id="subgroups"></div><div class="top"><span class="muted">車番の小さい順・数字は先頭一致</span><span class="muted" id="count"></span></div><div class="cars" id="cars">読み込み中…</div></div></div>
 <div class="panel hidden" id="addVehiclePanel"><div class="top"><h2>＋ 新しい車両を登録</h2><button class="chip" type="button" id="cancelVehicleBtn">閉じる ×</button></div><div class="notice"><h3>📷 AI車両書類読取り</h3><p>記録事項・自賠責・車検証の3枚を順不同で撮影・選択してください。AIは記録事項を判別し、その内容だけを読み取ります。</p>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
 <button type="button" class="save" id="docStartCamera">📷 連続撮影</button>
@@ -142,7 +142,7 @@ async function loadData(){
  try{const linkData=await read('gf-mobile-vehicle-links-read',token);const map=new Map((linkData.items||[]).map(v=>[v.vehicle_id,v.links]));ledger=ledger.map(v=>({...v,...Object.fromEntries(Object.entries(map.get(v.VehicleID)||{}).filter(([k,value])=>value&&['車両フォルダ','📄 最新車両書類','📁 車両書類フォルダ'].includes(k)))}));}catch(e){console.warn('書類リンクの取得に失敗',e)}
  try{waitingPayload=await apiCall('requests');}catch(e){waitingPayload=null;$('waitingList').textContent='名変待ちを取得できません';}
  document.body.removeAttribute('data-auth-pending');$('staffLoginLink').hidden=true;$('previewStatus').textContent='車両データを取得しました';
- return {cars:ledger.map(summary),groups:MANAGEMENT_GROUPS,hasGroup:true}
+ return {cars:ledger.map(summary),groups:MANAGEMENT_GROUPS,hasGroup:true,requests:waitingPayload}
 }
 async function apiCall(action,payload={},operationId=null){
  const token=await auth();
@@ -185,10 +185,12 @@ function renderDashboard(){
  all.textContent=cars.length;repair.textContent=(counts['板金']||0)+(counts['12点検']||0)+(counts['修理']||0);
  normal.textContent=counts['通常管理']||0;
  wait.textContent=waitingPayload?waitingData.waiting.length:'—';
+ updateProgressTabCounts(waitingPayload?.progress);
 }
 function renderGroups(){
+ if(selectedGroup==='名変済み・納車待ち')selectedGroup='すべて';
  const wrap=$('groups');wrap.replaceChildren();
- ['すべて','空車','代車余剰',...getManagementGroups().filter(g=>!['通常管理','空車','代車余剰'].includes(g))].forEach(g=>wrap.append(btn(g,g===selectedGroup,()=>{selectedGroup=g;selectedSubgroup='すべて';renderGroups();renderCars()})));
+ ['すべて','空車','代車余剰',...getManagementGroups().filter(g=>!['通常管理','空車','代車余剰','名変済み・納車待ち'].includes(g))].forEach(g=>wrap.append(btn(g,g===selectedGroup,()=>{selectedGroup=g;selectedSubgroup='すべて';renderGroups();renderCars()})));
  const sub=$('subgroups');sub.replaceChildren();sub.classList.toggle('hidden',selectedGroup!=='代車');
  if(selectedGroup==='代車'){['すべて','200積','その他の代車'].forEach(v=>{const b=btn(v,v===selectedSubgroup,()=>{selectedSubgroup=v;renderGroups();renderCars()});b.disabled=v!=='すべて';sub.append(b)});const hint=document.createElement('span');hint.className='muted';hint.textContent='200積内訳は連携確認中';sub.append(hint)}
 }
@@ -374,6 +376,19 @@ function renderWaiting(){
  });
 }
 const progressStages=['名義変更前','名義変更中','名義変更済み'];
+const progressStageLabel=stage=>stage==='名義変更済み'?'名義変更済み・納車待ち':stage;
+// The existing ledger group and new progress records share one view, not a data migration.
+// A linked progress record takes precedence; legacy-only rows retain their actual ledger status.
+function mergedProgressRows(progress,vehicles){
+ const rows=Array.isArray(progress)?progress:[];
+ const linked=new Set(rows.map(p=>p.vehicle_id));
+ return [...rows,...vehicles.filter(c=>c.id&&!linked.has(c.id)&&(c.group==='名変済み・納車待ち'||c.status==='名義変更済み')).map(c=>({vehicle_id:c.id,stage:'名義変更済み',legacy:true,name:c.driver,plate:[c.region,c.plate].filter(Boolean).join(' '),model:c.model,vehicle_status:c.status}))];
+}
+function updateProgressTabCounts(progress){
+ if(!Array.isArray(progress)){progressTabs.forEach((t,i)=>t.textContent=progressStageLabel(progressStages[i])+' (—)');return;}
+ const rows=mergedProgressRows(progress,cars);
+ progressTabs.forEach((t,i)=>t.textContent=progressStageLabel(progressStages[i])+' ('+new Set(rows.filter(p=>p.stage===progressStages[i]).map(p=>p.vehicle_id)).size+')');
+}
 let currentProgressStage='',progressLoadSequence=0;
 const progressTabs=progressStages.map((_,i)=>$('progressTab'+i));
 function hideProgress(){
@@ -382,15 +397,18 @@ function hideProgress(){
 function openProgress(stage){
  if(!leaveDetail())return;
  selected=null;$('detail').classList.add('hidden');$('vehicleListPanel').classList.add('hidden');$('waitingPanel').classList.add('hidden');$('viewVehicles').classList.remove('active');$('viewWaiting').classList.remove('active');
- currentProgressStage=stage;$('progressPanel').classList.remove('hidden');$('progressTitle').textContent=stage;progressTabs.forEach((t,i)=>t.classList.toggle('active',progressStages[i]===stage));loadProgress();
+ currentProgressStage=stage;$('progressPanel').classList.remove('hidden');$('progressTitle').textContent=progressStageLabel(stage);progressTabs.forEach((t,i)=>t.classList.toggle('active',progressStages[i]===stage));loadProgress();
 }
-async function loadProgress(){
- if(!currentProgressStage)return;
+async function loadProgress(keepDetail=false){
+ if(!currentProgressStage||(!keepDetail&&!leaveDetail()))return;
+ if(selected&&!keepDetail){clearPhotoCompare();selected=null;$('detail').classList.add('hidden');}
  const seq=++progressLoadSequence,stage=currentProgressStage,list=$('progressList');list.textContent='読み込み中…';
  try{
-  const data=await apiCall('requests');if(seq!==progressLoadSequence)return;
-  const rows=data.progress||[];
-  progressTabs.forEach((t,i)=>t.textContent=progressStages[i]+' ('+rows.filter(p=>p.stage===progressStages[i]).length+')');
+  const snapshot=await loadData();if(seq!==progressLoadSequence)return;
+  cars=snapshot.cars;groups=snapshot.groups;hasGroup=snapshot.hasGroup;
+  if(!Array.isArray(snapshot.requests?.progress))throw Error('名義変更進捗を取得できません');
+  const rows=mergedProgressRows(snapshot.requests.progress,cars);
+  updateProgressTabCounts(snapshot.requests.progress);
   list.replaceChildren();
   const matches=rows.filter(p=>p.stage===stage);
   if(!matches.length){list.textContent='該当する車両はありません。';return;}
@@ -398,8 +416,13 @@ async function loadProgress(){
    const card=document.createElement('div');card.className='panel';
    const header=document.createElement('div');header.className='top';
    const title=document.createElement('h2');title.textContent=p.plate||p.vehicle_id;title.style.fontSize='21px';
-   const who=document.createElement('strong');who.textContent=p.name+' さん';header.append(title,who);card.append(header);
+   const who=document.createElement('strong');who.textContent=p.name?p.name+' さん':'使用者未設定';header.append(title,who);card.append(header);
    const meta=document.createElement('div');meta.className='muted';meta.textContent=[p.vehicle_id,p.model,p.company,p.area].filter(Boolean).join(' ・ ');card.append(meta);
+   if(p.legacy){
+    const status=document.createElement('div');status.className='small';status.textContent='車両ステータス：'+(p.vehicle_status||'未設定');card.append(status);
+    const note=document.createElement('div');note.className='muted';note.textContent='台帳から引き継いだ車両です。車両情報・納車予定日は詳細画面で編集できます。';card.append(note);
+    const detailBtn=btn('車両詳細・編集',false,()=>openCar(p.vehicle_id),'save');detailBtn.style.marginTop='10px';card.append(detailBtn);list.append(card);continue;
+   }
    const controls=document.createElement('div');controls.className='grid';controls.style.marginTop='12px';
    const field=(label,el)=>{const x=document.createElement('label');const t=document.createElement('div');t.textContent=label;t.className='muted';x.append(t,el);controls.append(x);};
    const next=document.createElement('select');
@@ -419,7 +442,7 @@ async function loadProgress(){
  }catch(e){if(seq===progressLoadSequence)list.textContent='進捗を取得できません：'+(e.message||String(e));}
 }
 progressTabs.forEach((t,i)=>t.onclick=()=>openProgress(progressStages[i]));
-$('progressRefresh').onclick=loadProgress;
+$('progressRefresh').onclick=()=>loadProgress();
 $('viewVehicles').onclick=()=>{hideProgress();$('waitingPanel').classList.add('hidden');$('vehicleListPanel').classList.remove('hidden');$('viewVehicles').classList.add('active');$('viewWaiting').classList.remove('active')};
 $('viewWaiting').onclick=()=>{if(!leaveDetail())return;hideProgress();selected=null;$('waitingPanel').classList.remove('hidden');$('vehicleListPanel').classList.add('hidden');$('detail').classList.add('hidden');$('viewWaiting').classList.add('active');$('viewVehicles').classList.remove('active');loadWaiting();$('waitingPanel').scrollIntoView({behavior:'smooth'})};
 function save(){
@@ -438,6 +461,7 @@ function save(){
    setMessage(r.count+'項目を保存しました（スプシ反映待ち）');
   }
   renderCars();
+  if(currentProgressStage==='名義変更済み')loadProgress(true);
   if(r.operation_id)watchSavedOperation(id,r.operation_id,r.count);
  });
 }
