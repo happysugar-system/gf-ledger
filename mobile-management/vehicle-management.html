@@ -147,7 +147,7 @@ async function loadData(){
 async function apiCall(action,payload={},operationId=null){
  const token=await auth();
  const res=await fetch(project+'/functions/v1/gf-staff-vehicle-management',{method:'POST',headers:{Authorization:'Bearer '+token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify({action,payload,operation_id:operationId})});
- const d=await res.json().catch(()=>({}));if(!res.ok||!d.ok)throw Error(({CONFLICT:'他のスタッフが変更しました。再読み込みしてください。',SYNC_PENDING:'前の変更が反映待ちです。少し待って再読み込みしてください。',NAME_CHANGE_PAIR:'名義変更済みと名変済み・納車待ちはセットです。変更先のステータスと管理区分を両方選んでください。',USE_PROGRESS_TAB:'名義変更前・中の割当車両は上の進捗タブから名義変更済みに変更してください。',DELIVERY_DRIVER_REQUIRED:'納車完了には現在使用者とDriverIDの登録が必要です。',DELIVERY_FUTURE_DATE:'実績の納車日は今日以前の日付を入力してください。',DELIVERY_STATUS_CONFLICT:'実績納車日を保存すると貸出中・通常管理になります。ステータスの選択をご確認ください。',DELIVERY_EVENT_CONFLICT:'この申込みの納車実績はすでに登録されています。管理者に確認してください。',DELIVERY_CLEAR_REQUIRES_REVIEW:'納車完了の取消は管理者に確認してください。',VEHICLE_SYNC_PENDING:'車両の反映待ちです。',VEHICLE_DUPLICATE:'同じ車番または車体番号があります。',DRIVER_ASSIGNED:'割当済みです。',ASSIGNED_VEHICLE:'現在使用者がいるため空車にはできません。',progress_exists:'名変・納車予定があるため割当取消できません。',history_unavailable:'割当履歴がないため安全に取り消せません。',vehicle_unavailable:'空車ではありません。'})[d.error]||'保存できません：'+(d.error||res.status));return d;
+ const d=await res.json().catch(()=>({}));if(!res.ok||!d.ok)throw Error(({CONFLICT:'他のスタッフが変更しました。再読み込みしてください。',SYNC_PENDING:'前の変更が反映待ちです。少し待って再読み込みしてください。',NAME_CHANGE_PAIR:'名義変更済みと名変済み・納車待ちはセットです。変更先のステータスと管理区分を両方選んでください。',USE_PROGRESS_TAB:'名義変更前・中の割当車両は上の進捗タブから名義変更済みに変更してください。',RETURN_FUTURE_DATE:'実績の返却日は今日以前の日付を入力してください。',RETURN_BEFORE_DELIVERY:'返却日は実績納車日以降の日付にしてください。',RETURN_DRIVER_REQUIRED:'現在使用者が未登録のため管理者に確認してください。',RETURN_ASSIGNMENT_CONFLICT:'割当情報が一致しません。管理者に確認してください。',RETURN_STATUS_CONFLICT:'実績返却日は空車・通常管理への変更と一緒に保存してください。',DRIVER_SYNC_PENDING:'ドライバー情報の同期が完了してから再度保存してください。',DELIVERY_DRIVER_REQUIRED:'納車完了には現在使用者とDriverIDの登録が必要です。',DELIVERY_FUTURE_DATE:'実績の納車日は今日以前の日付を入力してください。',DELIVERY_STATUS_CONFLICT:'実績納車日を保存すると貸出中・通常管理になります。ステータスの選択をご確認ください。',DELIVERY_EVENT_CONFLICT:'この申込みの納車実績はすでに登録されています。管理者に確認してください。',DELIVERY_CLEAR_REQUIRES_REVIEW:'納車完了の取消は管理者に確認してください。',VEHICLE_SYNC_PENDING:'車両の反映待ちです。',VEHICLE_DUPLICATE:'同じ車番または車体番号があります。',DRIVER_ASSIGNED:'割当済みです。',ASSIGNED_VEHICLE:'現在使用者がいるため空車にはできません。',progress_exists:'名変・納車予定があるため割当取消できません。',history_unavailable:'割当履歴がないため安全に取り消せません。',vehicle_unavailable:'空車ではありません。'})[d.error]||'保存できません：'+(d.error||res.status));return d;
 }
 const pendingOps=new Map();
 async function write(action,payload){
@@ -467,9 +467,22 @@ function save(){
    if(!existing&&f&&f.value!==value)changes.push({col,value,original:f.value});
   }
  }
- if(!changes.length){setMessage('変更はありません');return}if(!confirm(completesDelivery?'実績納車日 '+actualChange.value+' を保存し、貸出中・通常管理に変更しますか？':changes.length+'項目を保存しますか？'))return;
+ const returnChange=changes.find(f=>f.col==='返却日'&&f.value);
+ const completesReturn=Boolean(returnChange&&selected.status==='貸出中'&&['通常管理','返却予定'].includes(selected.fields.find(f=>f.col==='管理区分')?.value));
+ if(completesReturn){
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  if(returnChange.value>today){setMessage('実績の返却日は今日以前の日付を入力してください。',true);return;}
+  if(changes.some(x=>x.col==='引渡し'||(x.col==='区分/ステータス'&&x.value!=='空車')||(x.col==='管理区分'&&x.value!=='通常管理'))){setMessage('返却の保存と他のステータス変更・納車日変更は同時にできません。',true);return;}
+ }
+ if(!changes.length){setMessage('変更はありません');return}if(!confirm(completesReturn?'実績返却日 '+returnChange.value+' を保存しますか？ 現在使用者を前使用者に移し、車両を空車・通常管理に変更して割当を解除します。':completesDelivery?'実績納車日 '+actualChange.value+' を保存し、貸出中・通常管理に変更しますか？':changes.length+'項目を保存しますか？'))return;
  $('save').disabled=true;setMessage('保存中…');
  api('GF_保存',[{id,changes}],r=>{
+  if(completesReturn){
+   const row=ledger.find(v=>v.VehicleID===id);
+   if(r.returned&&row&&r.return_fields){Object.assign(row,r.return_fields);cars=cars.map(c=>c.id===id?summary(row):c);if(selected?.id===id){selected=detail(id);renderDetail();$('save').disabled=false;}renderCars();setMessage('返却を保存しました（スプシ反映待ち）');if(r.operation_id)watchSavedOperation(id,r.operation_id,r.count);}
+   else {loadData().then(d=>{cars=d.cars;if(selected?.id===id){selected=detail(id);renderDetail();$('save').disabled=false;}renderCars();setMessage('保存しました');}).catch(()=>{setMessage('保存済みです。画面を再読み込みしてください。',true);$('save').disabled=false;});}
+   return;
+  }
   // The server has committed this exact change. Refresh the local row without loading every vehicle again.
   const row=ledger.find(v=>v.VehicleID===id);
   if(row){for(const f of changes)row[f.col]=f.value;cars=cars.map(c=>c.id===id?summary(row):c);}
