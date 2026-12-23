@@ -17,7 +17,7 @@ BEGIN
  THEN RETURN NEW; END IF;
  event_key:='document.requested:'||NEW.id::text||':'||(extract(epoch from NEW.updated_at)*1000000)::bigint::text;
  INSERT INTO gf_notify.outbox(event_type,receipt,channel,destination,payload)
- SELECT event_key,NEW.receipt_id,'line',l.line_user_id,jsonb_build_object('request_id',NEW.id,'driver_id',NEW.driver_id)
+ SELECT event_key,NEW.receipt_id,'line',l.line_user_id,jsonb_build_object('request_id',NEW.id,'driver_id',NEW.driver_id,'request_version',NEW.updated_at)
  FROM public.gf_line_auth_role_links l
  WHERE l.role_type='driver' AND l.subject_id=NEW.driver_id AND l.status='active'
  AND l.line_user_id ~ '^U[0-9a-fA-F]{32}$'
