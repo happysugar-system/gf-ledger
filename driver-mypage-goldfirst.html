@@ -256,10 +256,11 @@ async function init(){
    const assigned=(result.vehicles||[]).find(v=>v.vehicle_id===a.vehicle_progress?.vehicle_id);
    const hasAssigned=Boolean(a.vehicle_progress?.vehicle_id);
    const actualDelivery=a.vehicle_progress?.stage_dates?.['納車完了']||'';
-   const stage=actualDelivery?'納車完了':a.stage==='名義変更'?'名義変更中':a.stage==='引渡可能'?'名義変更済み':a.stage==='車両手配済み'?(hasAssigned?'名義変更前':'車両準備中'):a.stage==='契約締結'?'車両準備中':a.stage;
+   const stage=a.stage==='返却済み'?'返却済み':actualDelivery?'納車完了':a.stage==='名義変更'?'名義変更中':a.stage==='引渡可能'?'名義変更済み':a.stage==='車両手配済み'?(hasAssigned?'名義変更前':'車両準備中'):a.stage==='契約締結'?'車両準備中':a.stage;
    const status=document.createElement('div');status.style.cssText='background:#e9f3ee;color:#176b55;border-radius:10px;padding:14px;font-weight:700;margin-bottom:12px';status.textContent='現在：'+(stage||'確認中');out.append(status);
    if(assigned){const plate=document.createElement('div');plate.style.cssText='margin-top:6px;font-size:15px';plate.textContent='割当車番：'+(assigned.full_vehicle_number||assigned.vehicle_number||'未登録');status.append(plate);}
    const steps=['申込受付','契約締結','車両準備中','名義変更前','名義変更中','名義変更済み','納車完了'];
+   if(stage==='返却済み')steps.push('返却済み');
    const current=Math.max(0,steps.indexOf(stage));
    const stageDates=a.vehicle_progress?.stage_dates||{};
    const displayDate=v=>{
