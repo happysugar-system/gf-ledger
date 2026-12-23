@@ -66,7 +66,7 @@ if(app){
     ? rows[0].receipt_id===app.receipt_id && (!rows[0].vehicle_id||items.some(v=>v.vehicle_id===rows[0].vehicle_id))
     : signed&&items.some(v=>v.vehicle_id===rows[0].vehicle_id))){
     const entry=rows[0];
-    if(['車両準備中','車両手配済み','名義変更前','名義変更中','名義変更済み'].includes(entry.stage)){
+    if(['車両準備中','車両手配済み','名義変更前','名義変更中','名義変更済み','返却済み'].includes(entry.stage)){
       progress={vehicle_id:entry.vehicle_id,stage:entry.stage,updated_at:entry.updated_at,stage_dates:entry.stage_dates||{},delivery_available_date:entry.delivery_available_date||null,delivery_confirmed_date:entry.delivery_confirmed_date||null};
     }
   }
