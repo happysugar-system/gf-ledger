@@ -289,6 +289,44 @@ async function init(){
      notice.style.cssText='margin:12px 0;padding:12px;background:#fff3df;border-radius:8px;color:#784600';
      out.insertBefore(notice,info);
    }
+   // Isolated dummy pilot: the authenticated server explicitly authorizes the test account.
+   if(requested.length){
+     try{
+       const docEndpoint='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-driver-vehicles-stage';
+       const callDoc=async(action,extra={})=>{
+         const token=liff.getIDToken();if(!token)throw Error('LINE認証が必要です');
+         const response=await fetch(docEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,line_id_token:token,...extra}),signal:AbortSignal.timeout(60000)});
+         const data=await response.json();if(!response.ok)throw Error(data.error||'再提出できませんでした');return data;
+       };
+       const state=await callDoc('document_requests_read');
+       if(state.test_only===true&&state.document_upload_enabled===true){
+         for(const request of state.document_requests||[]){
+           if(request.document_type!=='driver_license'||request.status!=='requested')continue;
+           const section=document.createElement('section');section.style.cssText='margin:12px 0;padding:14px;border:1px solid #c4a35e;border-radius:12px;background:#fffaf0';
+           const heading=document.createElement('strong');heading.textContent='免許証再提出（動作確認テスト）';
+           const reason=document.createElement('p');reason.textContent=request.reason||'';
+           const note=document.createElement('p');note.textContent='テスト専用PDFのみ選択してください。実際の免許証は送信しないでください。';
+           const picker=document.createElement('input');picker.type='file';picker.accept='application/pdf,.pdf';
+           const btn=document.createElement('button');btn.type='button';btn.textContent='テストPDFを再提出する';
+           const message=document.createElement('p');message.setAttribute('role','status');
+           btn.onclick=async()=>{
+             if(btn.disabled)return;const file=picker.files?.[0];if(!file){message.textContent='テストPDFを選択してください。';return;}
+             if(file.size>20000){message.textContent='指定されたテストPDFを選択してください。';return;}
+             btn.disabled=true;message.textContent='提出しています…';
+             try{
+               const bytes=new Uint8Array(await file.arrayBuffer());
+               const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+               if(sha!=='6a0370cd0c2799cccfd0181a60f161837b7dcfa41c5359d296e109773303b266')throw Error('指定されたテストPDFではありません。');
+               const result=await callDoc('document_resubmission_save',{request_id:request.id,pdf_base64:btoa(String.fromCharCode(...bytes))});
+               if(result.status!=='submitted')throw Error('提出結果を確認できませんでした。');
+               message.textContent='再提出が完了しました。';picker.disabled=true;alert('再提出が完了しました。');
+             }catch(e){message.textContent=e.message||'通信に失敗しました。';btn.disabled=false;}
+           };
+           section.append(heading,reason,note,picker,btn,message);out.insertBefore(section,info);
+         }
+       }
+     }catch(e){console.warn('Document pilot unavailable');}
+   }
    const progressUpdatedAt=a.vehicle_progress?.updated_at;
    const updated=displayDate(progressUpdatedAt);
    if(updated){
