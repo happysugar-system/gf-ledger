@@ -157,7 +157,9 @@
     }
 
     .docTitle { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
-    .contact-duplicate-notice { margin: 18px 0 12px; padding: 12px; border: 1px solid #e7b4b4; border-radius: 8px; background: #fff3f3; color: #922b2b; font-size: 14px; line-height: 1.6; }
+    .contract-phone-summary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:12px; border:1px solid #d9dbde; border-radius:12px; background:#f7f8f9; }
+    .contract-phone-summary strong { font-size:17px; overflow-wrap:anywhere; }
+    .contract-phone-summary button { flex:0 1 auto; min-height:40px; font-size:14px; padding:8px 12px; }
     .contact-duplicate-error { color: #b42318; font-size: 13px; font-weight: 700; margin: 4px 0 10px; line-height: 1.5; }
     .contact-duplicate-error[hidden] { display: none !important; }
     #page2 input[aria-invalid="true"] { border-color: #b42318; background: #fff7f7; }
@@ -486,7 +488,7 @@
       <label class="fieldLabel">フリガナ<span class="required">必須</span></label>
       <input id="kana" type="text">
 
-      <label class="fieldLabel">電話番号<span class="required">必須</span></label>
+      <label class="fieldLabel" for="phone">契約者本人の電話番号<span class="required">必須</span></label>
       <input id="phone" type="tel" inputmode="tel" autocomplete="tel">
 
       <label class="fieldLabel">紹介元<span class="required">必須</span></label>
@@ -504,13 +506,14 @@
     </section>
 
     <section class="page" id="page2">
+      <div class="fieldLabel" id="contractPhoneLabel">契約者本人の電話番号</div>
+      <div class="contract-phone-summary" role="group" aria-labelledby="contractPhoneLabel"><strong id="contractPhoneValue">未入力</strong><button type="button" class="secondary" id="contractPhoneEdit" onclick="showPage(1);document.getElementById('phone').focus()">確認・変更</button></div>
       <label class="fieldLabel">契約者メールアドレス<span class="required">必須</span></label>
       <input id="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">
       <div class="docHelp">電子契約のご案内に使用します。入力間違いがないかご確認ください。</div>
       <label class="fieldLabel" for="emailConfirm">契約者メールアドレス（確認用）<span class="required">必須</span></label>
       <input id="emailConfirm" type="email" autocomplete="off" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="もう一度入力してください">
 
-      <div class="contact-duplicate-notice" role="note"><strong>緊急連絡先（連帯保証人）について</strong><br>契約者ご本人と同じ電話番号・メールアドレスは使用できません。緊急連絡先の方ご本人に連絡が取れる電話番号とメールアドレスを入力してください。どちらか一方でも同じ場合は受付できません。</div>
       <label class="fieldLabel">連帯保証人 氏名<span class="required">必須</span></label>
       <input id="guarantorName" type="text">
 
@@ -932,6 +935,9 @@
     return {phone:!!p&&p===gp,email:!!e&&e===ge};
   }
   function GF_renderDistinctContactErrors() {
+    const phoneField=document.getElementById('phone');
+    document.getElementById('contractPhoneValue').textContent=value('phone')||'未入力';
+    document.getElementById('contractPhoneEdit').textContent=phoneField.readOnly?'確認':'確認・変更';
     const conflicts=GF_contactConflicts(value('phone'),value('email'),value('guarantorPhone'),value('guarantorEmail'));
     for(const [id,invalid] of [['guarantorPhone',conflicts.phone],['guarantorEmail',conflicts.email]]){
       const field=document.getElementById(id),error=document.getElementById(id+'DuplicateError');
@@ -966,7 +972,7 @@
 
   function GF_validateIntake(page) {
     const rules = [
-      [1,'name','お名前',80],[1,'kana','フリガナ',80],[1,'phone','電話番号',30],
+      [1,'name','お名前',80],[1,'kana','フリガナ',80],[1,'phone','契約者本人の電話番号',30],
       [1,'referrer','紹介元',100],[1,'company','所属会社名',100],[1,'area','稼働エリア',200],
       [2,'email','契約者メールアドレス',254],[2,'guarantorName','連帯保証人 氏名',80],
       [2,'guarantorPhone','連帯保証人 電話番号',30],[2,'guarantorEmail','連帯保証人 メールアドレス',254]
@@ -988,7 +994,7 @@
     if ((n===1||n===2)&&!GF_validateIntake(n)) return;
     if (n === 1) {
       if (!checkRequired([
-        ['name','お名前'], ['kana','フリガナ'], ['phone','電話番号'],
+        ['name','お名前'], ['kana','フリガナ'], ['phone','契約者本人の電話番号'],
         ['referrer','紹介元'], ['company','所属会社名'], ['area','稼働エリア']
       ])) return;
       showPage(2);
@@ -1269,7 +1275,7 @@
     const rows = [
       ['お名前', value('name')],
       ['フリガナ', value('kana')],
-      ['電話番号', value('phone')],
+      ['契約者本人の電話番号', value('phone')],
       ['紹介元', value('referrer')],
       ['所属会社名', value('company')],
       ['稼働エリア', value('area')],
