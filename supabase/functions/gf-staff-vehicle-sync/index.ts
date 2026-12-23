@@ -54,7 +54,9 @@ async function apply(token:string,job:any){
   }else{
    const formula=await sheetsRequest(token,BOOK,"/values/"+encodeURIComponent(range(w.tab,"A"+(i+1)+":"+(w.tab==="車両台帳"?"BP":w.tab==="ドライバーマスター"?"AA":"Z")+(i+1)))+"?valueRenderOption=FORMULA");
    const f=formula.values?.[0]||[];
-   for(const k of Object.keys(w.after)){const c=col(h,k),actual=norm(k,data[i]?.[c]),desired=norm(k,w.after[k]);if(actual===desired)continue;if(val(f[c]).startsWith("="))throw Error("CONFLICT_FORMULA");if(w.create===true){if(actual!=="")throw Error("CONFLICT_CREATE_ROW")}else if(!Object.hasOwn(w.before,k)||actual!==norm(k,w.before[k]))throw Error("CONFLICT_SHEET_VALUE");}
+   const returnIdentityMatches=w.tab==="車両台帳"&&job.action==="edit"&&w.after["区分/ステータス"]==="空車"&&Object.hasOwn(w.after,"返却日")&&w.after["現在使用者"]===""&&w.after["DriverID"]===""&&norm("現在使用者",w.before["現在使用者"])!==""&&["現在使用者","DriverID"].every(k=>norm(k,data[i]?.[col(h,k)])===norm(k,w.before[k]));
+   const departingFields=new Set(["フリガナ","電話番号","紹介元","所属会社名","稼働エリア","契約者メールアドレス","緊急連絡先氏名","緊急連絡先メールアドレス","ドライバーステータス","ドライバー備考"]);
+   for(const k of Object.keys(w.after)){const c=col(h,k),actual=norm(k,data[i]?.[c]),desired=norm(k,w.after[k]);if(actual===desired)continue;if(val(f[c]).startsWith("="))throw Error("CONFLICT_FORMULA");if(w.create===true){if(actual!=="")throw Error("CONFLICT_CREATE_ROW")}else if(!Object.hasOwn(w.before,k)||actual!==norm(k,w.before[k])){if(!(returnIdentityMatches&&departingFields.has(k)&&desired===""))throw Error("CONFLICT_SHEET_VALUE");}}
   }
   if(w.tab==="名変待ち管理"&&(["assign","undo","cancel","revive"].includes(job.action)||(job.action==="edit"&&w.after["ステータス"]==="返却済み"))){
    const field=(k:string)=>{const c=h.indexOf(k);return c<0?"":val(data[i]?.[c])};
