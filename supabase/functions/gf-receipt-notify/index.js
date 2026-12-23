@@ -17,6 +17,10 @@ async function official(){
 function message(j){
   if(j.channel==="line"){
     const event=String(j.event_type).split(":")[0];
+    if(event==="replacement.submitted"){
+      const prefix=j.payload?.test===true?"【動作確認テスト】\n":"";
+      return prefix+"代車手配のお申し込みを受け付けました。\n担当者が内容を確認し、順次ご案内いたします。\nこの時点では代車の予約は確定していません。\n\n受付番号："+j.receipt+"\n\nお申し込み履歴はマイページからご確認いただけます。";
+    }
     const notices={
       "vehicle.progress":"車両の進捗状況が更新されました。",
       "vehicle.status":"受付状況が更新されました。",
@@ -35,7 +39,7 @@ function buildPayload(j){
   const line=j.channel==='line';
 
   const body=message(j);
-  const heading=j.event_type==="vehicle.accepted"?subject:"【GOLDFIRST】状況更新のお知らせ";
+  const heading=j.event_type==="vehicle.accepted"?subject:j.event_type==="replacement.submitted"?"【GOLDFIRST】代車依頼のお申し込み受付":"【GOLDFIRST】状況更新のお知らせ";
   return line ? {to:j.destination,messages:[{type:"flex",altText:heading,contents:{
     type:"bubble",body:{type:"box",layout:"vertical",spacing:"md",contents:[
       {type:"text",text:heading,wrap:true,weight:"bold"},

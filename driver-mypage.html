@@ -71,12 +71,14 @@ input,select,textarea{max-width:100%;font:inherit;font-size:16px;color:#171717;b
 <button id="lineDriverVehiclesOpen" class="gf-tile gf-tile-primary" type="button"><span class="gf-tile-icon" aria-hidden="true">🚗</span><span class="gf-tile-next"><strong>ご利用中の車両</strong><b aria-hidden="true">›</b></span><small>車番・車検情報</small></button>
 </div>
 <a id="lineDriverReplacementOpen" class="gf-wide" href="https://liff.line.me/2012058414-8akhUIYn"><span aria-hidden="true">🚗</span><strong>代車の手配を希望する</strong><span aria-hidden="true">›</span></a>
+<button id="lineReplacementHistoryOpen" class="gf-wide" type="button"><span aria-hidden="true">▤</span><strong>代車依頼履歴</strong><span aria-hidden="true">›</span></button>
 <h3 class="gf-section-title">お客様情報</h3>
 <div class="gf-tiles">
 <button id="lineDriverEditProfile" type="button" class="gf-tile"><span class="gf-tile-icon" aria-hidden="true">👤</span><span class="gf-tile-next"><strong>登録情報</strong><b aria-hidden="true">›</b></span><small>確認・設定</small></button>
 <button id="lineContactOpen" type="button" class="gf-tile"><span class="gf-tile-icon" aria-hidden="true">✉</span><span class="gf-tile-next"><strong>連絡先の変更</strong><b aria-hidden="true">›</b></span><small>電話番号・メール</small></button>
 </div></div>
 <div id="lineDriverProgressPanel" class="gf-detail" hidden><button id="gfProgressBack" type="button" class="gf-back">‹ マイページに戻る</button><div class="gf-detail-header"><h2>車両のお申込み状況</h2></div><p id="lineDriverProgressMessage" class="muted"></p><div id="lineDriverProgressContent"></div></div>
+<div id="lineReplacementHistoryPanel" class="gf-detail" hidden><button id="gfReplacementHistoryBack" type="button" class="gf-back">‹ マイページに戻る</button><div class="gf-detail-header"><h2>代車依頼履歴</h2></div><p id="lineReplacementHistoryMessage" class="muted" role="status"></p><div id="lineReplacementHistoryList"></div></div>
 <div id="lineDriverVehiclesPanel" class="gf-detail" hidden><button id="gfVehiclesBack" type="button" class="gf-back">‹ マイページに戻る</button><div class="gf-detail-header"><h2>ご利用中の車両</h2></div><p id="lineDriverVehiclesMessage" class="muted"></p><div id="lineDriverVehiclesList"></div></div></div></section><section id="lineFirstStage" hidden><h2>既存ドライバー｜LINE初回連携</h2><p class="muted">管理者から発行された招待コードを入力してください。現在のマイページログインは変更されません。</p><label for="lineFirstCode">招待コード</label><input id="lineFirstCode" maxlength="43" autocomplete="off" style="width:100%;box-sizing:border-box;padding:14px;font-size:16px;margin:12px 0"><button id="lineFirstConnect" type="button">LINEで本人確認して連携</button><p id="lineFirstStatus" role="status"></p></section></main>
 <script>
 'use strict';
@@ -132,10 +134,34 @@ async function init(){
  const profileEndpoint='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-driver-profile-stage';
  const profileCall=async(action,extra={})=>{const token=liff.getIDToken();if(!token)throw Error('LINE認証情報を取得できません');const response=await fetch(profileEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,line_id_token:token,...extra})});const value=await response.json();if(!response.ok)throw Error(value.error||'取得できませんでした');return value;};
  const gfDashboard=document.getElementById('gfHomeDashboard');
- const gfBackHome=()=>{gfDashboard.hidden=false;document.getElementById('lineDriverProgressPanel').hidden=true;document.getElementById('lineDriverVehiclesPanel').hidden=true;window.scrollTo(0,0);};
- const gfOpenDetail=id=>{gfDashboard.hidden=true;document.getElementById('lineDriverProgressPanel').hidden=id!=='lineDriverProgressPanel';document.getElementById('lineDriverVehiclesPanel').hidden=id!=='lineDriverVehiclesPanel';window.scrollTo(0,0);};
+ const gfBackHome=()=>{gfDashboard.hidden=false;document.getElementById('lineDriverProgressPanel').hidden=true;document.getElementById('lineDriverVehiclesPanel').hidden=true;document.getElementById('lineReplacementHistoryPanel').hidden=true;window.scrollTo(0,0);};
+ const gfOpenDetail=id=>{gfDashboard.hidden=true;document.getElementById('lineDriverProgressPanel').hidden=id!=='lineDriverProgressPanel';document.getElementById('lineDriverVehiclesPanel').hidden=id!=='lineDriverVehiclesPanel';document.getElementById('lineReplacementHistoryPanel').hidden=id!=='lineReplacementHistoryPanel';window.scrollTo(0,0);};
  document.getElementById('gfProgressBack').onclick=gfBackHome;
  document.getElementById('gfVehiclesBack').onclick=gfBackHome;
+ document.getElementById('gfReplacementHistoryBack').onclick=gfBackHome;
+ document.getElementById('lineReplacementHistoryOpen').onclick=async()=>{
+  gfOpenDetail('lineReplacementHistoryPanel');
+  const msg=document.getElementById('lineReplacementHistoryMessage'), out=document.getElementById('lineReplacementHistoryList');
+  out.replaceChildren();msg.textContent='お申し込み履歴を取得しています…';
+  try{
+   const result=await detailRead('replacement_history');
+   if(!Array.isArray(result.replacement_history))throw Error('履歴を取得できませんでした');
+   if(document.getElementById('lineReplacementHistoryPanel').hidden)return;
+   if(!result.replacement_history.length){msg.textContent='代車のお申し込み履歴はありません。';return;}
+   msg.textContent='お申し込みの記録です。代車のご予約確定は担当者からのご案内をお待ちください。';
+   const fmt=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tokyo'});
+   for(const entry of result.replacement_history){
+    const box=document.createElement('div');box.style.cssText='background:#fff;border:1px solid #e1d6bd;border-radius:14px;padding:15px;margin:12px 0;';
+    const heading=document.createElement('h3');heading.style.margin='0 0 12px';heading.textContent='代車のお申し込み';box.append(heading);
+    const date=new Date(entry.created_at);
+    for(const [label,value] of [['申込日時',Number.isNaN(date.getTime())?'—':fmt.format(date)],['利用開始希望日',entry.desired_start],['利用予定期間',entry.planned_period],['リース利用',entry.lease_use],['修理予定',entry.repair_plan],['受付番号',entry.request_id]]){
+      const row=document.createElement('p');row.style.cssText='margin:8px 0;overflow-wrap:anywhere';const key=document.createElement('strong');key.textContent=label+'：';row.append(key,document.createTextNode(String(value||'—')));box.append(row);
+    }
+    out.append(box);
+   }
+   if(result.has_more){const note=document.createElement('p');note.className='muted';note.textContent='最新100件を表示しています。';out.append(note);}
+  }catch{msg.textContent='履歴を取得できませんでした。時間をおいて再度お試しください。';}
+ };
  const showHome=()=>{gfBackHome();document.getElementById('lineContactPanel').hidden=true;onboarding.hidden=true;profile.hidden=true;home.hidden=false;heading.hidden=true;message.hidden=true;refresh.hidden=true;status.hidden=true;void refreshDriverNotices();void refreshCompletion();};
 
  const detailEndpoint='https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-driver-vehicles-detail-review';

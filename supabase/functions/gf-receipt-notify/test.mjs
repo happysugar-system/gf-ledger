@@ -20,7 +20,7 @@ for(const channel of ['line','email']){
  assert.deepEqual(req.body,requests.at(-2).body);
  assert.equal(req.options.headers[line?'X-Line-Retry-Key':'Idempotency-Key'],j.id);
  assert.equal(req.options.headers[line?'X-Line-Retry-Key':'Idempotency-Key'],requests.at(-2).options.headers[line?'X-Line-Retry-Key':'Idempotency-Key']);
- for(const s of ['検証様',j.receipt,j.payload.jst,'受付状況：受付完了','https://liff.line.me/2012058414-v4n3pGAf'])assert.ok(JSON.stringify(req.body).includes(s));
+ for(const s of ['検証様',j.receipt,j.payload.jst,'受付状況：受付完了','https://liff.line.me/2012019621-YegcyAcd'])assert.ok(JSON.stringify(req.body).includes(s));
  if(line){
    status=409;
    assert.equal((await send(job,'verified')).ok,true);
@@ -28,3 +28,13 @@ for(const channel of ['line','email']){
  }
 }
 console.log('PASS: mock LINE + email, payload, retry key, 409, account guard');
+const replacement={...j,event_type:'replacement.submitted',channel:'line',destination:'U'+'0'.repeat(32),payload:{test:true}};
+status=200;
+assert.equal((await send(replacement,'verified')).ok,true);
+const newReq=requests.at(-1);
+for(const s of ['代車手配のお申し込みを受け付けました','予約は確定していません','動作確認テスト',replacement.receipt,'マイページを開く'])assert.ok(JSON.stringify(newReq.body).includes(s));
+assert.equal(newReq.options.headers['X-Line-Retry-Key'],replacement.id);
+status=409;
+assert.equal((await send(replacement,'verified')).ok,true);
+assert.equal((await send(replacement,'mismatch')).ok,false);
+console.log('PASS: replacement request notification, booking disclaimer and retry key');

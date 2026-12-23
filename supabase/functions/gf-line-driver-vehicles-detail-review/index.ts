@@ -1,10 +1,12 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
-const origin='https://happysugar-system.github.io';
+const allowedOrigins=new Set(['https://happysugar-system.github.io','https://goldfirst.pages.dev']);
 Deno.serve(async req=>{
-const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
+ const origin=req.headers.get('origin')||'';
+const headers={...(allowedOrigins.has(origin)?{'Access-Control-Allow-Origin':origin}:{}),'Vary':'Origin','Access-Control-Allow-Headers':'content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+if(!allowedOrigins.has(origin))return new Response(JSON.stringify({error:'Forbidden'}),{status:403,headers:headers});
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
-if(req.method!=='POST'||req.headers.get('origin')!==origin)return reply({error:'Forbidden'},403);
+if(req.method!=='POST')return reply({error:'Forbidden'},403);
 try{
 const b=await req.json();if(typeof b.line_id_token!=='string'||b.line_id_token.length<100||b.line_id_token.length>8192)return reply({error:'Invalid request'},400);
 const rawAudience=(()=>{try{return JSON.parse(atob(b.line_id_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).aud}catch{return null}})();
@@ -18,6 +20,15 @@ if(le||links?.length!==1)return reply({error:'ドライバーの承認が必要�
 const driverId=links[0].subject_id;
 const {data:driver,error:de}=await db.from('gf_driver_match_master_prod').select('driver_id').eq('driver_id',driverId).maybeSingle();
 if(de||!driver)return reply({error:'ドライバー情報がありません'},404);
+if(b.action==='replacement_history'){
+  // Only requests submitted by this verified LINE identity and belonging to this driver (or submitted before linking).
+  const {data,error}=await db.from('gf_replacement_requests_demo')
+    .select('request_id,created_at,desired_start,planned_period,lease_use,repair_plan')
+    .eq('line_user_id',line.sub).or('driver_id.eq."'+String(driverId).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'",driver_id.is.null')
+    .order('created_at',{ascending:false}).order('request_id',{ascending:false}).limit(101);
+  if(error)return reply({error:'代車依頼履歴を取得できませんでした'},503);
+  return reply({replacement_history:(data||[]).slice(0,100),has_more:(data||[]).length>100});
+}
 if(b.action==='notices'){
  const now=new Date().toISOString();
  const {data,error}=await db.from('gf_driver_notices').select('body').eq('enabled',true).lte('starts_at',now).or('ends_at.is.null,ends_at.gt.'+now).order('starts_at',{ascending:false}).order('id',{ascending:false}).limit(10);
