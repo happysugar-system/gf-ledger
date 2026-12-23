@@ -215,6 +215,8 @@ async function init(){
    const result=await readDriverVehicles();if(request!==noticeRequest)return;
    const personal=document.getElementById('gfPersonalNotice');personal.replaceChildren();
    const application=result.application,requests=Array.isArray(application?.document_resubmissions)?application.document_resubmissions:[];
+   const contract=String(application?.contract_status||'').trim();
+   if(contract==='送信済み'||['契約完了','契約締結済み','契約締結済'].includes(contract)){const item=document.createElement('div');item.style.fontWeight='700';item.textContent=contract==='送信済み'?'車両の契約書を送信しました。メールをご確認ください。':'車両のご契約が完了しました。';personal.append(item);}
    const labels={driver_license:'免許証',residence_certificate:'住民票'};
    const pending=requests.filter(key=>Object.hasOwn(labels,key)).map(key=>labels[key]);
    if(pending.length){const item=document.createElement('div');item.textContent=pending.join('・')+'の再提出をお願いします。';personal.append(item);}
@@ -272,7 +274,7 @@ async function init(){
      out.append(row);
    }
    const info=document.createElement('div');info.style.cssText='background:white;border-radius:10px;padding:14px;margin-top:16px';
-   for(const [label,key] of [['申込番号','receipt_id'],['受付状況','reception_status'],['受付日時','received_at'],['納車希望','delivery_wish'],['稼働開始希望','start_wish'],['稼働エリア','application_area'],['申込時メールアドレス','application_email'],['契約状況','contract_status']]){const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0ef;padding:10px 0;font-size:14px';const left=document.createElement('span');left.textContent=label;const right=document.createElement('strong');right.style.cssText='text-align:right;overflow-wrap:anywhere';right.textContent=key==='reception_status'&&String(a[key]||'').trim()==='確認待ち'?'受付済み':a[key]||'未定';row.append(left,right);info.append(row);}out.append(info);
+   for(const [label,key] of [['申込番号','receipt_id'],['受付状況','reception_status'],['受付日時','received_at'],['納車希望','delivery_wish'],['稼働開始希望','start_wish'],['稼働エリア','application_area'],['申込時メールアドレス','application_email'],['契約状況','contract_status']]){const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0ef;padding:10px 0;font-size:14px';const left=document.createElement('span');left.textContent=label;const right=document.createElement('strong');right.style.cssText='text-align:right;overflow-wrap:anywhere';right.textContent=key==='reception_status'&&String(a[key]||'').trim()==='確認待ち'?'受付済み':key==='contract_status'&&['契約締結済み','契約締結済','契約完了'].includes(String(a[key]||'').trim())?'契約完了':a[key]||'未定';row.append(left,right);info.append(row);}out.append(info);
    if(assigned){
      const car=document.createElement('p');
      car.textContent=['割当車両',assigned.full_vehicle_number||assigned.vehicle_number,assigned['車種']]

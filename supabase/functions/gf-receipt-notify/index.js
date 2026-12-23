@@ -33,8 +33,8 @@ function message(j){
     const notices={
       "vehicle.progress":"車両の進捗状況が更新されました。",
       "vehicle.status":"受付状況が更新されました。",
-      "contract.sent":"契約書の送付状況が「送信済み」に更新されました。契約書をご確認ください。",
-      "contract.completed":"契約状況が「契約完了」に更新されました。"
+      "contract.sent":"車両の契約書を送信しました。メールをご確認ください。",
+      "contract.completed":"車両のご契約が完了しました。"
     };
     if(Object.prototype.hasOwnProperty.call(notices,event)){
       return notices[event]+"\n\n受付番号："+j.receipt+"\n\n詳細はマイページよりご確認ください。";
