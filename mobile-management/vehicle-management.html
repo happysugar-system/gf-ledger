@@ -406,13 +406,14 @@ async function loadProgress(){
    progressStages.forEach((st,i)=>{if(Math.abs(i-progressStages.indexOf(p.stage))>1)return;const o=document.createElement('option');o.value=st;o.textContent=st;next.append(o);});next.value=p.stage;field('名義変更ステータス',next);
    const available=document.createElement('input'),confirmed=document.createElement('input');available.type=confirmed.type='date';available.value=p.delivery_available_date||'';confirmed.value=p.delivery_confirmed_date||'';field('納車予定日',available);field('納車確定日',confirmed);
    card.append(controls);
-   const msg=document.createElement('div');msg.className='muted';msg.style.marginTop='10px';msg.textContent=p.sync_pending?'前の変更をスプレッドシートに反映中です。':'';
+   const msg=document.createElement('div');msg.className='muted';msg.style.marginTop='10px';msg.textContent=p.sync_pending?'スプレッドシートに自動反映中です。進捗は続けて変更できます。':'';
    const save=btn('変更を保存',false,async()=>{
     if(!confirm(p.name+' さんの進捗・納車日を保存しますか？'))return;
     save.disabled=true;next.disabled=available.disabled=confirmed.disabled=true;msg.textContent='保存中…';
     try{await write('progress',{request_id:p.request_id,expected_updated_at:p.updated_at,stage:next.value,delivery_available_date:available.value,delivery_confirmed_date:confirmed.value});msg.textContent='保存済み・スプシ反映待ち';alert('進捗を保存しました。スプシ：反映待ち');await loadProgress();api('GF_一覧取得',[],d=>{cars=d.cars;renderCars()});}
     catch(e){msg.textContent=e.message||String(e);save.disabled=false;next.disabled=available.disabled=confirmed.disabled=false;}
-   },'save');save.style.marginTop='10px';save.disabled=next.disabled=available.disabled=confirmed.disabled=Boolean(p.sync_pending);
+   },'save');save.style.marginTop='10px';// Supabase saves immediately; Sheets writes are queued in order on the server.
+   save.disabled=next.disabled=available.disabled=confirmed.disabled=false;
    card.append(msg,save);list.append(card);
   }
  }catch(e){if(seq===progressLoadSequence)list.textContent='進捗を取得できません：'+(e.message||String(e));}
