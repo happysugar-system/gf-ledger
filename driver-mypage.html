@@ -267,7 +267,7 @@ async function init(){
      if(!request||photos.some(x=>!x)||busy)return;
      if(!confirm('ダミーカードの表面・裏面をテスト用Driveへ提出します。実際の免許証ではないことをご確認ください。'))return;
      busy=true;next.disabled=true;retake.disabled=true;back.disabled=true;status.textContent='再提出しています。画面を閉じずにお待ちください。';
-     try{const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,camera_test:true,pdf_base64:pilotCameraPDF(photos)});if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();}
+     try{const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,request_version:request.updated_at,camera_test:true,pdf_base64:pilotCameraPDF(photos)});if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();}
      catch(e){status.textContent=e.message||'再提出できませんでした';busy=false;next.disabled=false;retake.disabled=false;back.disabled=false;}
    });next.hidden=true;
    card.append(back,title,reason,note,instruction,viewport,status,camera,capture,fallback,file,retake,next);modal.append(card);document.body.append(modal);window.addEventListener('pagehide',stop);
