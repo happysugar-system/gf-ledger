@@ -220,7 +220,9 @@ async function init(){
    const labels={driver_license:'免許証',residence_certificate:'住民票'};
    const pending=requests.filter(key=>Object.hasOwn(labels,key)).map(key=>labels[key]);
    if(pending.length){const item=document.createElement('div');item.textContent=pending.join('・')+'の再提出をお願いします。';personal.append(item);}
-   const date=application?.vehicle_progress?.delivery_confirmed_date||application?.vehicle_progress?.delivery_available_date;
+   const actual=application?.vehicle_progress?.stage_dates?.['納車完了'];
+   const date=actual?null:application?.vehicle_progress?.delivery_confirmed_date||application?.vehicle_progress?.delivery_available_date;
+   if(typeof actual==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(actual)){const item=document.createElement('div');item.textContent='納車完了日：'+actual.replace(/-/g,'/');personal.append(item);}
    const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
    if(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today){const item=document.createElement('div');item.textContent=(application.vehicle_progress.delivery_confirmed_date?'納車確定日：':'納車予定日：')+date.replace(/-/g,'/');personal.append(item);}
    if(personal.children.length){const link=document.createElement('button');link.type='button';link.textContent='申込状況を確認する';link.onclick=()=>document.getElementById('lineDriverProgressOpen').click();personal.append(link);}
@@ -253,10 +255,11 @@ async function init(){
    msg.textContent='';
    const assigned=(result.vehicles||[]).find(v=>v.vehicle_id===a.vehicle_progress?.vehicle_id);
    const hasAssigned=Boolean(a.vehicle_progress?.vehicle_id);
-   const stage=a.stage==='名義変更'?'名義変更中':a.stage==='引渡可能'?'名義変更済み':a.stage==='車両手配済み'?(hasAssigned?'名義変更前':'車両準備中'):a.stage==='契約締結'?'車両準備中':a.stage;
+   const actualDelivery=a.vehicle_progress?.stage_dates?.['納車完了']||'';
+   const stage=actualDelivery?'納車完了':a.stage==='名義変更'?'名義変更中':a.stage==='引渡可能'?'名義変更済み':a.stage==='車両手配済み'?(hasAssigned?'名義変更前':'車両準備中'):a.stage==='契約締結'?'車両準備中':a.stage;
    const status=document.createElement('div');status.style.cssText='background:#e9f3ee;color:#176b55;border-radius:10px;padding:14px;font-weight:700;margin-bottom:12px';status.textContent='現在：'+(stage||'確認中');out.append(status);
    if(assigned){const plate=document.createElement('div');plate.style.cssText='margin-top:6px;font-size:15px';plate.textContent='割当車番：'+(assigned.full_vehicle_number||assigned.vehicle_number||'未登録');status.append(plate);}
-   const steps=['申込受付','契約締結','車両準備中','名義変更前','名義変更中','名義変更済み'];
+   const steps=['申込受付','契約締結','車両準備中','名義変更前','名義変更中','名義変更済み','納車完了'];
    const current=Math.max(0,steps.indexOf(stage));
    const stageDates=a.vehicle_progress?.stage_dates||{};
    const displayDate=v=>{
@@ -321,7 +324,7 @@ async function init(){
    for(const v of active){
     const box=document.createElement('div');box.style.cssText='background:white;border-radius:10px;padding:14px;margin:12px 0';
     const title=document.createElement('h4');title.textContent=v.full_vehicle_number||v.vehicle_number||'車番未登録';box.append(title);
-    for(const [label,key] of [['車両ID','vehicle_id'],['車種','車種'],['カラー','カラー'],['車両状況','区分/ステータス'],['車検満了日','車検満了日'],['名義変更予定日','名変予定日'],['名義変更日','名義変更日'],['引渡日','引渡し'],['納車予定日','納車予定日']]){
+    for(const [label,key] of [['車両ID','vehicle_id'],['車種','車種'],['カラー','カラー'],['車両状況','区分/ステータス'],['車検満了日','車検満了日'],['名義変更予定日','名変予定日'],['名義変更日','名義変更日'],['納車日（実績）','引渡し'],['納車予定日','納車予定日']]){
      if(!v[key])continue;const row=document.createElement('p');row.style.cssText='font-size:14px;margin:8px 0';row.textContent=label+'：'+v[key];box.append(row);
     }list.append(box);
    }
