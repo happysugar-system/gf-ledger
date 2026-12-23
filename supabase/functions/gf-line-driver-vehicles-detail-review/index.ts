@@ -23,7 +23,7 @@ if(de||!driver)return reply({error:'ドライバー情報がありません'},40
 if(b.action==='replacement_history'){
   // Only requests submitted by this verified LINE identity and belonging to this driver (or submitted before linking).
   const {data,error}=await db.from('gf_replacement_requests_demo')
-    .select('request_id,created_at,desired_start,planned_period,lease_use,repair_plan')
+    .select('request_id,created_at,desired_start,planned_period,lease_use,repair_plan,booking_status,confirmed_at,returned_at')
     .eq('line_user_id',line.sub).or('driver_id.eq."'+String(driverId).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'",driver_id.is.null')
     .order('created_at',{ascending:false}).order('request_id',{ascending:false}).limit(101);
   if(error)return reply({error:'代車依頼履歴を取得できませんでした'},503);

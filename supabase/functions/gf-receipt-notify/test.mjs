@@ -38,3 +38,17 @@ status=409;
 assert.equal((await send(replacement,'verified')).ok,true);
 assert.equal((await send(replacement,'mismatch')).ok,false);
 console.log('PASS: replacement request notification, booking disclaimer and retry key');
+
+for(const [event,expected] of [['replacement.confirmed','代車のご予約が確定しました'],['replacement.returned','代車のご返却が完了しました']]){
+ status=200;
+ const job={...replacement,event_type:event};
+ assert.equal((await send(job,'verified')).ok,true);
+ const payload=JSON.stringify(requests.at(-1).body);
+ assert.ok(payload.includes(expected));
+ assert.ok(payload.includes('動作確認テスト'));
+ assert.ok(payload.includes(job.receipt));
+ assert.equal(requests.at(-1).options.headers['X-Line-Retry-Key'],job.id);
+ status=409; assert.equal((await send(job,'verified')).ok,true);
+ assert.equal((await send(job,'mismatch')).ok,false);
+}
+console.log('PASS: confirmation and return notifications');

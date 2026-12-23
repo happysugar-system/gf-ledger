@@ -148,13 +148,14 @@ async function init(){
    if(!Array.isArray(result.replacement_history))throw Error('履歴を取得できませんでした');
    if(document.getElementById('lineReplacementHistoryPanel').hidden)return;
    if(!result.replacement_history.length){msg.textContent='代車のお申し込み履歴はありません。';return;}
-   msg.textContent='お申し込みの記録です。代車のご予約確定は担当者からのご案内をお待ちください。';
+   msg.textContent='';
    const fmt=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tokyo'});
    for(const entry of result.replacement_history){
     const box=document.createElement('div');box.style.cssText='background:#fff;border:1px solid #e1d6bd;border-radius:14px;padding:15px;margin:12px 0;';
     const heading=document.createElement('h3');heading.style.margin='0 0 12px';heading.textContent='代車のお申し込み';box.append(heading);
+    const status=document.createElement('div');const state=entry.booking_status||'submitted';status.style.cssText='display:inline-block;font-weight:700;padding:7px 10px;border-radius:9px;margin:0 0 6px;background:'+(state==='returned'?'#e9e9e9':state==='confirmed'?'#e1f3e7':'#fff1cf')+';color:#342918';status.textContent=state==='returned'?'返却完了':state==='confirmed'?'予約確定':'担当者確認待ち（予約未確定）';box.append(status);
     const date=new Date(entry.created_at);
-    for(const [label,value] of [['申込日時',Number.isNaN(date.getTime())?'—':fmt.format(date)],['利用開始希望日',entry.desired_start],['利用予定期間',entry.planned_period],['リース利用',entry.lease_use],['修理予定',entry.repair_plan],['受付番号',entry.request_id]]){
+    for(const [label,value] of [['申込日時',Number.isNaN(date.getTime())?'—':fmt.format(date)],['利用開始希望日',entry.desired_start],['利用予定期間',entry.planned_period],['リース利用',entry.lease_use],['修理予定',entry.repair_plan],['受付番号',entry.request_id],...(entry.confirmed_at?[['予約確定日時',fmt.format(new Date(entry.confirmed_at))]]:[]),...(entry.returned_at?[['返却完了日時',fmt.format(new Date(entry.returned_at))]]:[])]){
       const row=document.createElement('p');row.style.cssText='margin:8px 0;overflow-wrap:anywhere';const key=document.createElement('strong');key.textContent=label+'：';row.append(key,document.createTextNode(String(value||'—')));box.append(row);
     }
     out.append(box);

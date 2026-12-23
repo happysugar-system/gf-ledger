@@ -330,7 +330,31 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
- if(!["db_document_again","db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(!["db_document_again","db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet","replacement_list","replacement_transition"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(["replacement_list","replacement_transition"].includes(input.action)){
+  if(!["owner","staff"].includes(access.role))return respond(403,{error:"not_authorized"});
+  const fields="request_id,driver_id,applicant_name,phone_number,desired_start,planned_period,lease_use,repair_plan,memo,created_at,booking_status,confirmed_at,returned_at";
+  if(input.action==="replacement_list"){
+   const status=String(input.status||"submitted"),offset=Number(input.offset||0);
+   if(!["submitted","confirmed","returned","all"].includes(status)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return respond(400,{error:"invalid_replacement_filter"});
+   let q=db.from("gf_replacement_requests_demo").select(fields);
+   if(status!=="all")q=q.eq("booking_status",status);
+   const {data,error}=await q.order("created_at",{ascending:false}).order("request_id",{ascending:false}).range(offset,offset+50);
+   return error?respond(503,{error:"replacement_list_failed"}):respond(200,{requests:(data||[]).slice(0,50),has_more:(data||[]).length>50});
+  }
+  const id=String(input.request_id||""),target=String(input.target||"");
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!["confirmed","returned"].includes(target))return respond(400,{error:"invalid_replacement_transition"});
+  const expected=target==="confirmed"?"submitted":"confirmed";
+  const changes=target==="confirmed"?{booking_status:target,confirmed_by:email}:{booking_status:target,returned_by:email};
+  const {data,error}=await db.from("gf_replacement_requests_demo").update(changes).eq("request_id",id).eq("booking_status",expected).select(fields).maybeSingle();
+  if(error)return respond(503,{error:"replacement_transition_failed"});
+  if(data)return respond(200,{ok:true,request:data});
+  const {data:current,error:readError}=await db.from("gf_replacement_requests_demo").select(fields).eq("request_id",id).maybeSingle();
+  if(readError)return respond(503,{error:"replacement_list_failed"});
+  if(!current)return respond(404,{error:"replacement_request_not_found"});
+  if(current.booking_status===target)return respond(200,{ok:true,request:current,duplicate:true});
+  return respond(409,{error:"replacement_status_changed"});
+ }
  if(input.action==="db_document_again")return directDocumentAgain(db,email,access.role,input);
  if(input.action==="db_document_review_list")return directDocumentList(db,access.role,input);
  if(input.action==="db_approve_document")return directDocumentApprove(db,email,access.role,input);
