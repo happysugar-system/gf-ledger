@@ -404,6 +404,11 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
       block.append(approve,again);
      }
      if(postal){status.textContent='郵送提出：アップロード不要（既存の書類確認をご利用ください）';}
+     if(!postal&&active?.status==='requested'&&result.reminder_enabled===true&&type==='driver_license'){
+      const remind=document.createElement('button');remind.type='button';remind.textContent='もう一度再提出を依頼する';remind.disabled=contractStatus==='契約完了';
+      remind.onclick=async()=>{if(selectedReception!==r||remind.disabled)return;const reason=prompt('再提出理由を入力してください',active.reason||'')?.trim();if(!reason||reason.length>1000||!confirm('もう一度LINEで再提出を依頼しますか？'))return;remind.disabled=true;try{await receptionGateway.request('document_review_again',{receipt_id:r.受付ID,request_id:active.id,reason});if(selectedReception===r){await refreshReview();reviewNote.textContent='再提出依頼を再送しました。';}}catch(e){if(selectedReception===r){reviewNote.textContent='再提出依頼を保存できませんでした：'+e.message;remind.disabled=false;}}};
+      block.append(remind);
+     }
      if(!active&&!postal){
       const reason=document.createElement('textarea');reason.placeholder='再提出理由（本人に表示）';reason.maxLength=1000;reason.setAttribute('aria-label',label+'の再提出理由');
       const button=document.createElement('button');button.type='button';button.textContent=label+'の再提出を依頼';button.disabled=rawContract[check]==='確認OK'||contractStatus==='契約完了';
