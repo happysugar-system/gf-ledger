@@ -147,7 +147,7 @@ async function loadData(){
 async function apiCall(action,payload={},operationId=null){
  const token=await auth();
  const res=await fetch(project+'/functions/v1/gf-staff-vehicle-management',{method:'POST',headers:{Authorization:'Bearer '+token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify({action,payload,operation_id:operationId})});
- const d=await res.json().catch(()=>({}));if(!res.ok||!d.ok)throw Error(({CONFLICT:'他のスタッフが変更しました。再読み込みしてください。',SYNC_PENDING:'前の変更が反映待ちです。少し待って再読み込みしてください。',NAME_CHANGE_PAIR:'名義変更済みと名変済み・納車待ちはセットです。変更先のステータスと管理区分を両方選んでください。',USE_PROGRESS_TAB:'名義変更前・中の割当車両は上の進捗タブから名義変更済みに変更してください。',VEHICLE_SYNC_PENDING:'車両の反映待ちです。',VEHICLE_DUPLICATE:'同じ車番または車体番号があります。',DRIVER_ASSIGNED:'割当済みです。',ASSIGNED_VEHICLE:'現在使用者がいるため空車にはできません。',progress_exists:'名変・納車予定があるため割当取消できません。',history_unavailable:'割当履歴がないため安全に取り消せません。',vehicle_unavailable:'空車ではありません。'})[d.error]||'保存できません：'+(d.error||res.status));return d;
+ const d=await res.json().catch(()=>({}));if(!res.ok||!d.ok)throw Error(({CONFLICT:'他のスタッフが変更しました。再読み込みしてください。',SYNC_PENDING:'前の変更が反映待ちです。少し待って再読み込みしてください。',NAME_CHANGE_PAIR:'名義変更済みと名変済み・納車待ちはセットです。変更先のステータスと管理区分を両方選んでください。',USE_PROGRESS_TAB:'名義変更前・中の割当車両は上の進捗タブから名義変更済みに変更してください。',DELIVERY_DRIVER_REQUIRED:'納車完了には現在使用者とDriverIDの登録が必要です。',DELIVERY_FUTURE_DATE:'実績の納車日は今日以前の日付を入力してください。',DELIVERY_STATUS_CONFLICT:'実績納車日を保存すると貸出中・通常管理になります。ステータスの選択をご確認ください。',DELIVERY_EVENT_CONFLICT:'この申込みの納車実績はすでに登録されています。管理者に確認してください。',DELIVERY_CLEAR_REQUIRES_REVIEW:'納車完了の取消は管理者に確認してください。',VEHICLE_SYNC_PENDING:'車両の反映待ちです。',VEHICLE_DUPLICATE:'同じ車番または車体番号があります。',DRIVER_ASSIGNED:'割当済みです。',ASSIGNED_VEHICLE:'現在使用者がいるため空車にはできません。',progress_exists:'名変・納車予定があるため割当取消できません。',history_unavailable:'割当履歴がないため安全に取り消せません。',vehicle_unavailable:'空車ではありません。'})[d.error]||'保存できません：'+(d.error||res.status));return d;
 }
 const pendingOps=new Map();
 async function write(action,payload){
@@ -271,7 +271,8 @@ function renderScheduleFields(area){
  pair(['12点検予定日','12点検予定日'],['12点検終了日','12点検終了日']);
  pair(['板金予定日','鈑金予定日'],['鈑金実施日','鈑金実施日']);
  pair(['名変予定日','名変予定日'],['名義変更日','名変日']);
- pair(['納車予定日','納車予定日'],['引渡し','納車日']);
+ pair(['納車予定日','納車予定日'],['引渡し','納車日（実績）']);
+ if(selected.status==='名義変更済み'&&selected.group==='名変済み・納車待ち'){const notice=document.createElement('div');notice.className='field wide muted';notice.textContent='実績の納車日を保存すると、貸出中・通常管理に自動変更されます。';area.append(notice);}
  field('メモ','メモ',true);
  heading('代車');columns();
  pair(['代車予定日','代車貸出予定日'],['代車開始日','代車貸出日']);
@@ -455,7 +456,18 @@ function save(){
    const f=selected.fields.find(x=>x.col===col);if(f&&!changes.some(x=>x.col===col)&&f.value!==value)changes.push({col,value,original:f.value});
   }
  }
- if(!changes.length){setMessage('変更はありません');return}if(!confirm(changes.length+'項目を保存しますか？'))return;
+ const actualChange=changes.find(f=>f.col==='引渡し'&&f.value);
+ const completesDelivery=Boolean(actualChange&&selected.status==='名義変更済み'&&selected.group==='名変済み・納車待ち');
+ if(completesDelivery){
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  if(actualChange.value>today){setMessage('実績の納車日は今日以前の日付を入力してください。',true);return;}
+  for(const [col,value] of [['管理区分','通常管理'],['区分/ステータス','貸出中']]){
+   const existing=changes.find(x=>x.col===col),f=selected.fields.find(x=>x.col===col);
+   if(existing&&existing.value!==value){setMessage('実績納車日を保存すると貸出中・通常管理になります。ステータスの選択をご確認ください。',true);return;}
+   if(!existing&&f&&f.value!==value)changes.push({col,value,original:f.value});
+  }
+ }
+ if(!changes.length){setMessage('変更はありません');return}if(!confirm(completesDelivery?'実績納車日 '+actualChange.value+' を保存し、貸出中・通常管理に変更しますか？':changes.length+'項目を保存しますか？'))return;
  $('save').disabled=true;setMessage('保存中…');
  api('GF_保存',[{id,changes}],r=>{
   // The server has committed this exact change. Refresh the local row without loading every vehicle again.
