@@ -63,7 +63,7 @@
 <p id="docCount" class="muted">0 / 3 枚</p>
 <button class="save" type="button" id="docOCR" disabled>✨ AIで記録事項を読み取る</button><p id="docMessage" aria-live="polite" class="muted">3枚の写真を選択してください。</p></div><p class="muted">読み取り結果を確認・修正してから登録してください。書類がない場合は手入力も可能です。</p><div class="grid">
 <div class="field"><label>管理区分</label><select id="addGroup"></select></div>
-<div class="field"><label>区分/ステータス</label><select id="addStatus"><option>空車</option><option>納車</option><option>貸出中</option><option>名義変更前</option><option>返却</option><option>12点検</option><option>整備</option><option>板金</option><option>車検</option><option>代車</option><option>代車余剰</option><option>終了</option></select></div>
+<div class="field"><label>区分/ステータス</label><select id="addStatus"><option>空車</option><option>納車</option><option>貸出中</option><option>名義変更前</option><option>名義変更済み</option><option>返却</option><option>12点検</option><option>整備</option><option>板金</option><option>車検</option><option>代車</option><option>代車余剰</option><option>終了</option></select></div>
 <div class="field"><label>管轄</label><input id="addRegion" placeholder="例：大宮481り"></div>
 <div class="field"><label>車番</label><input id="addPlate" placeholder="例：87-84"></div>
 <div class="field"><label>車体番号</label><input id="addVin" placeholder="例：S321V-0309606"></div>
@@ -82,7 +82,7 @@ const START_ROW=0;
 let waitingData={waiting:[],history:[],cars:[]};
 const $=id=>document.getElementById(id);
 const MANAGEMENT_GROUPS = ['通常管理','名変済み・納車待ち','返却予定','板金','12点検','修理','代車','200積','余剰','新規車両','他県NO','他社レンタル','軽冷蔵','トラック&1tバン','一時抹消・廃車','売却','買取完済'];
-const VEHICLE_STATUSES = ['空車','納車','貸出中','名義変更前','返却','12点検','整備','板金','車検','代車','代車余剰','終了'];
+const VEHICLE_STATUSES = ['空車','納車','貸出中','名義変更前','名義変更済み','返却','12点検','整備','板金','車検','代車','代車余剰','終了'];
 function getManagementGroups(){return [...new Set([...MANAGEMENT_GROUPS,...groups,...cars.map(c=>c.group)].map(v=>String(v??'').trim()).filter(Boolean))];}
 function makeSelect(options,f){
  const input=document.createElement('select');
@@ -147,7 +147,7 @@ async function loadData(){
 async function apiCall(action,payload={},operationId=null){
  const token=await auth();
  const res=await fetch(project+'/functions/v1/gf-staff-vehicle-management',{method:'POST',headers:{Authorization:'Bearer '+token,apikey:key,'Content-Type':'application/json'},body:JSON.stringify({action,payload,operation_id:operationId})});
- const d=await res.json().catch(()=>({}));if(!res.ok||!d.ok)throw Error(({CONFLICT:'他のスタッフが変更しました。再読み込みしてください。',SYNC_PENDING:'前の変更が反映待ちです。少し待って再読み込みしてください。',VEHICLE_SYNC_PENDING:'車両の反映待ちです。',VEHICLE_DUPLICATE:'同じ車番または車体番号があります。',DRIVER_ASSIGNED:'割当済みです。',ASSIGNED_VEHICLE:'現在使用者がいるため空車にはできません。',progress_exists:'名変・納車予定があるため割当取消できません。',history_unavailable:'割当履歴がないため安全に取り消せません。',vehicle_unavailable:'空車ではありません。'})[d.error]||'保存できません：'+(d.error||res.status));return d;
+ const d=await res.json().catch(()=>({}));if(!res.ok||!d.ok)throw Error(({CONFLICT:'他のスタッフが変更しました。再読み込みしてください。',SYNC_PENDING:'前の変更が反映待ちです。少し待って再読み込みしてください。',NAME_CHANGE_PAIR:'名義変更済みと名変済み・納車待ちはセットです。変更先のステータスと管理区分を両方選んでください。',USE_PROGRESS_TAB:'名義変更前・中の割当車両は上の進捗タブから名義変更済みに変更してください。',VEHICLE_SYNC_PENDING:'車両の反映待ちです。',VEHICLE_DUPLICATE:'同じ車番または車体番号があります。',DRIVER_ASSIGNED:'割当済みです。',ASSIGNED_VEHICLE:'現在使用者がいるため空車にはできません。',progress_exists:'名変・納車予定があるため割当取消できません。',history_unavailable:'割当履歴がないため安全に取り消せません。',vehicle_unavailable:'空車ではありません。'})[d.error]||'保存できません：'+(d.error||res.status));return d;
 }
 const pendingOps=new Map();
 async function write(action,payload){
@@ -448,6 +448,13 @@ $('viewWaiting').onclick=()=>{if(!leaveDetail())return;hideProgress();selected=n
 function save(){
  if(!selected||$('save').disabled)return;
  const id=selected.id,changes=selected.fields.filter(f=>Object.prototype.hasOwnProperty.call(f,'edit')&&f.edit!==f.value).map(f=>({col:f.col,value:f.edit,original:f.value}));
+ const groupChange=changes.find(f=>f.col==='管理区分'),statusChange=changes.find(f=>f.col==='区分/ステータス');
+ if(groupChange?.value==='名変済み・納車待ち'||statusChange?.value==='名義変更済み'){
+  if((groupChange&&groupChange.value!=='名変済み・納車待ち')||(statusChange&&statusChange.value!=='名義変更済み')){setMessage('名義変更済みと名変済み・納車待ちはセットです。両方の選択を確認してください。',true);return;}
+  for(const [col,value] of [['管理区分','名変済み・納車待ち'],['区分/ステータス','名義変更済み']]){
+   const f=selected.fields.find(x=>x.col===col);if(f&&!changes.some(x=>x.col===col)&&f.value!==value)changes.push({col,value,original:f.value});
+  }
+ }
  if(!changes.length){setMessage('変更はありません');return}if(!confirm(changes.length+'項目を保存しますか？'))return;
  $('save').disabled=true;setMessage('保存中…');
  api('GF_保存',[{id,changes}],r=>{
@@ -582,7 +589,8 @@ function openAddVehicle(){
 }
 $('addVehicleBtn').onclick=()=>{if(docPopup){try{docPopup.focus();}catch(_){}return;}openAddVehicle();};
 $('cancelVehicleBtn').onclick=()=>{if(docPopup){if(!confirm('撮影ウィンドウを閉じますか？'))return;clearDocPopup();refreshDocControls();}if(docLocked&&!confirm('登録結果が未確認です。車両一覧を確認してから再登録してください。この入力を閉じますか？'))return;if(!docLocked&&docFiles.some(Boolean)&&!confirm('選択した書類を破棄しますか？'))return;resetDocs();$('addVehiclePanel').classList.add('hidden');};
-$('addGroup').onchange=()=>{$('addStatus').value=$('addGroup').value==='一時抹消・廃車'?'終了':'空車'};
+$('addGroup').onchange=()=>{$('addStatus').value=$('addGroup').value==='一時抹消・廃車'?'終了':$('addGroup').value==='名変済み・納車待ち'?'名義変更済み':'空車'};
+$('addStatus').onchange=()=>{if($('addStatus').value==='名義変更済み')$('addGroup').value='名変済み・納車待ち';};
 $('submitVehicleBtn').onclick=async()=>{if(docBusy||docPopup)return;
  const data={group:$('addGroup').value,status:$('addStatus').value,region:$('addRegion').value.trim(),plate:$('addPlate').value.trim(),vin:$('addVin').value.trim(),model:$('addModel').value.trim(),color:$('addColor').value.trim(),driver:$('addDriver').value.trim(),notes:$('addNotes').value.trim(),owner:$('addOwner').value.trim(),location:$('addLocation').value.trim(),base:$('addBase').value.trim(),mileage:$('addMileage').value.trim(),expiry:$('addExpiry').value,recordedUser:$('addRecordedUser').value.trim(),recordDate:$('addRecordDate').value};
  if(!data.plate&&!data.vin){$('addVehicleMessage').textContent='車番または車体番号を入力してください。';return}
