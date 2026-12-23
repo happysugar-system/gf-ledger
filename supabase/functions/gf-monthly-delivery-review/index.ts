@@ -75,6 +75,9 @@ async function readMonthly(db:any){
   const d=date(current?(current.delivery_confirmed_date||current.delivery_available_date):c["納車予定日"]);
   if(!d||d<"2026-12-01")continue;
   if((current&&completed.has(current.receipt_id))||(w.length===1&&completed.has(string(w[0]["LINE受付ID"]))))continue;
+  // The vehicle-detail completion is keyed by the real receipt when available,
+  // or a ledger event key for legacy vehicles. An early delivery must not also remain planned.
+  if(c["区分/ステータス"]==="貸出中"&&date(c["引渡し"])&&events.some((e:any)=>e.vehicle_id===vehicleId&&e.driver_id===driverId&&date(e.actual_date)===date(c["引渡し"])))continue;
   // A completed event for this same assignment must never reappear as planned.
   if(events.some((e:any)=>e.vehicle_id===vehicleId&&e.driver_id===driverId&&date(e.actual_date)>=d))continue;
   details.push([d.slice(0,7),"予定",vehicleId,d,driverId,name]);
