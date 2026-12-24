@@ -524,13 +524,16 @@ async function watchSavedOperation(id,operationId,count){
 }
 
 
-let renewalTarget=null,renewalCommit=null,renewalOcrFile=null;
+let renewalTarget=null,renewalCommit=null,renewalOcrDone=false;
+const renewalRoles=['記録事項','車検証','自賠責'];
+const renewalFileRoles=new Map();
+function orderedRenewalFiles(){const files=renewalRoles.map(role=>docFiles.filter(f=>renewalFileRoles.get(f)===role));if(files.some(list=>list.length!==1))throw Error('保存用の書類種別（記録事項・車検証・自賠責）を各1点選択してください。');return files.map(list=>list[0]);}
 let docFiles=[],docUrls=[],docRequestId=null,docBusy=false,docLocked=false,docStream=null,docCameraGeneration=0,docCapturing=false,docPopup=null,docPopupNonce='',docPopupTimer=0;
 function clearDocPopup(){if(docPopupTimer)clearInterval(docPopupTimer);docPopupTimer=0;try{if(docPopup&&!docPopup.closed)docPopup.close();}catch(_){}docPopup=null;docPopupNonce='';}
 function openDocPopup(){
  if(docBusy||docLocked||docCapturing||docFiles.length>=3||docPopup)return;
  const remaining=3-docFiles.length,budget=(renewalTarget?4500000:10000000)-docFiles.reduce((n,f)=>n+f.size,0);
- if(budget<=0){$('docMessage').textContent='画像合計が10MBに達しました。写真を削除してください。';return;}
+ if(budget<=0){$('docMessage').textContent='書類合計が上限に達しました。写真を削除してください。';return;}
  stopDocCamera();docPopupNonce=crypto.randomUUID();const url=new URL('./vehicle-document-camera-popup.html',location.href);url.hash=new URLSearchParams({nonce:docPopupNonce,remaining:String(remaining),budget:String(budget)}).toString();
  try{docPopup=window.open(url.href,'gf-vehicle-doc-'+docPopupNonce,'popup,width=720,height=800,resizable=yes,scrollbars=yes');}catch(_){docPopup=null;}
  if(!docPopup){docPopupNonce='';$('docMessage').textContent='撮影ウィンドウを開けません。ポップアップを許可して再試行するか、写真を選択してください。';$('docNativeBtn').hidden=false;refreshDocControls();return;}
@@ -542,7 +545,7 @@ window.addEventListener('message',e=>{
  if(e.data.type==='GF_VEH_DOC_READY'){docPopup.postMessage({type:'GF_VEH_DOC_READY_ACK',nonce:docPopupNonce},location.origin);return;}
  if(e.data.type!=='GF_VEH_DOC_RESULT'||docBusy||docLocked||$('addVehiclePanel').classList.contains('hidden'))return;
  const blobs=e.data.blobs;
- if(!Array.isArray(blobs)||!blobs.length||blobs.length+docFiles.length>3||blobs.some(b=>!(b instanceof Blob)||!['image/jpeg','image/png','image/webp'].includes(b.type)||b.size<1)||[...docFiles,...blobs].reduce((n,b)=>n+b.size,0)>10000000){docPopup.postMessage({type:'GF_VEH_DOC_ERROR',nonce:docPopupNonce},location.origin);return;}
+ if(!Array.isArray(blobs)||!blobs.length||blobs.length+docFiles.length>3||blobs.some(b=>!(b instanceof Blob)||!['image/jpeg','image/png','image/webp'].includes(b.type)||b.size<1)||[...docFiles,...blobs].reduce((n,b)=>n+b.size,0)>(renewalTarget?4500000:10000000)){docPopup.postMessage({type:'GF_VEH_DOC_ERROR',nonce:docPopupNonce},location.origin);return;}
  const files=blobs.map((b,i)=>new File([b],'車両書類_'+(docFiles.length+i+1)+'.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[b.type]),{type:b.type}));
  docPopup.postMessage({type:'GF_VEH_DOC_RESULT_ACK',nonce:docPopupNonce},location.origin);clearDocPopup();addDocFiles(files);
 });
@@ -554,39 +557,39 @@ async function documentApi(name,body){
 
 function refreshDocControls(){
  const locked=docBusy||docLocked||docCapturing||!!docPopup;
- $('docOCR').disabled=locked||(renewalTarget?docFiles.length<1||renewalOcrFile===docFiles[0]:docFiles.length!==3);
+ $('docOCR').disabled=locked||docFiles.length!==3||(!!renewalTarget&&renewalOcrDone);
  $('docChoose').disabled=locked||docFiles.length>=3;
  $('docPicker').disabled=locked||docFiles.length>=3;
  $('docNativeCamera').disabled=locked||docFiles.length>=3;$('docNativeBtn').disabled=locked||docFiles.length>=3;$('submitVehicleBtn').disabled=docBusy||docCapturing||!!docPopup;
  $('docStartCamera').disabled=locked||docFiles.length>=3||!!docStream;
  $('docTakePhoto').disabled=locked||!docStream||docFiles.length>=3;
- $('docThumbnails').querySelectorAll('button').forEach(b=>b.disabled=locked);
+ $('docThumbnails').querySelectorAll('button,select').forEach(b=>b.disabled=locked);
 }
 function renderDocFiles(){
  const box=$('docThumbnails');box.replaceChildren();
  for(let i=0;i<docFiles.length;i++){
   const item=document.createElement('div');item.style.cssText='border:1px solid #cbd5e1;border-radius:8px;background:white;padding:6px;min-width:0';
-  const img=document.createElement(docFiles[i].type==='application/pdf'?'a':'img');if(img.tagName==='A'){img.href=docUrls[i];img.target='_blank';img.rel='noopener';img.textContent='PDFを確認';}else{img.src=docUrls[i];img.alt='書類写真 '+(i+1);}img.style.cssText='width:100%;height:112px;object-fit:contain;display:block';if(renewalTarget){const title=document.createElement('strong');title.textContent=['記録事項','車検証','自賠責'][i];item.append(title);}
+  const img=document.createElement(docFiles[i].type==='application/pdf'?'a':'img');if(img.tagName==='A'){img.href=docUrls[i];img.target='_blank';img.rel='noopener';img.textContent='PDFを確認';}else{img.src=docUrls[i];img.alt='書類写真 '+(i+1);}img.style.cssText='width:100%;height:112px;object-fit:contain;display:block';if(renewalTarget){const title=document.createElement('strong');title.textContent='書類 '+(i+1);item.append(title);if(img.tagName==='IMG'){const link=document.createElement('a');link.href=docUrls[i];link.target='_blank';link.rel='noopener';link.textContent='拡大して確認';link.style.cssText='display:block;font-size:12px';item.append(link);}}
   const button=document.createElement('button');button.type='button';button.className='chip';button.textContent='削除 ×';button.style.cssText='display:block;margin:4px auto;font-size:12px;padding:4px 8px';
-  button.onclick=()=>{if(docBusy||docLocked||docCapturing||docPopup)return;URL.revokeObjectURL(docUrls[i]);docUrls.splice(i,1);docFiles.splice(i,1);docRequestId=null;if(renewalTarget&&i===0){for(const [k,id] of Object.entries(renewalFields))$(id).value=k==='車検満了日'?toISODate(renewalTarget[k]):str(renewalTarget[k]);$('addVin').value='';$('addRecordedUser').value='';$('addRecordDate').value='';renewalOcrFile=null;}renderDocFiles();$('docMessage').textContent='写真を追加してください。';};
-  item.append(img,button);box.append(item);
+  button.onclick=()=>{if(docBusy||docLocked||docCapturing||docPopup)return;renewalFileRoles.delete(docFiles[i]);URL.revokeObjectURL(docUrls[i]);docUrls.splice(i,1);docFiles.splice(i,1);docRequestId=null;if(renewalTarget){for(const [k,id] of Object.entries(renewalFields))$(id).value=k==='車検満了日'?toISODate(renewalTarget[k]):str(renewalTarget[k]);$('addVin').value='';$('addRecordedUser').value='';$('addRecordDate').value='';renewalOcrDone=false;}renderDocFiles();$('docMessage').textContent='写真を追加してください。';};
+  item.append(img);if(renewalTarget){const file=docFiles[i],select=document.createElement('select');select.setAttribute('aria-label','書類 '+(i+1)+' の保存用種別');select.style.cssText='width:100%;min-width:0;padding:6px 2px;font-size:13px;margin:4px 0';for(const role of ['',...renewalRoles]){const option=document.createElement('option');option.value=role;option.textContent=role||'種別を選択';select.append(option);}select.value=renewalFileRoles.get(file)||'';select.onchange=()=>{if(docBusy||docLocked||docCapturing||docPopup)return;if(select.value)renewalFileRoles.set(file,select.value);else renewalFileRoles.delete(file);};item.append(select);}item.append(button);box.append(item);
  }
  $('docCount').textContent=docFiles.length+' / 3 枚';refreshDocControls();
 }
 function setDocBusy(x){docBusy=x;$('addVehicleBtn').disabled=x;$('submitVehicleBtn').disabled=x;$('cancelVehicleBtn').disabled=x;if(x)stopDocCamera();refreshDocControls();}
 function stopDocCamera(){clearDocPopup();docCameraGeneration++;if(docStream){docStream.getTracks().forEach(t=>t.stop());docStream=null;}$('docVideo').srcObject=null;$('docCameraPanel').hidden=true;refreshDocControls();}
-function resetDocs(){stopDocCamera();docLocked=false;docRequestId=null;renewalOcrFile=null;renewalCommit=null;docUrls.forEach(u=>URL.revokeObjectURL(u));docUrls=[];docFiles=[];$('docPicker').value='';$('docNativeCamera').value='';$('docMessage').textContent='3枚の写真を選択してください。';setDocBusy(false);renderDocFiles();}
+function resetDocs(){stopDocCamera();docLocked=false;docRequestId=null;renewalOcrDone=false;renewalFileRoles.clear();renewalCommit=null;docUrls.forEach(u=>URL.revokeObjectURL(u));docUrls=[];docFiles=[];$('docPicker').value='';$('docNativeCamera').value='';$('docMessage').textContent='3枚の写真を選択してください。';setDocBusy(false);renderDocFiles();}
 function addDocFiles(incoming){
  if(docBusy||docLocked||docPopup||!incoming.length)return;
  if(incoming.length+docFiles.length>3){$('docMessage').textContent='書類は3枚までです。不要な写真を削除してください。';return;}
- if(incoming.some(f=>!(renewalTarget?['image/jpeg','image/png','image/webp','application/pdf']:['image/jpeg','image/png','image/webp']).includes(f.type)||!f.size||f.size>10000000)){ $('docMessage').textContent='JPEG・PNG・WebPの画像を選択してください。';return;}
+ if(incoming.some(f=>!(renewalTarget?['image/jpeg','image/png','image/webp','application/pdf']:['image/jpeg','image/png','image/webp']).includes(f.type)||!f.size||f.size>10000000)){ $('docMessage').textContent=renewalTarget?'JPEG・PNG・WebPの画像またはPDFを選択してください。':'JPEG・PNG・WebPの画像を選択してください。';return;}
  if([...docFiles,...incoming].reduce((n,f)=>n+f.size,0)>(renewalTarget?4500000:10000000)){$('docMessage').textContent=renewalTarget?'書類合計は4.5MB以内にしてください。':'3枚の画像合計は10MB以内にしてください。';return;}
  for(const f of incoming){docFiles.push(f);docUrls.push(URL.createObjectURL(f));}
  docRequestId=null;if(docFiles.length===3)stopDocCamera();renderDocFiles();
  $('docMessage').textContent=docFiles.length===3?'3枚選択済み。AIで記録事項を読み取れます。':'あと'+(3-docFiles.length)+'枚追加してください。';
 }
 $('docNativeBtn').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3)$('docNativeCamera').click();};
-$('docChoose').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3){if(renewalTarget)$('docMessage').textContent=['記録事項','車検証','自賠責'][docFiles.length]+'を選択してください。';$('docPicker').click();}};
+$('docChoose').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3){$('docPicker').click();}};
 for(const id of ['docPicker','docNativeCamera'])$(id).addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);e.target.value='';addDocFiles(incoming);});
 $('docStartCamera').onclick=async()=>{
  if(docBusy||docLocked||docFiles.length>=3||docStream||docPopup)return;
@@ -642,8 +645,8 @@ const renewalVisible=['addRegion','addPlate','addOwner','addExpiry','addLocation
 function setRenewalMode(target){
  renewalTarget=target;const on=!!target;
  $('docModeTitle').textContent=on?'車両書類の更新（'+target.VehicleID+'）':'＋ 新しい車両を登録';
- $('docModeInstructions').textContent=on?'記録事項 → 車検証 → 自賠責 の順に撮影・選択してください。PDFも選択できます。AIに送るのは記録事項だけです。':'記録事項・自賠責・車検証の3枚を順不同で撮影・選択してください。AIは記録事項を判別し、その内容だけを読み取ります。';
- $('docChoose').textContent=on?'写真・PDFを選択':'写真をまとめて選択';$('docPicker').accept='image/jpeg,image/png,image/webp'+(on?',application/pdf':'');$('docPicker').multiple=!on;
+ $('docModeInstructions').textContent=on?'記録事項・自賠責・車検証の3枚を順不同で撮影・選択してください。PDFも選択できます。AIは記録事項を判別し、その内容だけを読み取ります。保存時は各書類の種別を確認してください。':'記録事項・自賠責・車検証の3枚を順不同で撮影・選択してください。AIは記録事項を判別し、その内容だけを読み取ります。';
+ $('docChoose').textContent=on?'写真・PDFをまとめて選択':'写真をまとめて選択';$('docPicker').accept='image/jpeg,image/png,image/webp'+(on?',application/pdf':'');$('docPicker').multiple=true;
  $('submitVehicleBtn').textContent=on?'変更内容を確認して保存':'重複確認して登録';
  $('addVehiclePanel').querySelectorAll('.grid .field').forEach(el=>{const input=el.querySelector('input,select,textarea');el.hidden=on&&!renewalVisible.includes(input?.id);});
  $('addVin').placeholder=on?'新しい記録事項の車体番号を入力':'例：S321V-0309606';
@@ -665,7 +668,7 @@ function openRenewal(id){
  for(const [k,input] of Object.entries(renewalFields))$(input).value=k==='車検満了日'?toISODate(v[k]):str(v[k]);
  $('addVin').value='';$('addDriver').value=str(v['現在使用者']);
  $('addVehicleMessage').textContent='台帳の車体番号：'+str(v['車体番号'])+'。記録事項に記載された車体番号を照合します。';
- $('docMessage').textContent='最初に記録事項を撮影・選択してください。';
+ $('docMessage').textContent='3枚の書類を順不同で撮影・選択してください。';
  refreshDocControls();
 }
 async function blobPayload(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(Error('書類を読み込めません'));r.onload=()=>resolve({'MIMEタイプ':file.type,Base64:String(r.result).split(',')[1]});r.readAsDataURL(file);});}
@@ -681,16 +684,16 @@ async function renewalImage(file){
  return file;
 }
 async function runRenewalOcr(){
- if(docBusy||docLocked||!docFiles[0]||renewalOcrFile===docFiles[0])return;
- if(!confirm('1枚目の記録事項だけをAIで読み取ります。よろしいですか？'))return;
- setDocBusy(true);$('docMessage').textContent='記録事項を読み取り中…';
- try{const file=docFiles[0],d=await documentApi('gf-vehicle-document-ocr',{images:[await blobPayload(await renewalImage(file))]}),f=d.result;if(f?.['成功']!==true||!f['車体番号'])throw Error('記録事項を読み取れませんでした。手入力も可能です。');
+ if(docBusy||docLocked||docFiles.length!==3||renewalOcrDone)return;
+ setDocBusy(true);$('docMessage').textContent='3枚の中から記録事項を判別して読み取り中…';
+ try{const images=await Promise.all(docFiles.map(async file=>blobPayload(await renewalImage(file))));const d=await documentApi('gf-vehicle-document-ocr',{images}),f=d.result;if(f?.['成功']!==true||!f['車体番号'])throw Error('記録事項を読み取れませんでした。手入力も可能です。');
   for(const [k,id] of Object.entries({...renewalFields,'車体番号':'addVin','使用者氏名':'addRecordedUser','記録年月日':'addRecordDate'}))if(typeof f[k]==='string'&&f[k].trim())$(id).value=f[k].trim();
-  renewalOcrFile=file;$('docMessage').textContent='読み取り完了。台帳との変更内容を確認してください。';
+  renewalOcrDone=true;$('docMessage').textContent='読み取り完了。台帳との変更内容と、保存用の書類種別を確認してください。';
  }catch(e){$('docMessage').textContent=e.message;}finally{setDocBusy(false);}
 }
 async function submitRenewal(){
  const v=renewalTarget;if(!v||docFiles.length!==3){$('addVehicleMessage').textContent='新しい書類3点を選択してください。';return;}
+ let ordered;try{ordered=orderedRenewalFiles();}catch(e){$('addVehicleMessage').textContent=e.message;return;}
  const nv=s=>str(s).normalize('NFKC').toUpperCase().replace(/[\s‐‑–—ー－-]/g,'');
  const vin=$('addVin').value.trim();if(!nv(vin)||nv(vin)!==nv(v['車体番号'])){$('addVehicleMessage').textContent='車体番号が一致しません。別の車両への登録を防ぐため保存できません。';return;}
  const changes={},expected={};for(const [k,id] of Object.entries(renewalFields)){const val=$(id).value.trim(),old=str(v[k]);if(val&&val!==(k==='車検満了日'?toISODate(old):old)){changes[k]=val;expected[k]=old;}}
@@ -698,7 +701,7 @@ async function submitRenewal(){
  if(!renewalCommit&&!confirm('車両 '+v.VehicleID+' / '+str(v['車番'])+'\n'+summary+'\n現在使用者・VehicleIDは維持します。書類3点を更新しますか？'))return;
  setDocBusy(true);$('addVehicleMessage').textContent='保存中…';
  try{
-  if(!renewalCommit){const files=await Promise.all(docFiles.map(async f=>blobPayload(f.type==='image/webp'?await renewalImage(f):f)));if(files.reduce((n,f)=>n+f.Base64.length,0)>6100000)throw Error('書類のサイズが大きすぎます。4.5MB以内にしてください。');
+  if(!renewalCommit){const files=await Promise.all(ordered.map(async f=>blobPayload(f.type==='image/webp'?await renewalImage(f):f)));if(files.reduce((n,f)=>n+f.Base64.length,0)>6100000)throw Error('書類のサイズが大きすぎます。4.5MB以内にしてください。');
    docRequestId=docRequestId||crypto.randomUUID();renewalCommit={files,payload:{vehicle_id:v.VehicleID,expected_driver_id:str(v.DriverID),verified_vin:vin,changes,expected}};docLocked=true;}
   await documentApi('gf-vehicle-document-stage',{purpose:'renewal',request_id:docRequestId,images:renewalCommit.files});
   await apiCall('document_renewal',renewalCommit.payload,docRequestId);
