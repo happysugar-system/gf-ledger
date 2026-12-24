@@ -568,7 +568,7 @@ function renderDocFiles(){
   const item=document.createElement('div');item.style.cssText='border:1px solid #cbd5e1;border-radius:8px;background:white;padding:6px;min-width:0';
   const img=document.createElement(docFiles[i].type==='application/pdf'?'a':'img');if(img.tagName==='A'){img.href=docUrls[i];img.target='_blank';img.rel='noopener';img.textContent='PDFを確認';}else{img.src=docUrls[i];img.alt='書類写真 '+(i+1);}img.style.cssText='width:100%;height:112px;object-fit:contain;display:block';if(renewalTarget){const title=document.createElement('strong');title.textContent=['記録事項','車検証','自賠責'][i];item.append(title);}
   const button=document.createElement('button');button.type='button';button.className='chip';button.textContent='削除 ×';button.style.cssText='display:block;margin:4px auto;font-size:12px;padding:4px 8px';
-  button.onclick=()=>{if(docBusy||docLocked||docCapturing||docPopup)return;URL.revokeObjectURL(docUrls[i]);docUrls.splice(i,1);docFiles.splice(i,1);docRequestId=null;renewalOcrFile=null;renderDocFiles();$('docMessage').textContent='写真を追加してください。';};
+  button.onclick=()=>{if(docBusy||docLocked||docCapturing||docPopup)return;URL.revokeObjectURL(docUrls[i]);docUrls.splice(i,1);docFiles.splice(i,1);docRequestId=null;if(renewalTarget&&i===0){for(const [k,id] of Object.entries(renewalFields))$(id).value=k==='車検満了日'?toISODate(renewalTarget[k]):str(renewalTarget[k]);$('addVin').value='';$('addRecordedUser').value='';$('addRecordDate').value='';renewalOcrFile=null;}renderDocFiles();$('docMessage').textContent='写真を追加してください。';};
   item.append(img,button);box.append(item);
  }
  $('docCount').textContent=docFiles.length+' / 3 枚';refreshDocControls();
@@ -586,7 +586,7 @@ function addDocFiles(incoming){
  $('docMessage').textContent=docFiles.length===3?'3枚選択済み。AIで記録事項を読み取れます。':'あと'+(3-docFiles.length)+'枚追加してください。';
 }
 $('docNativeBtn').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3)$('docNativeCamera').click();};
-$('docChoose').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3)$('docPicker').click();};
+$('docChoose').onclick=()=>{if(!docBusy&&!docLocked&&docFiles.length<3){if(renewalTarget)$('docMessage').textContent=['記録事項','車検証','自賠責'][docFiles.length]+'を選択してください。';$('docPicker').click();}};
 for(const id of ['docPicker','docNativeCamera'])$(id).addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);e.target.value='';addDocFiles(incoming);});
 $('docStartCamera').onclick=async()=>{
  if(docBusy||docLocked||docFiles.length>=3||docStream||docPopup)return;
