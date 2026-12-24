@@ -113,7 +113,7 @@ begin
   update public.gf_driver_master_assignment_writeback a set status='synced',synced_at=now(),last_error=null where a.driver_id=(select driver_id from public.gf_mobile_driver_vehicle_requests where request_id=o.request_id) and a.vehicle_id=o.vehicle_id;
  end if;
  update public.gf_monthly_delivery_events set sync_status='synced',synced_at=now(),sync_error=null where sync_operation_id=p_operation and sync_status='pending';
- update public.gf_staff_vehicle_operations set status=case when action='create' or (action='edit' and delta ? '車番' and coalesce(request_payload->>'document_renewal','')<>'true') then 'sheet_done' else 'done' end,last_error=null,lease_until=null,updated_at=now() where operation_id=p_operation;return true;
+ update public.gf_staff_vehicle_operations set status=case when action='create' or (action='edit' and delta ? '車番' and not exists(select 1 from public.gf_vehicle_document_jobs j where j.request_id=o.operation_id::text and j.actor_id=o.actor_id and j.vehicle_id=o.vehicle_id and j.purpose='renewal')) then 'sheet_done' else 'done' end,last_error=null,lease_until=null,updated_at=now() where operation_id=p_operation;return true;
 end;$function$
 ;
 CREATE OR REPLACE FUNCTION public.gf_vehicle_document_claim()
