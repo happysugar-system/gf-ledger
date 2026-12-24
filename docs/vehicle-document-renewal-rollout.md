@@ -22,3 +22,9 @@
 3. Supabase migration/Edge 3関数を段階的に反映。先に新受信を準備、互換性を確認。既存のcron・新規書類処理は停止しない。現行バージョンをバックアップ。
 4. ダミー資料でスマホ/PCの連続撮影・PDF選択・OCR（1ファイルだけ）、アップロード、Driveの旧書類保持、最新リンク、台帳・マイページの車番/車検満了日、エラー時再試行を通し確認。実車は変更しない。PDF.jsのCDNとPDF結合の動作も確認。
 5. 既存の車両登録/割当/取消/名変進捗/納車/返却/免許証更新を回帰検証し、検証結果が良好な場合のみmainへマージして本番表示を確認。
+
+## 2026-12-24 production rollout
+- GAS deployment 225 on existing deployment ID; previous 224 retained. Project history diff: only GF_スタッフ車両Drive保存.gs.
+- Supabase migration vehicle_document_renewal_gated applied with the rollback test in tests/vehicle-document-renewal-rollback.sql. Synthetic vehicle, driver, allowlist, operation, document job all absent after test. VIN mismatch, plate change while retaining IDs, retry, finish state passed. RPC service_role only.
+- Edge functions worker v11, stage v23, management v3 active. Authenticated read-only probe returned HTTP 200, existing_documents=true, renewal=true, sheets=true. No OCR, actual file transfer or real vehicle modification performed. No paid test environment.
+- Before merge: verify GitHub diff; after merge verify published asset and existing operation queue. First real document registration remains an operational end-to-end check.
