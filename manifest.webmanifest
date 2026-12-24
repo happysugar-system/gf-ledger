@@ -1,6 +1,6 @@
 {
-  "name": "GOLD FIRST",
-  "short_name": "GOLD FIRST",
+  "name": "GOLDFIRST",
+  "short_name": "GOLDFIRST",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

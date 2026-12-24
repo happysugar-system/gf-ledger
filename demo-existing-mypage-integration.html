@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GOLD FIRST｜ドライバーマイページ</title>
+<title>GOLDFIRST｜ドライバーマイページ</title>
 
 <style>
 :root{
@@ -133,7 +133,7 @@ button:disabled{opacity:.5}
 
 <body>
 <header>
-  GOLD FIRST <small>｜ドライバーマイページ</small>
+  GOLDFIRST <small>｜ドライバーマイページ</small>
 </header>
 
 <main>
@@ -177,7 +177,7 @@ button:disabled{opacity:.5}
 
   <p class="muted" id="pendingText">
     メール認証が完了しました。
-    現在、GOLD FIRSTで登録情報を確認しています。
+    現在、GOLDFIRSTで登録情報を確認しています。
   </p>
 
   <div id="identityFields" class="hidden">
@@ -302,8 +302,8 @@ button:disabled{opacity:.5}
 </section>
 
 <p class="notice">
-  GOLD FIRST ドライバーマイページ<br>
-  申込情報はGOLD FIRSTで確認・更新された内容を表示します。
+  GOLDFIRST ドライバーマイページ<br>
+  申込情報はGOLDFIRSTで確認・更新された内容を表示します。
 </p>
 
 </main>
@@ -422,14 +422,14 @@ async function showRegistrationState(userId, currentCheck){
     showPending(
       '初回登録のご案内',
       'メール認証が完了しました。初回登録を申請してください。' +
-      '申請後、GOLD FIRSTが本人確認を行います。',
+      '申請後、GOLDFIRSTが本人確認を行います。',
       true
     );
   }else if(data.status === 'pending'){
     showPending(
       '管理者確認待ち',
       '初回登録申請を受け付けています。' +
-      'GOLD FIRSTでの本人確認・登録が完了するまでお待ちください。'
+      'GOLDFIRSTでの本人確認・登録が完了するまでお待ちください。'
     );
     if(data.full_name && data.phone_number){
       // 申請済みの人を入力フォームに戻さない。
@@ -446,14 +446,14 @@ async function showRegistrationState(userId, currentCheck){
   }else if(data.status === 'rejected'){
     showPending(
       '登録内容の確認が必要です',
-      '登録申請についてGOLD FIRSTへのお問い合わせが必要です。' +
+      '登録申請についてGOLDFIRSTへのお問い合わせが必要です。' +
       '申請者ご自身では再申請できません。'
     );
   }else{
     showPending(
       'DriverIDの連携待ち',
       '登録申請は承認済みですが、マイページの利用設定がまだ完了していません。' +
-      'GOLD FIRSTにお問い合わせください。'
+      'GOLDFIRSTにお問い合わせください。'
     );
   }
 }
@@ -534,7 +534,7 @@ async function saveIdentity(){
     // 保存済みの画面を明確に表示して、連続送信を防ぐ。
     showPending(
       '本人確認情報を保存しました',
-      '申請を受け付けました。GOLD FIRSTの管理者が本人確認を行います。' +
+      '申請を受け付けました。GOLDFIRSTの管理者が本人確認を行います。' +
       '確認が終わるまではマイページの情報は表示されません。'
     );
     $('registrationMessage').textContent = '保存完了。これ以上の操作は必要ありません。';
