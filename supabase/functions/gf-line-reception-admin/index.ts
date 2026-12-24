@@ -330,7 +330,7 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
- if(!["db_document_again","db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","sync_members_from_sheet","replacement_list","replacement_transition","replacement_loan_save"].includes(input?.action))return respond(400,{error:"invalid_action"});
+ if(!["db_document_again","db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","shift_staff_add","sync_members_from_sheet","replacement_list","replacement_transition","replacement_loan_save"].includes(input?.action))return respond(400,{error:"invalid_action"});
  if(["replacement_list","replacement_transition","replacement_loan_save"].includes(input.action)){
   if(!["owner","staff"].includes(access.role))return respond(403,{error:"not_authorized"});
   const fields="request_id,driver_id,applicant_name,phone_number,desired_start,planned_period,lease_use,repair_plan,memo,created_at,booking_status,confirmed_at,returned_at,loan_start_date,loan_return_due_date,loan_contract_status,loan_contract_sent_at,loan_updated_at";
@@ -413,7 +413,7 @@ Deno.serve(async req=>{
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)||seen.has(e))return respond(409,{error:"invalid_or_duplicate_sheet_email"});
     seen.add(e);
     if(clean(row[3])!=="GOLD FIRST")continue;
-    const role=clean(row[1])==="最高管理者"?"owner":clean(row[1]).startsWith("スタッフ")?"staff":null;
+    const role=clean(row[1])==="最高管理者"?"owner":(clean(row[1]).startsWith("スタッフ")||clean(row[1])==="一般スタッフ")?"staff":null;
     if(!role)return respond(409,{error:"invalid_sheet_role"});
     const status=clean(row[2]);if(!["有効","停止","登録候補"].includes(status))return respond(409,{error:"invalid_sheet_status"});
     items.push({email:e,role,enabled:status==="有効"||status==="登録候補",staff_name:clean(row[5])});
@@ -461,7 +461,7 @@ Deno.serve(async req=>{
   const {error}=await db.from("gf_reception_access").upsert({email:target,role,enabled,staff_name:staffName},{onConflict:"email"});
   return error?respond(503,{error:"member_saved_sheet_only_retry_sync"}):respond(200,{成功:true});
  }
- if(input.action==="shift_staff_list"||input.action==="shift_staff_save"){
+ if(input.action==="shift_staff_list"||input.action==="shift_staff_save"||input.action==="shift_staff_add"){
   if(access.role!=="owner")return respond(403,{error:"owner_only"});
   const shiftId="1R7tY4M33m6ebZdewb_0RKcaZQLvSa2fhxpE-kSRTihg";
   const sheetName="'スタッフマスター'";
@@ -477,6 +477,52 @@ Deno.serve(async req=>{
    if(expected.some((v,i)=>clean(values[0]?.[i])!==v))return respond(409,{error:"shift_headers_changed"});
    const staff=values.slice(1).map((row,i)=>({row:i+2,name:clean(row[0]),color:clean(row[1]),registered_at:clean(row[2]),memo:clean(row[3]),hourly_wage:clean(row[4])})).filter(x=>x.name||x.color||x.registered_at||x.memo||x.hourly_wage);
    if(input.action==="shift_staff_list")return respond(200,{staff});
+   if(input.action==="shift_staff_add"){
+    const name=clean(input.name),color=clean(input.color),wage=clean(input.hourly_wage);
+    if(!name||name.length>100||color.length>100||wage.length>30||wage&&!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(wage))return respond(400,{error:"invalid_shift_staff"});
+    const normalize=(v:string)=>v.normalize("NFKC").trim().replace(/\s+/g," ");
+    const key=normalize(name);
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key)));
+    const staffId="GF-ST-NEW-"+Array.from(digest).slice(0,16).map(n=>n.toString(16).padStart(2,"0")).join("");
+    const {data:existing,error:lookupErr}=await db.from("gf_attendance_staff").select("staff_id,display_name,active,calendar_color,source_data,updated_at");
+    if(lookupErr)return respond(503,{error:"staff_lookup_failed"});
+    const match=(existing||[]).filter(s=>normalize(s.display_name)===key);
+    const previous=match.length===1&&match[0].staff_id===staffId&&!match[0].active&&["retry","writing"].includes(match[0].source_data?.registration_state)?match[0]:null;
+    if(match.length&&!previous)return respond(409,{error:"duplicate_staff_name"});
+    const {data:aliases,error:aliasLookupError}=await db.from("gf_attendance_staff_aliases").select("alias,staff_id");
+    if(aliasLookupError)return respond(503,{error:"staff_alias_lookup_failed"});
+    if((aliases||[]).some(a=>normalize(a.alias)===key&&a.staff_id!==staffId))return respond(409,{error:"duplicate_staff_name"});
+    const sheetMatches=staff.filter(s=>normalize(s.name)===key);
+    if(sheetMatches.length>1||sheetMatches.length&&!previous)return respond(409,{error:"duplicate_staff_name"});
+    if(previous&&(previous.calendar_color!==(color||null)||String(previous.source_data?.hourly_wage??"")!==wage))return respond(409,{error:"pending_staff_values_changed"});
+    if(previous?.source_data?.registration_state==="writing"&&Date.now()-Date.parse(previous.updated_at)<120000)return respond(409,{error:"staff_registration_in_progress"});
+    const now=new Date().toISOString();
+    const source={legacy_name:name,hourly_wage:wage,registration_state:"writing"};
+    const reservation=previous?db.from("gf_attendance_staff").update({source_data:source,updated_at:now}).eq("staff_id",staffId).eq("active",false).eq("updated_at",previous.updated_at).select("staff_id").maybeSingle():db.from("gf_attendance_staff").insert({staff_id:staffId,display_name:name,calendar_color:color||null,active:false,source_data:source,updated_at:now}).select("staff_id").maybeSingle();
+    const {data:reserved,error:reserveError}=await reservation;
+    if(reserveError||!reserved)return respond(409,{error:"staff_registration_in_progress"});
+    try{
+     let row=sheetMatches[0]?.row;
+     if(sheetMatches.length&&(sheetMatches[0].color!==color||sheetMatches[0].hourly_wage.replace(/,/g,"")!==wage))throw Error("staff_sheet_values_changed");
+     if(!row){
+      const stamp=new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(new Date());
+      const append=await fetch(base+encodeURIComponent(sheetName+"!A:E")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({values:[[name,color,stamp,"アプリから登録",wage?Number(wage):""]]})});
+      if(!append.ok)throw Error("staff_sheet_write_failed");
+      const appended=await append.json(),range=String(appended.updates?.updatedRange||"");
+      const m=range.match(/!A(\d+):E\d+$/);if(!m||Number(m[1])<2)throw Error("staff_sheet_row_unverified");
+      row=Number(m[1]);
+     }
+     const {error:aliasError}=await db.from("gf_attendance_staff_aliases").insert({alias:name,staff_id:staffId});
+     if(aliasError){const {data:alias,error:checkAlias}=await db.from("gf_attendance_staff_aliases").select("staff_id").eq("alias",name).maybeSingle();if(checkAlias||alias?.staff_id!==staffId)throw Error("staff_alias_write_failed");}
+     const {data:activated,error:activationError}=await db.from("gf_attendance_staff").update({active:true,source_data:{legacy_name:name,source_row:row,hourly_wage:wage,registration_state:"complete"},updated_at:new Date().toISOString()}).eq("staff_id",staffId).eq("updated_at",now).eq("active",false).select("staff_id").maybeSingle();
+     if(activationError||!activated)throw Error("staff_activation_failed");
+     return respond(200,{success:true,row,staff_id:staffId});
+    }catch(e){
+     await db.from("gf_attendance_staff").update({source_data:{...source,registration_state:"retry"},updated_at:new Date().toISOString()}).eq("staff_id",staffId).eq("updated_at",now).eq("active",false);
+     return respond(503,{error:"staff_add_retry_same_values"});
+    }
+   }
+
    const row=Number(input.row),oldName=clean(input.old_name),oldColor=clean(input.old_color),oldWage=clean(input.old_wage);
    const name=clean(input.name),color=clean(input.color),wage=clean(input.hourly_wage);
    if(!Number.isInteger(row)||row<2||row>10000||name.length>100||!name||color.length>100||wage.length>30||wage&&!/^(?:0|[1-9]\\d{0,8})(?:\.\\d{1,2})?$/.test(wage))return respond(400,{error:"invalid_shift_staff"});
