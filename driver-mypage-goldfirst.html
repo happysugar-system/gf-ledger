@@ -199,6 +199,92 @@ async function init(){
  const active=vehicles.filter(v=>['貸出中','代車'].includes(String(v['区分/ステータス']||'').trim()));
  return {application:!!result.application,vehicles:active.length>0,active};
 }
+ // Direct, authenticated pilot camera. No photo is sent before explicit confirmation.
+ const pilotDocCall=async(action,extra={})=>{
+   const token=liff.getIDToken();if(!token)throw Error('LINE認証が必要です');
+   const response=await fetch('https://tgxrnrqxafytyqfwwsag.supabase.co/functions/v1/gf-line-driver-vehicles-stage',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action,line_id_token:token,...extra}),signal:AbortSignal.timeout(85000)});
+   const data=await response.json();if(!response.ok)throw Error(data.error||'再提出できませんでした');return data;
+ };
+ // Convert JPEGs into a self-contained PDF without an external library.
+ function pilotCameraPDF(images){
+   let pdf='%PDF-1.4\n', offsets=[0];
+   function obj(id,body){offsets[id]=pdf.length;pdf+=id+' 0 obj\n'+body+'\nendobj\n';}
+   obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+   obj(2,'<< /Type /Pages /Count '+images.length+' /Kids ['+images.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');
+   images.forEach((im,i)=>{
+     const page=3+i*3,img=page+1,stream=page+2;
+     const width=im.w,height=im.h,scale=Math.min(540/width,360/height),w=(width*scale).toFixed(2),h=(height*scale).toFixed(2);
+     obj(page,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 420] /Resources << /XObject << /Photo '+img+' 0 R >> >> /Contents '+stream+' 0 R >>');
+     const raw=atob(im.url.split(',')[1]);
+     obj(img,'<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+raw.length+' >>\nstream\n'+raw+'\nendstream');
+     const draw='q '+w+' 0 0 '+h+' '+((595-Number(w))/2).toFixed(2)+' '+((420-Number(h))/2).toFixed(2)+' cm /Photo Do Q';
+     obj(stream,'<< /Length '+draw.length+' >>\nstream\n'+draw+'\nendstream');
+   });
+   const start=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n';
+   return btoa(pdf);
+ }
+ let pilotCameraOpen=false;
+ async function openPilotCamera(){
+   if(pilotCameraOpen)return;pilotCameraOpen=true;
+   const modal=document.createElement('div');modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','免許証の再提出');
+   modal.style.cssText='position:fixed;inset:0;z-index:99999;overflow:auto;background:#f5f1e7;padding:16px;color:#251f16';
+   const card=document.createElement('div');card.style.cssText='max-width:540px;margin:0 auto;padding:16px;background:white;border:1px solid #d8c79b;border-radius:18px';
+   const el=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n;};
+   const button=(txt,fn)=>{const n=el('button',txt);n.type='button';n.onclick=fn;n.style.cssText='width:100%;margin:8px 0;padding:14px;border:1px solid #b99342;background:#d6ad55;color:#20180c;font-weight:700;border-radius:12px';return n;};
+   let stream=null,closed=false,busy=false,request=null,side=0;const photos=[null,null];
+   const stop=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;};
+   const close=()=>{if(busy)return;closed=true;stop();photos.fill(null);preview.removeAttribute('src');modal.remove();pilotCameraOpen=false;window.removeEventListener('pagehide',stop);};
+   const back=button('‹ マイページに戻る',close);
+   const title=el('h2','免許証の再提出');
+   const reason=el('p','再提出依頼を確認しています…');
+   const instruction=el('h3','表面を撮影してください');
+   const viewport=el('div');viewport.style.cssText='position:relative;aspect-ratio:1.586;background:#181818;border-radius:12px;overflow:hidden';
+   const video=el('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.style.cssText='width:100%;height:100%;object-fit:cover';
+   const guide=el('div');guide.style.cssText='position:absolute;inset:5%;border:3px solid #f3cf74;border-radius:10px;pointer-events:none;box-shadow:0 0 0 999px #0003';
+   const preview=el('img');preview.alt='撮影した画像';preview.style.cssText='width:100%;height:100%;object-fit:contain;position:absolute;inset:0;background:#171717';preview.hidden=true;
+   viewport.append(video,guide,preview);
+   const status=el('p','');status.setAttribute('role','status');
+   const camera=button('カメラを起動',async()=>{
+     if(busy||closed)return;camera.disabled=true;stop();try{if(!navigator.mediaDevices?.getUserMedia)throw Error();const newStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1000}},audio:false});if(closed){newStream.getTracks().forEach(t=>t.stop());return;}stream=newStream;video.srcObject=stream;await video.play();status.textContent='枠の中にカードを合わせてください。';capture.disabled=false;camera.hidden=true;}catch{stop();status.textContent='カメラを起動できませんでした。カメラへのアクセスを許可してから、もう一度お試しください。';capture.disabled=true;camera.hidden=false;}finally{camera.disabled=false;}
+   });
+   function setImage(source,sw,sh,crop){
+     const canvas=el('canvas');let sx=0,sy=0,w=sw,h=sh;
+     if(crop){const ratio=1.586;if(w/h>ratio){w=h*ratio;sx=(sw-w)/2;}else{h=w/ratio;sy=(sh-h)/2;}sx+=w*.05;sy+=h*.05;w*=.9;h*=.9;}
+     const scale=Math.min(1,1100/Math.max(w,h));canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+     canvas.getContext('2d').drawImage(source,sx,sy,w,h,0,0,canvas.width,canvas.height);
+     const url=canvas.toDataURL('image/jpeg',.82);photos[side]={url,w:canvas.width,h:canvas.height};preview.src=url;preview.hidden=false;guide.hidden=true;status.textContent='文字がはっきり写っているか確認してください。';next.hidden=false;retake.hidden=false;
+     capture.hidden=true;camera.hidden=true;stop();
+   }
+   const capture=button('撮影する',()=>{if(video.videoWidth&&video.videoHeight)setImage(video,video.videoWidth,video.videoHeight,true);});capture.disabled=true;
+   const reset=()=>{photos[side]=null;preview.hidden=true;preview.removeAttribute('src');guide.hidden=false;capture.hidden=false;capture.disabled=true;camera.hidden=false;next.hidden=true;retake.hidden=true;status.textContent='';};
+   const retake=button('撮り直す',()=>{reset();void camera.onclick();});retake.hidden=true;
+   const next=button('裏面を撮影する',async()=>{
+     if(side===0){side=1;instruction.textContent='裏面を撮影してください';next.textContent='再提出する';reset();void camera.onclick();return;}
+     if(!request||photos.some(x=>!x)||busy)return;
+     if(!confirm('撮影した表面・裏面の画像を提出します。よろしいですか？'))return;
+     busy=true;next.disabled=true;retake.disabled=true;back.disabled=true;showLoading('再提出しています');
+     try{const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,request_version:request.updated_at,camera_test:true,pdf_base64:pilotCameraPDF(photos),license_front:photos[0].url,license_back:photos[1].url});if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');hideLoading();busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();}
+     catch(e){hideLoading();status.textContent=e.message||'再提出できませんでした';busy=false;next.disabled=false;retake.disabled=false;back.disabled=false;}
+   });next.hidden=true;
+   const loading=el('div');loading.hidden=true;loading.setAttribute('role','alertdialog');loading.setAttribute('aria-modal','true');loading.setAttribute('aria-labelledby','gfCameraLoadingTitle');
+   loading.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(30,25,17,.6);display:flex;align-items:center;justify-content:center;padding:24px;touch-action:none';
+   const loadingCard=el('div');loadingCard.style.cssText='box-sizing:border-box;width:100%;max-width:340px;text-align:center;background:#fffdf8;border:1px solid #d6ad55;border-radius:20px;padding:26px 20px;box-shadow:0 12px 40px #0004';
+   const spinner=el('div');spinner.setAttribute('aria-hidden','true');spinner.style.cssText='width:48px;height:48px;margin:0 auto 18px;border-radius:50%;border:5px solid #eee0bc;border-top-color:#b58a39;animation:gfCameraSpin .85s linear infinite;box-sizing:border-box';
+   const css=el('style','@keyframes gfCameraSpin{to{transform:rotate(360deg)}}');
+   const loadingTitle=el('h3','読み込み中');loadingTitle.id='gfCameraLoadingTitle';loadingTitle.style.margin='0 0 10px';
+   const loadingText=el('p','画面を変えずに、そのままお待ちください。');loadingText.style.cssText='margin:0;line-height:1.6';
+   loadingCard.append(spinner,loadingTitle,loadingText);loading.append(css,loadingCard);
+   const showLoading=text=>{loadingTitle.textContent=text;loading.hidden=false;card.setAttribute('aria-busy','true');card.inert=true;};
+   const hideLoading=()=>{loading.hidden=true;card.removeAttribute('aria-busy');card.inert=false;};
+   card.append(back,title,reason,instruction,viewport,status,camera,capture,retake,next);modal.append(card,loading);document.body.append(modal);window.addEventListener('pagehide',stop);
+   busy=true;camera.disabled=true;back.disabled=true;showLoading('読み込み中');
+   try{const d=await pilotDocCall('document_requests_read');if(closed)return;
+     if(d.test_only!==true||d.camera_test_enabled!==true||d.document_upload_enabled!==true)throw Error('撮影による再提出は準備中です');
+     request=(d.document_requests||[]).find(x=>x.document_type==='driver_license'&&x.status==='requested');
+     if(!request)throw Error('現在の再提出依頼はありません。');
+     reason.textContent=request.reason?'再提出理由：'+request.reason:'免許証を撮影してください。';camera.disabled=false;
+   }catch(e){reason.textContent=e.message;instruction.hidden=true;viewport.hidden=true;capture.hidden=true;camera.hidden=true;}finally{hideLoading();busy=false;back.disabled=false;}
+ }
  let noticeRequest=0;
  async function refreshDriverNotices(){
   const request=++noticeRequest;
@@ -219,13 +305,14 @@ async function init(){
    if(contract==='送信済み'||['契約完了','契約締結済み','契約締結済'].includes(contract)){const item=document.createElement('div');item.style.fontWeight='700';item.textContent=contract==='送信済み'?'車両の契約書を送信しました。メールをご確認ください。':'車両のご契約が完了しました。';personal.append(item);}
    const labels={driver_license:'免許証',residence_certificate:'住民票'};
    const pending=requests.filter(key=>Object.hasOwn(labels,key)).map(key=>labels[key]);
-   if(pending.length){const item=document.createElement('div');item.textContent=pending.join('・')+'の再提出をお願いします。';personal.append(item);}
+   const cameraPilot=application?.receipt_id==='GF-20261223054721-2478CF32E877'&&requests.includes('driver_license');
+   if(pending.length){const item=document.createElement('div');item.textContent=pending.join('・')+'の再提出をお願いします。';personal.append(item);if(cameraPilot){const btn=document.createElement('button');btn.type='button';btn.textContent='免許証を再提出する';btn.onclick=()=>void openPilotCamera();personal.append(btn);}}
    const actual=application?.vehicle_progress?.stage_dates?.['納車完了'];
    const date=actual?null:application?.vehicle_progress?.delivery_confirmed_date||application?.vehicle_progress?.delivery_available_date;
    if(typeof actual==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(actual)){const item=document.createElement('div');item.textContent='納車完了日：'+actual.replace(/-/g,'/');personal.append(item);}
    const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
    if(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today){const item=document.createElement('div');item.textContent=(application.vehicle_progress.delivery_confirmed_date?'納車確定日：':'納車予定日：')+date.replace(/-/g,'/');personal.append(item);}
-   if(personal.children.length){const link=document.createElement('button');link.type='button';link.textContent='申込状況を確認する';link.onclick=()=>document.getElementById('lineDriverProgressOpen').click();personal.append(link);}
+   if(personal.children.length&&(!cameraPilot||requests.includes('residence_certificate')||actual||date||contract==='送信済み'||['契約完了','契約締結済み','契約締結済'].includes(contract))){const link=document.createElement('button');link.type='button';link.textContent='申込状況を確認する';link.onclick=()=>document.getElementById('lineDriverProgressOpen').click();personal.append(link);}
    const menus=driverMenuState(result);
    document.getElementById('lineDriverProgressOpen').hidden=false;
    document.getElementById('lineDriverVehiclesOpen').hidden=false;
