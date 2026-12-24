@@ -260,7 +260,7 @@ async function init(){
    const next=button('裏面を撮影する',async()=>{
      if(side===0){side=1;instruction.textContent='裏面を撮影してください';next.textContent='再提出する';reset();void camera.onclick();return;}
      if(!request||photos.some(x=>!x)||busy)return;
-     if(!confirm('撮影した表面・裏面の画像を提出します。個人情報のないダミーカードであることをご確認ください。'))return;
+     if(!confirm('撮影した表面・裏面の画像を提出します。よろしいですか？'))return;
      busy=true;next.disabled=true;retake.disabled=true;back.disabled=true;showLoading('再提出しています');
      try{const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,request_version:request.updated_at,camera_test:true,pdf_base64:pilotCameraPDF(photos),license_front:photos[0].url,license_back:photos[1].url});if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');hideLoading();busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();}
      catch(e){hideLoading();status.textContent=e.message||'再提出できませんでした';busy=false;next.disabled=false;retake.disabled=false;back.disabled=false;}
