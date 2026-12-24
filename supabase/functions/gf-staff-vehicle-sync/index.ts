@@ -1,3 +1,4 @@
+import {PDFDocument} from "npm:pdf-lib@1.17.1";
 import {createClient} from "npm:@supabase/supabase-js@2.57.0";
 function b64url(input:Uint8Array|string){const bytes=typeof input==="string"?new TextEncoder().encode(input):input;let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
 function normSheetValue(field:string,value:unknown){let v=String(value??"").normalize("NFKC").trim();if(field==="電話番号"||field==="緊急連絡先電話番号")v=v.replace(/[^0-9]/g,"");if(field.endsWith("メールアドレス"))v=v.toLowerCase();return v;}
@@ -105,7 +106,7 @@ async function driveJobs(db:any,req:Request){
 
 
 async function vehicleDocuments(db:any,req:Request){
- const {data:queued,error:qe}=await db.from("gf_staff_vehicle_operations").select("operation_id,vehicle_id").eq("action","create").eq("status","done").not("request_payload->>document_request_id","is",null).limit(1000);
+ const {data:queued,error:qe}=await db.from("gf_staff_vehicle_operations").select("operation_id,vehicle_id").in("action",["create","edit"]).eq("status","done").not("request_payload->>document_request_id","is",null).limit(1000);
  if(qe)throw Error("DOCUMENT_LOOKUP");
  if(!queued?.length)return {documents:0};
  const {data:ready,error:re}=await db.from("gf_vehicle_document_jobs").select("request_id").in("request_id",queued.map((x:any)=>x.operation_id)).in("status",["pending","processing"]).limit(1);
@@ -116,16 +117,23 @@ async function vehicleDocuments(db:any,req:Request){
  const bucket=db.storage.from("gf-vehicle-document-staging");let result:any=null,err:string|null=null;
  try{
   if(!Array.isArray(j.images)||j.images.length!==3)throw Error("DOCUMENT_COUNT");
-  const files=[];let total=0;
+  const renewal=j.purpose==="renewal",doc=renewal?await PDFDocument.create():null;const files=[];let total=0;
   for(const im of j.images){
-   if(!String(im.path).startsWith(j.actor_id+"/"+j.request_id+"/")||!/^\d+-[a-f0-9]{64}$/.test(im.path.split("/").pop())||!["image/jpeg","image/png","image/webp"].includes(im.mime))throw Error("DOCUMENT_PATH");
+   if(!String(im.path).startsWith(j.actor_id+"/"+j.request_id+"/")||!/^\d+-[a-f0-9]{64}$/.test(im.path.split("/").pop())||!(renewal?["image/jpeg","image/png","application/pdf"]:["image/jpeg","image/png","image/webp"]).includes(im.mime))throw Error("DOCUMENT_PATH");
    const {data:blob,error:be}=await bucket.download(im.path);if(be||!blob)throw Error("DOCUMENT_DOWNLOAD");
    const bytes=new Uint8Array(await blob.arrayBuffer());total+=bytes.length;
-   if(total>10000000||bytes.length!==im.size||hex(await crypto.subtle.digest("SHA-256",bytes))!==im.hash)throw Error("DOCUMENT_INTEGRITY");
+   if(total>(renewal?4500000:10000000)||bytes.length!==im.size||hex(await crypto.subtle.digest("SHA-256",bytes))!==im.hash)throw Error("DOCUMENT_INTEGRITY");
    let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
    files.push({mime:im.mime,hash:im.hash,size:im.size,base64:btoa(binary)});
+   if(doc){if(im.mime==="application/pdf"){const source=await PDFDocument.load(bytes);if(source.getPageCount()<1||source.getPageCount()>20)throw Error("PDF_PAGE_LIMIT");const pages=await doc.copyPages(source,source.getPageIndices());for(const page of pages)doc.addPage(page);}else{const picture=im.mime==="image/png"?await doc.embedPng(bytes):await doc.embedJpg(bytes);const page=doc.addPage([595.28,841.89]);const dim=picture.scaleToFit(565,811);page.drawImage(picture,{x:(595.28-dim.width)/2,y:(841.89-dim.height)/2,width:dim.width,height:dim.height});}}
   }
-  result=await callGas({action:"documents",request_id:j.request_id,vehicle_id:j.vehicle_id,files},key);
+  if(renewal&&doc){
+   const health=await callGas({action:"documents_renewal_health"},key);if(health.bookId!==BOOK)throw Error("DOCUMENT_BOOK");
+   const pdf=await doc.save();if(total+pdf.length>10000000)throw Error("DOCUMENT_SIZE");
+   let binary="";for(let i=0;i<pdf.length;i+=8192)binary+=String.fromCharCode(...pdf.subarray(i,i+8192));
+   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(j.created_at));
+   result=await callGas({action:"documents_renewal",request_id:j.request_id,vehicle_id:j.vehicle_id,document_date:date,vin:j.verified_vin,files,pdf:{mime:"application/pdf",hash:hex(await crypto.subtle.digest("SHA-256",pdf)),size:pdf.length,base64:btoa(binary)}},key);
+  }else result=await callGas({action:"documents",request_id:j.request_id,vehicle_id:j.vehicle_id,files},key);
   if(result.request_id!==j.request_id||result.vehicle_id!==j.vehicle_id||result.image_count!==3||!/^https:\/\/drive\.google\.com\//.test(result.pdf_url)||!/^https:\/\/drive\.google\.com\//.test(result.folder_url))throw Error("DOCUMENT_VERIFY");
  }catch(e){err=String(e.message||"DOCUMENT_FAILED").slice(0,180)}
  const {data:ack,error:ae}=await db.rpc("gf_vehicle_document_finish",{p_request_id:j.request_id,p_lease_token:j.lease_token,p_pdf_url:err?null:result.pdf_url,p_folder_url:err?null:result.folder_url,p_error:err});if(ae||!ack)throw Error("DOCUMENT_ACK");
