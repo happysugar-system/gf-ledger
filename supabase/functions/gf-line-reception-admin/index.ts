@@ -314,6 +314,104 @@ async function receptionFallbackList(db:any){
  }catch(e){console.error("gf_reception_fallback_failed",e instanceof Error?e.message:"unknown");return respond(503,{error:"supabase_reception_list_unavailable"});}
 }
 
+const CAL_SHARE_KEYS=["スタッフシフト","代車","名変","整備・点検","納車","車検","車検満了"];
+const calShareValidEmail=(v:string)=>v.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const calShareValidCalendar=(v:string)=>/^[a-zA-Z0-9._-]{1,180}@group\.calendar\.google\.com$/.test(v);
+async function calendarGoogleToken(){
+ const raw=Deno.env.get("GF_GOOGLE_SERVICE_ACCOUNT_JSON");
+ if(!raw)throw Error("sheets_adapter_not_configured");
+ const sa=JSON.parse(raw);
+ if(!sa.client_email||!sa.private_key)throw Error("sheets_adapter_not_configured");
+ const pem=sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
+ const key=await crypto.subtle.importKey("pkcs8",Uint8Array.from(atob(pem),c=>c.charCodeAt(0)),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+ const now=Math.floor(Date.now()/1000);
+ const header=enc(JSON.stringify({alg:"RS256",typ:"JWT"}));
+ const payload=enc(JSON.stringify({iss:sa.client_email,scope:"https://www.googleapis.com/auth/calendar.acls https://www.googleapis.com/auth/calendar.readonly",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3500}));
+ const input=header+"."+payload;
+ const signature=bytes(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(input))));
+ const res=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:input+"."+signature})});
+ if(!res.ok)throw Error("google_auth_failed");
+ const data=await res.json();return data.access_token as string;
+}
+
+const calShareUrlFor=(id:string)=>"https://www.googleapis.com/calendar/v3/calendars/"+encodeURIComponent(id);
+const calShareRequest=(token:string,url:string,method="GET",body?:unknown)=>fetch(url,{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});
+async function calShareVerifyManager(token:string,id:string,serviceEmail:string){
+ const r=await calShareRequest(token,calShareUrlFor(id)+"/acl/"+encodeURIComponent("user:"+serviceEmail));
+ if(!r.ok)throw Error("calendar_manager_access_required");
+ const acl=await r.json();
+ if(acl.role!=="owner"||acl.scope?.type!=="user"||String(acl.scope?.value||"").toLowerCase()!==serviceEmail)throw Error("calendar_manager_access_required");
+ const c=await calShareRequest(token,calShareUrlFor(id));
+ if(!c.ok)throw Error("calendar_info_unavailable");
+ const meta=await c.json();
+ if(!meta.summary||String(meta.id)!==id)throw Error("calendar_info_unavailable");
+ return String(meta.summary);
+}
+async function calShareOne(token:string,id:string,target:string,role:string){
+ const collection=calShareUrlFor(id)+"/acl",rule=collection+"/"+encodeURIComponent("user:"+target);
+ const get=await calShareRequest(token,rule);let existing:any=null;
+ if(get.ok){existing=await get.json();if(existing.scope?.type!=="user"||String(existing.scope?.value||"").toLowerCase()!==target)throw Error("calendar_acl_mismatch");}
+ else if(get.status!==404)throw Error("calendar_acl_read_failed");
+ if(existing){
+  if(existing.role==="owner"||existing.role==="writer"||existing.role===role||(role==="reader"&&existing.role==="writerWithoutPrivateAccess"))return {outcome:"already_shared",role:existing.role};
+  const update=await calShareRequest(token,rule+"?sendNotifications=true","PATCH",{role});
+  if(!update.ok)throw Error("calendar_acl_update_failed");
+  const result=await update.json();if(result.role!==role)throw Error("calendar_acl_verify_failed");
+  return {outcome:"updated",role};
+ }
+ const insert=await calShareRequest(token,collection+"?sendNotifications=true","POST",{role,scope:{type:"user",value:target}});
+ if(insert.status===409){const existingAgain=await calShareRequest(token,rule);if(existingAgain.ok){const again=await existingAgain.json();if(again.role===role||again.role==="owner"||again.role==="writer"||(role==="reader"&&again.role==="writerWithoutPrivateAccess"))return {outcome:"already_shared",role:again.role};}throw Error("calendar_acl_changed_retry");}
+ if(!insert.ok)throw Error("calendar_acl_insert_failed");
+ const result=await insert.json();if(result.role!==role||result.scope?.type!=="user"||String(result.scope?.value||"").toLowerCase()!==target)throw Error("calendar_acl_verify_failed");
+ return {outcome:"shared",role};
+}
+
+async function handleCalendarSharing(b:any,db:any,actor:string){
+ const raw=Deno.env.get("GF_GOOGLE_SERVICE_ACCOUNT_JSON");let serviceEmail="";
+ try{serviceEmail=clean(JSON.parse(raw||"{}").client_email).toLowerCase()}catch{}
+ if(!calShareValidEmail(serviceEmail))return respond(503,{error:"calendar_service_not_configured"});
+ try{
+  if(b.action==="calendar_list"){
+   const {data,error}=await db.from("gf_staff_calendar_share_config").select("calendar_key,calendar_id,calendar_name");
+   if(error)throw Error("calendar_config_unavailable");
+   return respond(200,{service_email:serviceEmail,calendars:CAL_SHARE_KEYS.map(k=>({key:k,config:(data||[]).find(r=>r.calendar_key===k)||null}))});
+  }
+  if(b.action==="calendar_configure"){
+   const calendarKey=clean(b.calendar_key),id=clean(b.calendar_id);
+   if(!CAL_SHARE_KEYS.includes(calendarKey)||!calShareValidCalendar(id))return respond(400,{error:"invalid_calendar"});
+   const token=await calendarGoogleToken(),name=await calShareVerifyManager(token,id,serviceEmail);
+   if(b.confirm_name!==name)return respond(200,{calendar_key:calendarKey,calendar_id:id,calendar_name:name,confirmation_required:true});
+   const {error}=await db.from("gf_staff_calendar_share_config").upsert({calendar_key:calendarKey,calendar_id:id,calendar_name:name,configured_by:actor,updated_at:new Date().toISOString()},{onConflict:"calendar_key"});
+   if(error)throw Error("calendar_config_conflict");
+   return respond(200,{configured:true,calendar_name:name});
+  }
+  if(b.action==="calendar_share"){
+   const target=clean(b.email).toLowerCase(),role=clean(b.role),chosen=Array.isArray(b.calendar_keys)?[...new Set(b.calendar_keys.map(clean))]:[];
+   if(!calShareValidEmail(target)||target===serviceEmail||!["reader","writer"].includes(role)||!chosen.length||chosen.some(k=>!CAL_SHARE_KEYS.includes(k))||b.confirm!==true)return respond(400,{error:"invalid_calendar_sharing"});
+   const {data:member,error:memberErr}=await db.from("gf_reception_access").select("enabled").eq("email",target).maybeSingle();
+   if(memberErr)throw Error("staff_lookup_failed");
+   if(!member?.enabled)return respond(409,{error:"staff_not_enabled"});
+   const {data:configs,error:configErr}=await db.from("gf_staff_calendar_share_config").select("calendar_key,calendar_id,calendar_name").in("calendar_key",chosen);
+   if(configErr)throw Error("calendar_config_unavailable");
+   if(configs?.length!==chosen.length)return respond(409,{error:"calendar_not_configured"});
+   const token=await calendarGoogleToken(),results=[];
+   for(const cfg of configs){
+    let outcome="failed",detail="",effectiveRole="";
+    try{
+     if(!calShareValidCalendar(cfg.calendar_id))throw Error("invalid_calendar");
+     const currentName=await calShareVerifyManager(token,cfg.calendar_id,serviceEmail);
+     if(currentName!==cfg.calendar_name)throw Error("calendar_name_changed_reconfigure");
+     const result=await calShareOne(token,cfg.calendar_id,target,role);outcome=result.outcome;effectiveRole=result.role;
+    }catch(e){detail=e instanceof Error?e.message:"calendar_share_failed";}
+    const {error:auditError}=await db.from("gf_staff_calendar_share_audit").insert({actor_email:actor,target_email:target,calendar_key:cfg.calendar_key,requested_role:role,outcome:outcome+(detail?":"+detail:"")});
+    results.push({key:cfg.calendar_key,outcome,effective_role:effectiveRole,error:detail,audit_recorded:!auditError});
+   }
+   return respond(200,{results});
+  }
+  return respond(400,{error:"invalid_action"});
+ }catch(e){return respond(503,{error:e instanceof Error?e.message:"calendar_operation_failed"});}
+}
+
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});
  if(req.method!=="POST")return respond(405,{error:"method_not_allowed"});
@@ -330,6 +428,8 @@ Deno.serve(async req=>{
  if(accessErr)return respond(503,{error:"authorization_unavailable"});
  if(!access?.enabled){console.warn("gf_reception_access_denied","not_authorized");return respond(403,{error:"not_authorized"});}
  let input;try{input=await req.json()}catch{return respond(400,{error:"invalid_json"})}
+ if(["calendar_list","calendar_configure","calendar_share"].includes(input?.action)){if(access.role!=="owner"||!user.email_confirmed_at)return respond(403,{error:"owner_only"});return handleCalendarSharing(input,db,email);}
+
  if(!["db_document_again","db_document_review_list","db_approve_document","db_request_document","document_review_list","document_review_request","document_review_approve","document_review_again","loan_options","list","detail","db_save_checks","db_save_contract","db_receive_postal","save_checks","save_contract","save","members","set_member","provision","shift_staff_list","shift_staff_save","shift_staff_add","sync_members_from_sheet","replacement_list","replacement_transition","replacement_loan_save"].includes(input?.action))return respond(400,{error:"invalid_action"});
  if(["replacement_list","replacement_transition","replacement_loan_save"].includes(input.action)){
   if(!["owner","staff"].includes(access.role))return respond(403,{error:"not_authorized"});
