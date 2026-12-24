@@ -436,7 +436,7 @@ function gfRenderOriginalDocs(raw,ready,files=[],postalOverride=false,pending=fa
  const l=document.getElementById('gfLicensePreview'),p=document.getElementById('gfResidencePreview'),host=document.getElementById('gfOriginalDocs');l.replaceChildren();p.replaceChildren();host.replaceChildren();
  const postal=postalOverride||raw['住民票提出方法']==='郵送'||/郵送/.test(String(raw['住民票PDF']||''));const entries=Object.fromEntries(files.map(f=>[f.type,f]));
  const front=gfPreviewFile(l,entries.license_front,'表面'),back=gfPreviewFile(l,entries.license_back,'裏面');
- if(!front||!back)gfPreviewFile(l,entries.license_pdf||gfDriveId(raw['免許証PDF']),'免許証PDF（表・裏）',true);
+ if(!front||!back){const note=document.createElement('p');note.className='muted';const missing=!front&&!back?'表面・裏面':!front?'表面':'裏面';note.textContent=pending?'免許証の'+missing+'の写真を反映中…':ready?'免許証の'+missing+'の写真が見つかりません。書類フォルダをご確認ください。':'免許証の写真を読み込み中…';l.append(note);}
  if(postal)p.textContent='原本郵送';else gfPreviewFile(p,entries.residence_pdf||gfDriveId(raw['住民票PDF']),'住民票PDF',true);
  if(!l.childNodes.length)l.textContent=pending?'提出書類を反映中…':ready?'表示できる書類がありません。':'書類を読み込み中…';
  if(!p.childNodes.length)p.textContent=pending?'提出書類を反映中…':ready?'表示できる書類がありません。':'書類を読み込み中…';
@@ -449,7 +449,7 @@ async function gfLoadDocPreviews(r,attempt=0){
  try{
   const result=await receptionGateway.request('reception_document_previews',{receipt_id:r.受付ID});if(selectedReception!==r||run!==gfPreviewRun)return;
   const files=Array.isArray(result.files)?result.files:[];gfRenderOriginalDocs(r.raw||{},true,files,result.postal===true,result.pending===true);
-  if(result.pending===true||!files.length){retry();if(attempt<10)setTimeout(()=>{if(selectedReception===r&&run===gfPreviewRun)gfLoadDocPreviews(r,attempt+1);},12000);}
+  if(result.pending===true||!files.some(f=>f.type==='license_front')||!files.some(f=>f.type==='license_back')||(!result.postal&&!files.some(f=>f.type==='residence_pdf'))){retry();if(attempt<10)setTimeout(()=>{if(selectedReception===r&&run===gfPreviewRun)gfLoadDocPreviews(r,attempt+1);},12000);}
  }catch(e){if(selectedReception===r&&run===gfPreviewRun){const host=document.getElementById('gfOriginalDocs');const note=document.createElement('p');note.className='muted';note.textContent='書類の取得に失敗しました。再読み込みまたは書類フォルダをご利用ください。';host.append(note);retry();if(attempt<2)setTimeout(()=>{if(selectedReception===r&&run===gfPreviewRun)gfLoadDocPreviews(r,attempt+1);},12000);}}
 }
 function gfReviewClear(){document.getElementById('gfLicenseActions').replaceChildren();document.getElementById('gfResidenceActions').replaceChildren();}
