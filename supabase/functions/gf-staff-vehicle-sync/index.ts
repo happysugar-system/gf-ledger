@@ -149,6 +149,7 @@ Deno.serve(async req=>{
  try{
  const token=await googleSheetsAccessToken();const body=await req.json();
  if(body.action==="health"){const d=await sheetsRequest(token,BOOK,"?fields=spreadsheetId");return Response.json({ok:d.spreadsheetId===BOOK});}
+ if(body.action==="renewal_health"){const key=req.headers.get("x-gf-vehicle-signing-key")||"";if(!/^[0-9a-f]{64}$/.test(key))throw Error("DRIVE_SIGNING_CONFIG");const [a,b]=await Promise.all([callGas({action:"documents_health"},key),callGas({action:"documents_renewal_health"},key)]);const d=await sheetsRequest(token,BOOK,"?fields=spreadsheetId");return Response.json({ok:a.bookId===BOOK&&b.bookId===BOOK&&d.spreadsheetId===BOOK,existing_documents:a.bookId===BOOK,renewal:b.bookId===BOOK,sheets:d.spreadsheetId===BOOK});}
  if(body.action==="drive_health"){const key=req.headers.get("x-gf-vehicle-signing-key")||"";if(!/^[0-9a-f]{64}$/.test(key))throw Error("DRIVE_SIGNING_CONFIG");const h=await callGas({action:"health"},key);return Response.json({ok:h.bookId===BOOK});}
  const {data,error}=await db.rpc("gf_staff_vehicle_claim");if(error)throw Error("CLAIM_FAILED");const j=data?.[0];if(!j){const drive=await driveJobs(db,req);return Response.json({ok:true,processed:0,...drive,...(drive.drive===1?{documents:0}:await vehicleDocuments(db,req))});}
  let err=null;try{await apply(token,j)}catch(e){err=String(e.message||"SYNC_ERROR").slice(0,180)}
