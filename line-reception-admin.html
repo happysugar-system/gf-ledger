@@ -387,7 +387,7 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
      const active=(result.requests||[]).find(x=>x.document_type===type&&['requested','submitted','approving'].includes(x.status));
      const status=document.createElement('p');status.textContent=active?(active.status==='requested'?'再提出依頼中':active.status==='approving'?'承認処理中・保存結果の確認待ち':'再提出済み・確認待ち')+'：'+active.reason:'再提出依頼なし';block.append(status);
      const postal=type==='residence_certificate'&&/郵送/.test(String(rawContract['住民票PDF']||'')+' '+String(rawContract['書類状態']||''));
-     if(!postal&&active?.status==='submitted'&&/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{10,200}\/view$/.test(active.review_file_url||'')){
+     if(!postal&&active?.status==='submitted'&&(/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{10,200}\/view$/.test(active.review_file_url||'')||(type==='driver_license'&&/^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z0-9_-]{10,200}$/.test(active.review_file_url||'')))){
       const link=document.createElement('a');link.href=active.review_file_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='再提出された'+label+'を確認';block.append(link);
       const approve=document.createElement('button');approve.type='button';approve.textContent='確認OK・承認する';approve.disabled=result.approval_enabled!==true||contractStatus==='契約完了';
       const again=document.createElement('button');again.type='button';again.textContent='もう一度再提出を依頼する';
@@ -442,7 +442,7 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
      status.textContent=postal?'郵送・提出方法未確認：アップロード依頼はできません。':active?({requested:'再提出依頼中',submitted:'再提出済み・確認待ち',approving:'承認処理中・保存結果の確認待ち'}[active.status]+'：'+active.reason):'再提出依頼なし';
      item.append(status);
      const base={receipt_id:r.受付ID,expected_version:reviewVersion,expected_contract:contractStatus};
-     if(!postal&&active?.status==='submitted'&&uuid.test(active.id||'')&&uuid.test(active.attempt_id||'')&&/^[A-Za-z0-9_-]{10,200}$/.test(active.drive_file_id||'')&&active.review_file_url==='https://drive.google.com/file/d/'+active.drive_file_id+'/view'){
+     if(!postal&&active?.status==='submitted'&&uuid.test(active.id||'')&&uuid.test(active.attempt_id||'')&&/^[A-Za-z0-9_-]{10,200}$/.test(active.drive_file_id||'')&&(active.review_file_url==='https://drive.google.com/file/d/'+active.drive_file_id+'/view'||(type==='driver_license'&&/^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z0-9_-]{10,200}$/.test(active.review_file_url||'')))){
       const link=document.createElement('a');link.href=active.review_file_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='再提出された'+label+'を確認';item.append(link);
       const approve=document.createElement('button');approve.type='button';approve.textContent='確認OK・承認する';approve.disabled=!versionReady||result.approval_enabled!==true||rawContract[check]!=='未確認'||!active.request_version;
       approve.onclick=async()=>{
