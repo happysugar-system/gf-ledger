@@ -48,6 +48,7 @@ Deno.serve(async req=>{
  }
  if(body.action==="status"){const {data,error}=await db.from("gf_staff_vehicle_operations").select("operation_id,status,last_error,vehicle_id").eq("operation_id",body.operation_id).eq("actor_id",identity.user.id).maybeSingle();return error||!data?reply(404,{error:"NOT_FOUND"}):reply(200,{ok:true,...data});}
  if(!["create","edit","assign","undo","cancel","revive","progress"].includes(body.action)||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.operation_id||"")||!body.payload||typeof body.payload!=="object"||Array.isArray(body.payload))return reply(400,{error:"INVALID_REQUEST"});
+ if(body.payload?.document_renewal!==undefined)return reply(400,{error:"INVALID_REQUEST"});
  const {data,error}=await db.rpc("gf_staff_vehicle_apply",{p_operation:body.operation_id,p_actor:identity.user.id,p_action:body.action,p_payload:body.payload});
  if(error){const code=String(error.message||"");return reply(409,{error:/^[A-Za-z_]{2,50}$/.test(code)?code:"SAVE_FAILED"});}
  return reply(200,data);
