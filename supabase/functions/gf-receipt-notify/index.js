@@ -17,6 +17,9 @@ async function official(){
 function message(j){
   if(j.channel==="line"){
     const event=String(j.event_type).split(":")[0];
+    if(event==="document.requested"){
+      return "書類の再提出をお願いいたします。\nマイページを開き、再提出のご案内をご確認ください。";
+    }
     if(event==="replacement.submitted"){
       const prefix=j.payload?.test===true?"【動作確認テスト】\n":"";
       return prefix+"代車手配のお申し込みを受け付けました。\n担当者が内容を確認し、順次ご案内いたします。\nこの時点では代車の予約は確定していません。\n\n受付番号："+j.receipt+"\n\nお申し込み履歴はマイページからご確認いただけます。";
@@ -48,7 +51,7 @@ function buildPayload(j){
   const line=j.channel==='line';
 
   const body=message(j);
-  const heading=j.event_type==="vehicle.accepted"?subject:j.event_type==="replacement.submitted"?"【GOLDFIRST】代車依頼のお申し込み受付":j.event_type==="replacement.confirmed"?"【GOLDFIRST】代車予約確定":j.event_type==="replacement.returned"?"【GOLDFIRST】代車返却完了":j.event_type==="replacement.contract_sent"?"【GOLDFIRST】代車契約書送信のお知らせ":"【GOLDFIRST】状況更新のお知らせ";
+  const heading=String(j.event_type).startsWith("document.requested:")?"【GOLDFIRST】書類再提出のお願い":j.event_type==="vehicle.accepted"?subject:j.event_type==="replacement.submitted"?"【GOLDFIRST】代車依頼のお申し込み受付":j.event_type==="replacement.confirmed"?"【GOLDFIRST】代車予約確定":j.event_type==="replacement.returned"?"【GOLDFIRST】代車返却完了":j.event_type==="replacement.contract_sent"?"【GOLDFIRST】代車契約書送信のお知らせ":"【GOLDFIRST】状況更新のお知らせ";
   return line ? {to:j.destination,messages:[{type:"flex",altText:heading,contents:{
     type:"bubble",body:{type:"box",layout:"vertical",spacing:"md",contents:[
       {type:"text",text:heading,wrap:true,weight:"bold"},
@@ -56,19 +59,69 @@ function buildPayload(j){
       {type:"button",style:"primary",action:{type:"uri",uri:mypage,label:"マイページを開く"}}
     ]}}}]} : {from,to:[j.destination],subject,text:body+"\n\nマイページ\n"+mypage};
 }
+async function verifiedDriverLink(j){
+  const p=j.payload||{},secret=env("SUPABASE_SERVICE_ROLE_KEY");
+  if(!p.driver_id||!secret)return false;
+  async function rows(params){
+    const r=await api(env("SUPABASE_URL")+"/rest/v1/gf_line_auth_role_links?"+new URLSearchParams(params),{headers:{apikey:secret,Authorization:"Bearer "+secret}});
+    if(!r.ok)throw Error("DRIVER_LINK_RECHECK_"+r.status);
+    return r.json();
+  }
+  const [byDriver,byLine]=await Promise.all([
+    rows({select:"line_user_id",role_type:"eq.driver",subject_id:"eq."+p.driver_id,status:"eq.active",limit:"2"}),
+    rows({select:"subject_id",role_type:"eq.driver",line_user_id:"eq."+j.destination,status:"eq.active",limit:"2"})
+  ]);
+  return byDriver.length===1&&byLine.length===1&&byDriver[0].line_user_id===j.destination&&byLine[0].subject_id===p.driver_id;
+}
+async function documentRecipientStillValid(j){
+  const p=j.payload||{},secret=env("SUPABASE_SERVICE_ROLE_KEY");
+  if(j.channel!=="line"||!p.request_id||!p.request_version||!p.driver_id||!secret)return false;
+  async function rows(table,params){
+    const q=new URLSearchParams(params);
+    const r=await api(env("SUPABASE_URL")+"/rest/v1/"+table+"?"+q,{
+      headers:{apikey:secret,Authorization:"Bearer "+secret}
+    });
+    if(!r.ok)throw Error("DOCUMENT_RECHECK_"+r.status);
+    return r.json();
+  }
+  const review=await rows("gf_driver_document_review_requests",{
+    select:"id",id:"eq."+p.request_id,receipt_id:"eq."+j.receipt,driver_id:"eq."+p.driver_id,status:"eq.requested",updated_at:"eq."+p.request_version,limit:"2"
+  });
+  if(review.length!==1)return false;
+  const [byDriver,byLine]=await Promise.all([
+    rows("gf_line_auth_role_links",{select:"line_user_id",role_type:"eq.driver",subject_id:"eq."+p.driver_id,status:"eq.active",limit:"2"}),
+    rows("gf_line_auth_role_links",{select:"subject_id",role_type:"eq.driver",line_user_id:"eq."+j.destination,status:"eq.active",limit:"2"})
+  ]);
+  return byDriver.length===1&&byLine.length===1&&byDriver[0].line_user_id===j.destination&&byLine[0].subject_id===p.driver_id;
+}
 async function deliver(j,account){
   const line=j.channel==="line";
   if(line && account!=="verified") return {ok:false,error:"LINE_"+account};
   if(!line && (!mailKey||!from)) return {ok:false,error:"MAIL_CONFIG"};
   if(!(line ? /^U[0-9a-f]{32}$/i : /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/).test(j.destination))
     return {ok:false,permanent:true,error:"INVALID_RECIPIENT"};
+  if(String(j.event_type).startsWith("document.requested:")&&!(await documentRecipientStillValid(j)))return {ok:false,permanent:true,error:"DOCUMENT_REQUEST_NO_LONGER_ACTIVE"};
+  const event=String(j.event_type).split(":")[0];
+  if(line&&["vehicle.progress","vehicle.status"].includes(event)&&!(await verifiedDriverLink(j)))
+    return {ok:false,permanent:true,error:"DRIVER_LINK_NO_LONGER_ACTIVE"};
   const payload=buildPayload(j);
   const r=await api(line?"https://api.line.me/v2/bot/message/push":"https://api.resend.com/emails",{
     method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+(line?lineToken:mailKey),
     [line?"X-Line-Retry-Key":"Idempotency-Key"]:j.id},body:JSON.stringify(payload)});
   const previous=line && r.status===409 && r.headers.get("x-line-accepted-request-id");
   if(r.ok||previous) return {ok:true,provider:previous||(line?r.headers.get("x-line-request-id"):(await r.json()).id)};
-  return {ok:false,error:"HTTP_"+r.status,permanent:[400,422].includes(r.status)};
+  let error="HTTP_"+r.status;
+  // Keep only categorical provider diagnostics, never response text or recipient details.
+  if(line&&[400,429].includes(r.status)){
+    try{
+      const d=await r.json(),m=String(d.message||"").toLowerCase();
+      if(r.status===400&&/recipient|user.?id|\bto\b.*invalid|invalid.*\bto\b/.test(m))error="LINE_INVALID_RECIPIENT";
+      else if(r.status===400&&Array.isArray(d.details)&&d.details.length)error="LINE_INVALID_MESSAGE_OR_PARAMETER";
+      else if(r.status===429&&/monthly|message limit|quota/.test(m))error="LINE_MESSAGE_LIMIT";
+      else if(r.status===429)error="LINE_RATE_LIMIT";
+    }catch{}
+  }
+  return {ok:false,error,permanent:[400,422].includes(r.status)||error==="LINE_MESSAGE_LIMIT"};
 }
 Deno.serve(async req=>{
   const key=req.headers.get("x-gf-worker");
@@ -96,6 +149,23 @@ Deno.serve(async req=>{
       }
       await rpc("health",{official:account,validation,mailKey:!!mailKey,from:!!from,
         mailSettings:Object.keys(Deno.env.toObject()).filter(k=>/SMTP|RESEND|SENDGRID|MAILGUN|POSTMARK|GMAIL|BREVO|SES_|NOTIFY_TEST/.test(k))});
+    }else if(mode==="document_health"){
+      const account=await official();
+      let validation=0;
+      if(account==="verified"){
+        const {messages}=buildPayload({channel:"line",event_type:"document.requested:validation",payload:{}});
+        const test=await api("https://api.line.me/v2/bot/message/validate/push",{
+          method:"POST",headers:{Authorization:"Bearer "+lineToken,"Content-Type":"application/json"},
+          body:JSON.stringify({messages})});
+        validation=test.status;
+      }
+      await rpc("health",{kind:"document_health",official:account,validation,
+        resubmitEnabled:env("GF_DOCUMENT_RESUBMISSION_BRIDGE_ENABLED")==="YES",
+        resubmitUrlConfigured:/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(env("GF_DOCUMENT_RESUBMISSION_BRIDGE_URL")),
+        approvalEnabled:env("GF_DOCUMENT_APPROVAL_BRIDGE_ENABLED")==="YES",
+        approvalUrlConfigured:/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(env("GF_DOCUMENT_APPROVAL_BRIDGE_URL")),
+        writeEnabled:env("GF_DOCUMENT_REVIEW_WRITE_ENABLED")==="YES",
+        bridgeSecretConfigured:env("GF_DOCUMENT_BRIDGE_SECRET").length>=32});
     }else if(mode==="work"){
       const jobs=await rpc("claim");
       const account=jobs.some(j=>j.channel==="line")?await official():"unused";
