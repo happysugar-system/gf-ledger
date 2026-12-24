@@ -224,7 +224,7 @@ async function init(){
    return btoa(pdf);
  }
  let pilotCameraOpen=false;
- async function openPilotCamera(){
+ async function openPilotCamera(receiptId=null){
    if(pilotCameraOpen)return;pilotCameraOpen=true;
    const modal=document.createElement('div');modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','免許証の再提出');
    modal.style.cssText='position:fixed;inset:0;z-index:99999;overflow:auto;background:#f5f1e7;padding:16px;color:#251f16';
@@ -263,7 +263,7 @@ async function init(){
      if(!request||photos.some(x=>!x)||busy)return;
      if(!confirm('撮影した表面・裏面の画像を提出します。よろしいですか？'))return;
      busy=true;next.disabled=true;retake.disabled=true;back.disabled=true;showLoading('再提出しています');
-     try{const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,request_version:request.updated_at,camera_test:true,pdf_base64:pilotCameraPDF(photos),license_front:photos[0].url,license_back:photos[1].url});if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');hideLoading();busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();}
+     try{const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,request_version:request.updated_at,camera_test:receiptId===null,pdf_base64:pilotCameraPDF(photos),license_front:photos[0].url,license_back:photos[1].url});if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');hideLoading();busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();}
      catch(e){hideLoading();status.textContent=e.message||'再提出できませんでした';busy=false;next.disabled=false;retake.disabled=false;back.disabled=false;}
    });next.hidden=true;
    const loading=el('div');loading.hidden=true;loading.setAttribute('role','alertdialog');loading.setAttribute('aria-modal','true');loading.setAttribute('aria-labelledby','gfCameraLoadingTitle');
@@ -279,8 +279,8 @@ async function init(){
    card.append(back,title,reason,instruction,viewport,status,camera,capture,retake,next);modal.append(card,loading);document.body.append(modal);window.addEventListener('pagehide',stop);
    busy=true;camera.disabled=true;back.disabled=true;showLoading('読み込み中');
    try{const d=await pilotDocCall('document_requests_read');if(closed)return;
-     if(d.test_only!==true||d.camera_test_enabled!==true||d.document_upload_enabled!==true)throw Error('撮影による再提出は準備中です');
-     request=(d.document_requests||[]).find(x=>x.document_type==='driver_license'&&x.status==='requested');
+     if(receiptId===null?(d.test_only!==true||d.camera_test_enabled!==true||d.document_upload_enabled!==true):d.general_document_upload_enabled!==true)throw Error('撮影による再提出は準備中です');
+     request=(d.document_requests||[]).find(x=>x.document_type==='driver_license'&&x.status==='requested'&&(receiptId===null||x.receipt_id===receiptId));
      if(!request)throw Error('現在の再提出依頼はありません。');
      reason.textContent=request.reason?'再提出理由：'+request.reason:'免許証を撮影してください。';camera.disabled=false;
    }catch(e){reason.textContent=e.message;instruction.hidden=true;viewport.hidden=true;capture.hidden=true;camera.hidden=true;}finally{hideLoading();busy=false;back.disabled=false;}
@@ -298,6 +298,48 @@ async function init(){
   return {actual,expiresAt,showDelivered:delivered&&nowMs<expiresAt,showContract,contract,date:delivered||returned?null:progress?.delivery_confirmed_date||progress?.delivery_available_date};
  }
  let noticeExpiryTimer=0;
+ let residencePDFOpen=false;
+ async function openResidencePDF(receiptId){
+   if(residencePDFOpen)return;
+   residencePDFOpen=true;
+   const modal=document.createElement('div');modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','住民票の再提出');
+   modal.style.cssText='position:fixed;inset:0;z-index:99999;overflow:auto;background:#f5f1e7;padding:16px;color:#251f16';
+   const card=document.createElement('div');card.style.cssText='max-width:540px;margin:0 auto;padding:16px;background:white;border:1px solid #d8c79b;border-radius:18px';
+   const el=(tag,text)=>{const x=document.createElement(tag);if(text)x.textContent=text;return x;};
+   const title=el('h2','住民票PDFの再提出');
+   const reason=el('p','再提出依頼を確認しています…');
+   const input=el('input');input.type='file';input.accept='application/pdf,.pdf';input.disabled=true;input.setAttribute('aria-label','住民票PDFを選択（4MBまで）');
+   const status=el('p','PDFを1つ選択してください（4MBまで）。');status.setAttribute('role','status');
+   const send=el('button','再提出する');send.type='button';send.disabled=true;
+   const back=el('button','‹ マイページに戻る');back.type='button';
+   let closed=false,busy=false,request=null;
+   const close=()=>{if(busy)return;closed=true;input.value='';modal.remove();residencePDFOpen=false;};back.onclick=close;
+   input.onchange=()=>{send.disabled=!request||input.files.length!==1||busy;};
+   send.onclick=async()=>{
+     if(busy||!request||input.files.length!==1)return;
+     const file=input.files[0];if(file.size>4000000||file.size<5){status.textContent='4MB以内のPDFを選んでください。';return;}
+     busy=true;send.disabled=true;input.disabled=true;back.disabled=true;
+     try{
+       const bytes=new Uint8Array(await file.arrayBuffer());
+       if(String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-')throw Error('PDF形式のファイルを選んでください。');
+       if(!confirm('選択した住民票PDFを提出します。よろしいですか？'))return;
+       status.textContent='再提出しています。画面を閉じずにお待ちください。';
+       let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+       const result=await pilotDocCall('document_resubmission_save',{request_id:request.id,request_version:request.updated_at,pdf_base64:btoa(binary)});
+       if(result.status!=='submitted')throw Error('提出結果を確認できませんでした');
+       busy=false;close();alert('再提出が完了しました。担当者の確認をお待ちください。');void refreshDriverNotices();
+     }catch(e){status.textContent=e.message||'再提出できませんでした';}
+     finally{busy=false;send.disabled=closed||!request||input.files.length!==1;input.disabled=closed||!request;back.disabled=false;}
+   };
+   card.append(back,title,reason,input,status,send);modal.append(card);document.body.append(modal);
+   try{
+     const d=await pilotDocCall('document_requests_read');if(closed)return;
+     if(d.general_document_upload_enabled!==true)throw Error('再提出は準備中です。');
+     request=(d.document_requests||[]).find(x=>x.receipt_id===receiptId&&x.document_type==='residence_certificate'&&x.status==='requested');
+     if(!request)throw Error('現在の再提出依頼はありません。');
+     reason.textContent=request.reason?'再提出理由：'+request.reason:'住民票PDFを選択してください。';input.disabled=false;
+   }catch(e){if(!closed)reason.textContent=e.message||'再提出依頼を確認できませんでした。';}
+ }
  let noticeRequest=0;
  async function refreshDriverNotices(){
   const request=++noticeRequest;
@@ -330,6 +372,20 @@ async function init(){
    const showDate=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today;
    if(showDate){const item=document.createElement('div');item.textContent=(application.vehicle_progress.delivery_confirmed_date?'納車確定日：':'納車予定日：')+date.replace(/-/g,'/');personal.append(item);}
    if(personal.children.length&&(!cameraPilot||requests.includes('residence_certificate')||showDelivered||showDate||showContract)){const link=document.createElement('button');link.type='button';link.textContent='申込状況を確認する';link.onclick=()=>document.getElementById('lineDriverProgressOpen').click();personal.append(link);}
+   // Only expose general submission controls after the server confirms both upload and approval are configured.
+   if(pending.length&&application?.receipt_id)void (async()=>{
+    try{
+     const d=await pilotDocCall('document_requests_read');if(request!==noticeRequest)return;
+     if(d.general_document_upload_enabled===true){
+      const active=(d.document_requests||[]).filter(x=>x.receipt_id===application.receipt_id&&x.status==='requested');
+      for(const type of ['driver_license','residence_certificate']){
+       if(!requests.includes(type)||!active.some(x=>x.document_type===type)||(type==='driver_license'&&cameraPilot))continue;
+       const btn=document.createElement('button');btn.type='button';btn.textContent=labels[type]+'を再提出する';
+       btn.onclick=()=>void(type==='driver_license'?openPilotCamera(application.receipt_id):openResidencePDF(application.receipt_id));personal.append(btn);
+      }
+     }
+    }catch{/* Preserve the existing notice and progress view when the optional upload service is unavailable. */}
+   })();
    const menus=driverMenuState(result);
    document.getElementById('lineDriverProgressOpen').hidden=false;
    document.getElementById('lineDriverVehiclesOpen').hidden=false;
