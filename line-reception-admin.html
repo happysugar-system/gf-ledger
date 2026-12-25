@@ -83,6 +83,19 @@ input,select,textarea{border:1px solid #d8d3ca;background:#fff;color:#333;font-s
 .gf-kind-replacement .gf-reception-kind{background:#e1f4ea;color:#146347}
 .gf-reception-row .gf-reception-name{display:block;font-size:18px;line-height:1.4;margin-top:12px;overflow-wrap:anywhere}
 @media(max-width:700px){.gf-reception-kind{font-size:16px;padding:6px 10px}.gf-reception-row .gf-reception-name{font-size:18px;margin-top:10px}}
+</style><style id="gf-operation-progress-style">
+#gfOperationDialog:not([open]){display:none}
+#gfOperationDialog[open]{position:fixed;inset:0;margin:0;padding:20px;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;border:0;background:rgba(29,24,16,.48);z-index:10001;display:grid;place-items:center;color:#40311d}
+#gfOperationDialog::backdrop{background:transparent}
+.gf-operation-box{width:min(340px,100%);box-sizing:border-box;padding:28px 20px;background:#fff;border:1px solid #e5d4ad;border-radius:18px;text-align:center;box-shadow:0 8px 30px #21170833}
+.gf-operation-spinner{display:block;width:44px;height:44px;margin:0 auto 18px;border:5px solid #eee3cb;border-top-color:#bc9341;border-radius:50%;animation:gf-operation-spin .82s linear infinite;box-sizing:border-box}
+@keyframes gf-operation-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.gf-operation-spinner{animation-duration:1.8s}}
+#gfOperationTitle{margin:0 0 8px;font-size:19px;font-weight:700;line-height:1.5}
+.gf-operation-box p{margin:0;font-size:14px;color:#716650;line-height:1.6}
+#gfOperationResult{position:fixed;z-index:10002;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(400px,calc(100% - 32px));box-sizing:border-box;background:#f6f8f2;border:1px solid #a7bd9a;color:#314b2f;border-radius:12px;padding:14px 16px;box-shadow:0 5px 22px #21170822;text-align:center;font-size:15px;font-weight:600;pointer-events:none}
+#gfOperationResult[data-error="true"]{background:#fff4ee;color:#8d3825;border-color:#dcb5a5}
+#gfOperationResult[hidden]{display:none!important}
 </style></head><body class="gf-reception-overview-mode"><div id="gfAuthGate" role="status" aria-live="polite"><div class="authPanel"><h2>GOLDFIRST｜受付管理</h2><p id="gfAuthMessage">共通ログインの利用権限を確認しています…</p><p><button type="button" onclick="gfRetryReceptionAuth()" style="width:100%;margin-bottom:8px">認証を再確認する</button></p><p><a href="./index.html">業務システムのトップへ戻る</a></p></div></div><header><div class="gf-header-nav no-print"><a class="btn" href="./index.html" id="gfBusinessBack">← 業務アプリに戻る</a><a class="btn" href="./line-reception-admin.html?v=staff-20261224-v11" id="gfListBack">← 受付一覧に戻る</a></div><small>GOLDFIRST / STAFF</small><h1>LINE受付・代車契約管理</h1><small>受付管理｜車両依頼データ連携</small></header><main><p id="gfAccessLink" class="no-print"> <a href="./reception-access-admin.html" style="display:inline-block;padding:10px 14px;border-radius:8px;background:#eef3fa;color:#163f6b">スタッフ権限管理（最高管理者用）</a></p>
 
 <nav id="gfLegacyNav" class="tabs no-print"><button class="active" data-tab="home">受付一覧</button><button data-tab="replacementRequests">代車管理</button><button data-tab="history">代車契約履歴</button></nav>
@@ -93,7 +106,32 @@ input,select,textarea{border:1px solid #d8d3ca;background:#fff;color:#333;font-s
 <section id="history" class="section"><div class="card"><h2>代車契約履歴</h2><button type="button" id="gfRealLoanHistory" class="primary">実際の返却完了・契約履歴を見る</button><p class="muted">本番接続後、受付ID・DriverID・VehicleID・契約番号・送信日・締結日・返却日・契約書DriveファイルIDで1件ずつ管理します。</p><div class="item">この画面で追加した確認用履歴だけを表示します。ページ再読み込みで消去され、本番データには保存されません。</div><div id="draftHistory"></div></div></section>
 <section id="guide" class="section hidden"><div class="card"><h2>既存機能を維持する接続計画</h2><p>既存のLINE受付管理GASは変更せず、読み取り・保存APIを認証付きで追加する方式を想定しています。</p><div id="features"></div><p class="muted">公開GitHub PagesにGASの秘密鍵、Supabase service_roleキー、個人情報を埋め込まないでください。スタッフ認証・権限チェック・操作ログを実装してから本番データを接続します。</p></div></section>
 <section id="contract-print" class="section"><div class="card"><div class="row no-print"><button id="back">← 編集に戻る</button><button class="primary" onclick="window.print()">印刷・PDF保存</button></div><div class="contract"><h3>代車利用契約書（ひな形・内容未確定）</h3><p id="contract-fields"></p><hr><p><b>【契約条項】</b></p><p>※代車利用料、事故・損傷時の負担、保険、返却条件等の正式な条項はGOLDFIRSTから提供された契約書を確認後に差し込みます。このひな形は正式契約に使用しないでください。</p><p>正式な電子契約はマネーフォワード クラウド契約から送信し、締結します。</p></div></div></section>
-</main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script>
+</main><dialog id="gfOperationDialog" aria-labelledby="gfOperationTitle" aria-describedby="gfOperationDescription">
+ <div class="gf-operation-box" role="status" aria-live="polite"><span class="gf-operation-spinner" aria-hidden="true"></span><h2 id="gfOperationTitle">確認しています…</h2><p id="gfOperationDescription">処理が終わるまでそのままお待ちください。</p></div>
+</dialog><div id="gfOperationResult" role="status" aria-live="polite" hidden></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script>
+
+
+// Reusable, blocking progress popup for staff operations. Always finish in finally.
+let gfOperationBusy=null,gfOperationResultTimer=null;
+const gfOperationDialog=document.getElementById('gfOperationDialog');
+gfOperationDialog.addEventListener('cancel',event=>event.preventDefault());
+function gfBeginOperation(message){
+ if(gfOperationBusy)return null;
+ const token={};gfOperationBusy=token;
+ const result=document.getElementById('gfOperationResult');clearTimeout(gfOperationResultTimer);result.hidden=true;
+ document.getElementById('gfOperationTitle').textContent=message;
+ try{if(typeof gfOperationDialog.showModal==='function')gfOperationDialog.showModal();else gfOperationDialog.setAttribute('open','');}
+ catch(e){gfOperationDialog.setAttribute('open','');}
+ return token;
+}
+function gfFinishOperation(token,message='',failed=false){
+ if(!token||gfOperationBusy!==token)return;
+ gfOperationBusy=null;
+ try{if(typeof gfOperationDialog.close==='function'&&gfOperationDialog.open)gfOperationDialog.close();}finally{gfOperationDialog.removeAttribute('open');}
+ if(!message)return;
+ const result=document.getElementById('gfOperationResult');result.dataset.error=String(failed);result.textContent=message;result.hidden=false;
+ gfOperationResultTimer=setTimeout(()=>{result.hidden=true;},failed?8500:4000);
+}
 
 let receptionAuthorized=false;let receptionAuthClient=null;let authCheckSeq=0;
 const receptionAuthGate=document.querySelector('#gfAuthGate');
@@ -534,13 +572,17 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
       const again=document.createElement('button');again.type='button';again.textContent='もう一度再提出を依頼する';
       const againReason=gfReviewReason(block,label);again.onclick=async()=>{if(selectedReception!==r)return;const reason=againReason.value;if(!reason?.trim()||reason.length>1000)return;again.disabled=true;try{await receptionGateway.request('document_review_again',{receipt_id:r.受付ID,request_id:active.id,reason:reason.trim()});if(selectedReception===r)await refreshReview();}catch(e){if(selectedReception===r){reviewNote.textContent='再提出依頼を保存できませんでした：'+e.message;again.disabled=false;}}};
       approve.onclick=async()=>{
-       if(selectedReception!==r||approve.disabled||!confirm(label+'を承認しますか？'))return;
+       if(selectedReception!==r||approve.disabled||gfOperationBusy||!confirm(label+'を承認しますか？'))return;
+       const operation=gfBeginOperation('確認しています…');if(!operation)return;
        approve.disabled=true;again.disabled=true;
-       let message=label+'を承認しました。';
+       let message=label+'を承認しました。',failed=false;
        try{
-        await receptionGateway.request('document_review_approve',{receipt_id:r.受付ID,request_id:active.id});
-       }catch(e){message='承認の結果を確認してください。'+e.message;}
-       if(selectedReception===r){await refreshReview();if(selectedReception===r)reviewNote.textContent=message;}
+        try{
+         await receptionGateway.request('document_review_approve',{receipt_id:r.受付ID,request_id:active.id});
+        }catch(e){failed=true;message='承認の結果を確認してください。'+e.message;}
+        if(selectedReception===r){await refreshReview();if(selectedReception===r)reviewNote.textContent=message;}
+       }catch(e){failed=true;message='承認結果を確認できませんでした。受付を開き直してください。';if(selectedReception===r)reviewNote.textContent=message;}
+       finally{gfFinishOperation(operation,selectedReception===r?message:'',failed);}
       };
       block.append(approve,again);
      }
@@ -588,14 +630,18 @@ const contract=document.querySelector('#requestContractPanel');contract.classLis
       if(type==='driver_license'){const note=document.createElement('p');note.className='muted';note.textContent='再提出された免許証は上の表面・裏面の写真で確認してください。';const reload=document.createElement('button');reload.type='button';reload.className='btn';reload.textContent='表裏の写真を再読み込み';reload.onclick=()=>gfLoadDocPreviews(r);item.append(note,reload);}else{const link=document.createElement('a');link.href=active.review_file_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='再提出された'+label+'を確認';item.append(link);gfPreviewFile(item,active.drive_file_id,'再提出された'+label,true);}
       const approve=document.createElement('button');approve.type='button';approve.textContent='確認OK・承認する';approve.disabled=!approvalReady||result.approval_enabled!==true||rawContract[check]!=='未確認'||!active.request_version;
       approve.onclick=async()=>{
-       if(!current()||approve.disabled||!confirm(label+'を承認しますか？'))return;
+       if(!current()||approve.disabled||gfOperationBusy||!confirm(label+'を承認しますか？'))return;
+       const operation=gfBeginOperation('確認しています…');if(!operation)return;
        approve.disabled=true;again.disabled=true;reviewNote.textContent='承認しています…';
+       let message='',failed=false;
        try{
         const done=await receptionGateway.request('db_approve_document',{...base,request_id:active.id,request_version:active.request_version,attempt_id:active.attempt_id,drive_file_id:active.drive_file_id});
         if(!current())return;
         if(done.request?.id!==active.id||done.request.status!=='approved'||done.確認項目?.[check]!=='確認OK'||!uuid.test(done.確認保存バージョン||'')||done.契約状況!==contractStatus)throw Error('承認結果が一致しません');
         r.raw={...r.raw,...done.確認項目,確認保存バージョン:done.確認保存バージョン,確認状態取得済み:true,確認スプシ反映待ち:done.確認スプシ反映待ち};showReception(r,true);
-       }catch(e){if(current())reviewNote.textContent='承認結果を確認できませんでした。再操作せず受付を開き直してください：'+e.message;}
+        message=label+'を承認しました。';
+       }catch(e){failed=true;if(current()){message='承認結果を確認できませんでした。受付を開き直してください。';reviewNote.textContent='承認結果を確認できませんでした。再操作せず受付を開き直してください：'+e.message;}}
+       finally{gfFinishOperation(operation,message,failed);}
       };item.append(approve);
       const again=document.createElement('button');again.type='button';again.textContent='もう一度再提出を依頼する';again.disabled=false;
       const againReason=gfReviewReason(item,label);again.onclick=async()=>{
