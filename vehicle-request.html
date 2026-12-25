@@ -534,8 +534,18 @@
         <label class="choice"><input type="radio" name="deliveryChoice" value="date" onchange="deliveryChoiceChanged()"><span class="choiceText">希望日を指定する</span></label>
       </div>
       <div class="subPanel" id="deliveryDatePanel">
-        <label class="fieldLabel" for="deliveryDate">納車希望日を選択</label>
-        <input id="deliveryDate" type="date">
+        <label class="fieldLabel" id="gfDeliveryCalendarLabel">納車希望日を選択</label>
+        <input id="deliveryDate" type="hidden">
+        <div id="gfDeliveryCalendar" role="group" aria-labelledby="gfDeliveryCalendarLabel">
+          <p style="font-size:13px;color:#686868;margin:0 0 12px">土日祝日は納車希望日に指定できません。</p>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+            <button type="button" id="gfDeliveryPrev" class="secondary" aria-label="前の月" onclick="GF_moveDeliveryMonth(-1)" style="flex:0 0 42px;min-height:38px;padding:4px">‹</button>
+            <strong id="gfDeliveryMonthLabel" aria-live="polite" style="text-align:center;flex:1"></strong>
+            <button type="button" id="gfDeliveryNext" class="secondary" aria-label="次の月" onclick="GF_moveDeliveryMonth(1)" style="flex:0 0 42px;min-height:38px;padding:4px">›</button>
+          </div>
+          <div id="gfDeliveryGrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center"></div>
+          <p id="gfDeliverySelected" role="status" style="margin:12px 0 0;font-size:14px;font-weight:700"></p>
+        </div>
       </div>
 
       <label class="fieldLabel">稼働開始日（任意）</label>
@@ -811,7 +821,8 @@
     const sc=document.querySelector('input[name="startChoice"]:checked').value;
     fields.deliveryWish=dc==='asap'?'最短希望':document.getElementById('deliveryDate').value;
     fields.startWish=sc==='undecided'?'未定':document.getElementById('startDate').value;
-    if((dc==='date'&&!fields.deliveryWish)||(sc==='date'&&!fields.startWish)){alert('希望日を入力してください。');return;}
+    if(!GF_validateDeliveryWish())return;
+    if(sc==='date'&&!fields.startWish){alert('希望日を入力してください。');return;}
     if(!confirm('145テスト：入力した氏名・連絡先・連帯保証人情報・希望日をテスト用スプレッドシートに保存します。免許証・住民票は送信しません。続けますか？'))return;
     const form=document.createElement('form');form.method='POST';form.action=LINE_VERIFY_TEST_URL;form.target='_blank';
     Object.entries(fields).forEach(([k,v])=>{const el=document.createElement('input');el.type='hidden';el.name=k;el.value=v;form.appendChild(el);});
@@ -1010,11 +1021,7 @@
       ])) return;
       if (!checkEmailConfirmation('email', 'emailConfirm', '契約者')) return;
       if (!checkEmailConfirmation('guarantorEmail', 'guarantorEmailConfirm', '連帯保証人')) return;
-      if (document.querySelector('input[name="deliveryChoice"]:checked').value === 'date' && !value('deliveryDate')) {
-        alert('納車希望日を選択してください。');
-        document.getElementById('deliveryDate').focus();
-        return;
-      }
+      if (!GF_validateDeliveryWish()) return;
       if (document.querySelector('input[name="startChoice"]:checked').value === 'date' && !value('startDate')) {
         alert('稼働開始日を選択してください。');
         document.getElementById('startDate').focus();
@@ -1040,10 +1047,67 @@
     return true;
   }
 
+
+// Japanese national holidays, including substitute holidays and citizens' holidays.
+// 2026/2027 verified against Cabinet Office published dates; future equinox days are estimates.
+function GF_deliveryAllowed(value) {
+  if(value==='最短希望')return true;
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const [y,m,d]=value.split('-').map(Number);
+  const date=new Date(Date.UTC(y,m-1,d));
+  if(y<2022||y>2099||date.toISOString().slice(0,10)!==value||date.getUTCDay()===0||date.getUTCDay()===6)return false;
+  const day=86400000, stamp=(month,date)=>Date.UTC(y,month-1,date);
+  const monday=(month,n)=>1+(8-new Date(stamp(month,1)).getUTCDay())%7+(n-1)*7;
+  const spring=Math.floor(20.8431+0.242194*(y-1980)-Math.floor((y-1980)/4));
+  const autumn=Math.floor(23.2488+0.242194*(y-1980)-Math.floor((y-1980)/4));
+  const base=new Set([[1,1],[1,monday(1,2)],[2,11],[2,23],[3,spring],[4,29],[5,3],[5,4],[5,5],[7,monday(7,3)],[8,11],[9,monday(9,3)],[9,autumn],[10,monday(10,2)],[11,3],[11,23]].map(([month,date])=>stamp(month,date)));
+  const holidays=new Set(base);
+  for(const t of base)if(base.has(t+2*day)&&!base.has(t+day))holidays.add(t+day);
+  for(const t of base)if(new Date(t).getUTCDay()===0){let next=t+day;while(base.has(next))next+=day;holidays.add(next);}
+  return !holidays.has(date.getTime());
+}
+
+  let gfDeliveryMonth=null;
+  function GF_renderDeliveryCalendar(resetMonth=false) {
+    const selected=document.getElementById('deliveryDate').value;
+    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+    const today=parts.year+'-'+parts.month+'-'+parts.day;
+    const reference=/^\d{4}-\d{2}-\d{2}$/.test(selected)?selected:today;
+    if(resetMonth||!gfDeliveryMonth){const [y,m]=reference.split('-').map(Number);gfDeliveryMonth=new Date(Date.UTC(y,m-1,1));}
+    const y=gfDeliveryMonth.getUTCFullYear(),m=gfDeliveryMonth.getUTCMonth();
+    document.getElementById('gfDeliveryMonthLabel').textContent=y+'年'+(m+1)+'月';
+    document.getElementById('gfDeliveryPrev').disabled=y===2022&&m===0;
+    document.getElementById('gfDeliveryNext').disabled=y===2099&&m===11;
+    const grid=document.getElementById('gfDeliveryGrid');grid.replaceChildren();
+    for(const weekday of ['日','月','火','水','木','金','土']){const label=document.createElement('span');label.textContent=weekday;label.style.cssText='font-size:13px;color:#666;padding:6px 0';grid.append(label);}
+    for(let i=0;i<gfDeliveryMonth.getUTCDay();i++)grid.append(document.createElement('span'));
+    const days=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+    for(let d=1;d<=days;d++){
+      const iso=new Date(Date.UTC(y,m,d)).toISOString().slice(0,10),allowed=GF_deliveryAllowed(iso),button=document.createElement('button');
+      button.type='button';button.textContent=String(d);button.disabled=!allowed;button.setAttribute('aria-label',iso+(allowed?'':' 選択不可'));
+      button.setAttribute('aria-pressed',String(allowed&&iso===selected));
+      button.style.cssText='min-height:39px;padding:3px 0;font-size:14px;border-radius:8px;'+(!allowed?'background:#eee;color:#999;cursor:not-allowed;text-decoration:line-through':iso===selected?'background:#222;color:white':'background:#fff;border:1px solid #dedee0;color:#222');
+      button.onclick=()=>{if(!GF_deliveryAllowed(iso))return;const input=document.getElementById('deliveryDate');input.value=iso;input.dispatchEvent(new Event('change',{bubbles:true}));GF_renderDeliveryCalendar();};
+      grid.append(button);
+    }
+    const msg=document.getElementById('gfDeliverySelected');
+    msg.textContent=selected?(GF_deliveryAllowed(selected)?'選択中：'+selected.replaceAll('-','/'): '保存済みの日付は土日祝日または無効な日付です。平日を選び直してください。'):'平日を選択してください。';
+    msg.style.color=selected&&!GF_deliveryAllowed(selected)?'#b42318':'#222';
+  }
+  function GF_moveDeliveryMonth(offset){if(!gfDeliveryMonth)return;gfDeliveryMonth=new Date(Date.UTC(gfDeliveryMonth.getUTCFullYear(),gfDeliveryMonth.getUTCMonth()+offset,1));GF_renderDeliveryCalendar();}
+  function GF_validateDeliveryWish(){
+    const choice=document.querySelector('input[name="deliveryChoice"]:checked').value;
+    if(choice==='asap')return true;
+    if(GF_deliveryAllowed(value('deliveryDate')))return true;
+    showPage(2);GF_renderDeliveryCalendar(true);
+    alert(value('deliveryDate')?'土日祝日は納車希望日に指定できません。平日を選び直してください。':'納車希望日を選択してください。');
+    document.getElementById('gfDeliveryCalendar').scrollIntoView({block:'center'});return false;
+  }
   function deliveryChoiceChanged() {
     const isDate = document.querySelector('input[name="deliveryChoice"]:checked').value === 'date';
     document.getElementById('deliveryDatePanel').classList.toggle('on', isDate);
     if (!isDate) document.getElementById('deliveryDate').value = '';
+    else GF_renderDeliveryCalendar(true);
   }
 
   function startChoiceChanged() {
@@ -1431,6 +1495,7 @@
   function GF_fastError(code) {
     const messages={
       invalid_or_expired:'フォームの有効期限が切れました。公式LINEから車両依頼を開き直してください。',
+      invalid_delivery_wish:'土日祝日は納車希望日に指定できません。戻って平日を選び直してください。',
       invalid_size:'免許証画像の容量が大きすぎます。撮り直してください。',
       invalid_signature:'書類の形式を確認してください。免許証は画像、住民票はPDFで送信してください。',
       intake_documents_pending:'必要な書類がすべて保存できていません。書類を確認して再送信してください。',
@@ -1526,7 +1591,7 @@
   async function demoSubmit() {
     if (!gfEntryVerified) { alert('公式LINEから「車両依頼」を開き直してください。'); return; }
     if (gfSubmitting) return;
-    if (!GF_validateIntake()) return;
+    if (!GF_validateIntake() || !GF_validateDeliveryWish()) return;
     if (!document.getElementById('contractConfirmed').checked || !contractConfirmedAt) {
       alert('車両利用条件への同意が完了していません。'); showPage(4); return;
     }
