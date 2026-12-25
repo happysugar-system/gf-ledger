@@ -537,7 +537,7 @@
         <label class="fieldLabel" id="gfDeliveryCalendarLabel">納車希望日を選択</label>
         <input id="deliveryDate" type="hidden">
         <div id="gfDeliveryCalendar" role="group" aria-labelledby="gfDeliveryCalendarLabel">
-          <p style="font-size:13px;color:#686868;margin:0 0 12px">土日祝日は納車希望日に指定できません。</p>
+          <p style="font-size:13px;color:#686868;margin:0 0 12px">土日祝日・年末年始（12/29〜1/5）は納車希望日に指定できません。</p>
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
             <button type="button" id="gfDeliveryPrev" class="secondary" aria-label="前の月" onclick="GF_moveDeliveryMonth(-1)" style="flex:0 0 42px;min-height:38px;padding:4px">‹</button>
             <strong id="gfDeliveryMonthLabel" aria-live="polite" style="text-align:center;flex:1"></strong>
@@ -1054,6 +1054,8 @@ function GF_deliveryAllowed(value) {
   if(value==='最短希望')return true;
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
   const [y,m,d]=value.split('-').map(Number);
+  // GOLDFIRST annual year-end closure (inclusive, across the calendar year).
+  if((m===12&&d>=29)||(m===1&&d<=5))return false;
   const date=new Date(Date.UTC(y,m-1,d));
   if(y<2022||y>2099||date.toISOString().slice(0,10)!==value||date.getUTCDay()===0||date.getUTCDay()===6)return false;
   const day=86400000, stamp=(month,date)=>Date.UTC(y,month-1,date);
@@ -1091,7 +1093,7 @@ function GF_deliveryAllowed(value) {
       grid.append(button);
     }
     const msg=document.getElementById('gfDeliverySelected');
-    msg.textContent=selected?(GF_deliveryAllowed(selected)?'選択中：'+selected.replaceAll('-','/'): '保存済みの日付は土日祝日または無効な日付です。平日を選び直してください。'):'平日を選択してください。';
+    msg.textContent=selected?(GF_deliveryAllowed(selected)?'選択中：'+selected.replaceAll('-','/'): '保存済みの日付は休業日または無効な日付です。営業日を選び直してください。'):'営業日を選択してください。';
     msg.style.color=selected&&!GF_deliveryAllowed(selected)?'#b42318':'#222';
   }
   function GF_moveDeliveryMonth(offset){if(!gfDeliveryMonth)return;gfDeliveryMonth=new Date(Date.UTC(gfDeliveryMonth.getUTCFullYear(),gfDeliveryMonth.getUTCMonth()+offset,1));GF_renderDeliveryCalendar();}
@@ -1100,7 +1102,7 @@ function GF_deliveryAllowed(value) {
     if(choice==='asap')return true;
     if(GF_deliveryAllowed(value('deliveryDate')))return true;
     showPage(2);GF_renderDeliveryCalendar(true);
-    alert(value('deliveryDate')?'土日祝日は納車希望日に指定できません。平日を選び直してください。':'納車希望日を選択してください。');
+    alert(value('deliveryDate')?'土日祝日・年末年始（12/29〜1/5）は納車希望日に指定できません。営業日を選び直してください。':'納車希望日を選択してください。');
     document.getElementById('gfDeliveryCalendar').scrollIntoView({block:'center'});return false;
   }
   function deliveryChoiceChanged() {
@@ -1495,7 +1497,7 @@ function GF_deliveryAllowed(value) {
   function GF_fastError(code) {
     const messages={
       invalid_or_expired:'フォームの有効期限が切れました。公式LINEから車両依頼を開き直してください。',
-      invalid_delivery_wish:'土日祝日は納車希望日に指定できません。戻って平日を選び直してください。',
+      invalid_delivery_wish:'土日祝日・年末年始（12/29〜1/5）は納車希望日に指定できません。戻って営業日を選び直してください。',
       invalid_size:'免許証画像の容量が大きすぎます。撮り直してください。',
       invalid_signature:'書類の形式を確認してください。免許証は画像、住民票はPDFで送信してください。',
       intake_documents_pending:'必要な書類がすべて保存できていません。書類を確認して再送信してください。',
