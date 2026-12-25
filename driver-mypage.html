@@ -564,7 +564,7 @@ async function init(){
   save.disabled=true;profileMessage.textContent='保存中…';
   try{await profileCall('completion_save',{patch});firstReview=false;showHome();}catch(err){profileMessage.textContent=err.message||'保存できませんでした';}finally{save.disabled=false;}
  };
- try{const {completion:c}=await profileCall('completion_read');if(c&&Array.isArray(c.missing)&&c.confirmed!==true){firstReview=true;await showProfile(c);}else showHome();}catch(_){showHome();}}
+ try{const {completion:c}=await profileCall('completion_read');if(c&&Array.isArray(c.missing)&&c.missing.length>0&&c.confirmed!==true){firstReview=true;await showProfile(c);}else showHome();}catch(_){showHome();}}
    }catch(e){message.textContent=e.message||'確認に失敗しました';}finally{refresh.disabled=false;}};
    refresh.onclick=check;await check();return;
   }
