@@ -401,6 +401,51 @@ function openProgress(stage){
  selected=null;$('detail').classList.add('hidden');$('vehicleListPanel').classList.add('hidden');$('waitingPanel').classList.add('hidden');$('viewVehicles').classList.remove('active');$('viewWaiting').classList.remove('active');
  currentProgressStage=stage;$('progressPanel').classList.remove('hidden');$('progressTitle').textContent=progressStageLabel(stage);progressTabs.forEach((t,i)=>t.classList.toggle('active',progressStages[i]===stage));loadProgress();
 }
+// Complete delivery from the progress list via the same authenticated edit API as vehicle detail.
+function deliveryCompletionPayload(p,row,actual,today=todayJapan()){
+ if(!row||row.VehicleID!==p.vehicle_id||row['区分/ステータス']!=='名義変更済み'||row['管理区分']!=='名変済み・納車待ち')throw Error('車両の状態が変わりました。再読み込みしてください。');
+ if(!str(row.DriverID).trim()||!str(row['現在使用者']).trim()||(p.driver_id&&p.driver_id!==row.DriverID))throw Error('現在使用者・DriverIDの登録を確認してください。');
+ if(!actual||toISODate(actual)!==actual||actual>today)throw Error('実績納車日は今日以前の正しい日付を入力してください。');
+ if(toISODate(row['引渡し'])===actual)throw Error('同じ実績納車日が既に台帳にあります。重複登録を防ぐため管理者に確認してください。');
+ const changes={'引渡し':actual,'区分/ステータス':'貸出中','管理区分':'通常管理'};
+ const expected=Object.fromEntries(Object.keys(changes).map(k=>[k,str(row[k])]));
+ return {vehicle_id:p.vehicle_id,changes,expected};
+}
+function deliverySavingPopup(){
+ const d=document.createElement('dialog');d.setAttribute('aria-label','納車完了を保存しています');d.style.cssText='border:1px solid #e2e8f0;border-radius:16px;padding:26px;text-align:center;color:#172033;max-width:90vw;box-shadow:0 12px 48px #0003';d.addEventListener('cancel',e=>e.preventDefault());
+ const spin=document.createElement('div');spin.style.cssText='width:36px;height:36px;border:4px solid #dbeafe;border-top-color:#1769d2;border-radius:50%;margin:0 auto 16px';if(spin.animate)spin.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:800,iterations:Infinity});
+ const title=document.createElement('strong');title.textContent='納車完了を保存しています…';const info=document.createElement('div');info.className='muted';info.textContent='完了するまでそのままお待ちください。';d.append(spin,title,info);document.body.append(d);d.showModal();return d;
+}
+function appendDeliveryCompletion(card,p,controls=null){
+ const row=ledger.find(v=>v.VehicleID===p.vehicle_id);
+ if(p.stage!=='名義変更済み'||!row||row['区分/ステータス']!=='名義変更済み'||row['管理区分']!=='名変済み・納車待ち')return;
+ const box=document.createElement('div');box.style.cssText='margin-top:14px;padding-top:14px;border-top:1px solid #e2e8f0';
+ const label=document.createElement('label'),title=document.createElement('div');title.className='muted';title.textContent='実績納車日（納車完了日）';
+ const actual=document.createElement('input');actual.type='date';actual.max=todayJapan();actual.style.width='100%';label.append(title,actual);
+ const note=document.createElement('div');note.className='muted';note.textContent='保存すると貸出中・通常管理に切り替わります。';note.style.marginTop='6px';
+ const msg=document.createElement('div');msg.className='small';msg.setAttribute('role','status');
+ let saving=false;
+ const complete=btn('納車完了を保存',false,async()=>{
+  if(saving)return;
+  if(controls&&controls.dirty()){msg.textContent='先に上の名義変更・納車予定日・確定日の変更を保存してください。';return;}
+  let payload;
+  try{payload=deliveryCompletionPayload(p,row,actual.value);}catch(e){msg.textContent=e.message;return;}
+  if(!confirm((p.name||row['現在使用者'])+' さんの実績納車日 '+actual.value+' を保存し、貸出中・通常管理に変更しますか？'))return;
+  saving=true;complete.disabled=actual.disabled=true;let popup=null,result;
+  try{
+   popup=deliverySavingPopup();result=await write('edit',payload);
+   // A successful response commits the actual date in Supabase; Sheets follows through the existing queue.
+   Object.assign(row,payload.changes);cars=cars.map(c=>c.id===p.vehicle_id?summary(row):c);
+   if(Array.isArray(waitingPayload?.progress)){waitingPayload.progress=waitingPayload.progress.filter(v=>v.vehicle_id!==p.vehicle_id);updateProgressTabCounts(waitingPayload.progress);}
+   card.remove();renderCars();await loadProgress();
+  }catch(e){
+   if(!result){msg.textContent=e.message||String(e);return;}
+   alert('納車完了は保存済みです。最新の表示を確認するには再読み込みしてください。');return;
+  }finally{if(popup)popup.remove();saving=false;if(!result)complete.disabled=actual.disabled=false;}
+  alert('納車完了を保存しました。貸出中・通常管理に変更済みです。スプレッドシートには自動反映されます。');
+ },'save');complete.style.marginTop='10px';
+ box.append(label,note,msg,complete);card.append(box);
+}
 async function loadProgress(keepDetail=false){
  if(!currentProgressStage||(!keepDetail&&!leaveDetail()))return;
  if(selected&&!keepDetail){clearPhotoCompare();selected=null;$('detail').classList.add('hidden');}
@@ -423,7 +468,7 @@ async function loadProgress(keepDetail=false){
    if(p.legacy){
     const status=document.createElement('div');status.className='small';status.textContent='車両ステータス：'+(p.vehicle_status||'未設定');card.append(status);
     const note=document.createElement('div');note.className='muted';note.textContent='台帳から引き継いだ車両です。車両情報・納車予定日は詳細画面で編集できます。';card.append(note);
-    const detailBtn=btn('車両詳細・編集',false,()=>openCar(p.vehicle_id),'save');detailBtn.style.marginTop='10px';card.append(detailBtn);list.append(card);continue;
+    const detailBtn=btn('車両詳細・編集',false,()=>openCar(p.vehicle_id),'save');detailBtn.style.marginTop='10px';card.append(detailBtn);appendDeliveryCompletion(card,p);list.append(card);continue;
    }
    const controls=document.createElement('div');controls.className='grid';controls.style.marginTop='12px';
    const field=(label,el)=>{const x=document.createElement('label');const t=document.createElement('div');t.textContent=label;t.className='muted';x.append(t,el);controls.append(x);};
@@ -439,7 +484,7 @@ async function loadProgress(keepDetail=false){
     catch(e){msg.textContent=e.message||String(e);save.disabled=false;next.disabled=available.disabled=confirmed.disabled=false;}
    },'save');save.style.marginTop='10px';// Supabase saves immediately; Sheets writes are queued in order on the server.
    save.disabled=next.disabled=available.disabled=confirmed.disabled=false;
-   card.append(msg,save);list.append(card);
+   card.append(msg,save);appendDeliveryCompletion(card,p,{dirty:()=>next.value!==p.stage||available.value!==(p.delivery_available_date||'')||confirmed.value!==(p.delivery_confirmed_date||'')||save.disabled});list.append(card);
   }
  }catch(e){if(seq===progressLoadSequence)list.textContent='進捗を取得できません：'+(e.message||String(e));}
 }
