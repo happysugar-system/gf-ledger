@@ -568,6 +568,7 @@ async function init(){
  };
  const completionFields=[['氏名',null],['フリガナ','lineDriverKana'],['電話番号','lineDriverPhone'],['契約者メールアドレス','lineDriverEmail'],['紹介元','lineDriverReferral'],['所属会社名','lineDriverCompany'],['稼働エリア','lineDriverArea'],['緊急連絡先氏名','lineDriverEmergencyName'],['緊急連絡先電話番号','lineDriverEmergencyPhone'],['緊急連絡先メールアドレス','lineDriverEmergencyEmail']];
  let completionData=null,completionSeq=0,firstReview=false;
+ const shouldShowFirstProfile=c=>!!(c&&Array.isArray(c.missing)&&c.missing.length>0&&c.confirmed!==true&&c.skip_first_review!==true);
  const refreshCompletion=async()=>{
   const seq=++completionSeq,banner=document.getElementById('gfCompletionBanner'),description=document.getElementById('gfCompletionDescription'),progress=document.getElementById('gfCompletionProgress'),bar=document.getElementById('gfCompletionBar'),button=document.getElementById('gfCompletionOpen');
   try{const {completion:c}=await profileCall('completion_read');if(seq!==completionSeq)return;
@@ -589,6 +590,7 @@ async function init(){
   if(firstReview)back.parentNode.insertBefore(back,existing);else back.parentNode.append(back);
   try{
    const c=Array.isArray(prefetched?.missing)?prefetched:(await profileCall('completion_read')).completion;if(!c||!Array.isArray(c.missing))throw Error('登録状況を取得できません');
+   if(firstReview&&!shouldShowFirstProfile(c)){firstReview=false;showHome();return;}
    completionData=c;existing.replaceChildren();confirm.hidden=c.missing.length!==0||c.confirmed===true;
    for(const [label,id] of completionFields){
     const v=String(c.values?.[label]||'').trim(),p=document.createElement('p');p.className='gf-completion-field';
@@ -618,7 +620,7 @@ async function init(){
   save.disabled=true;profileMessage.textContent='保存中…';
   try{await profileCall('completion_save',{patch});firstReview=false;showHome();}catch(err){profileMessage.textContent=err.message||'保存できませんでした';}finally{save.disabled=false;}
  };
- try{const {completion:c}=await profileCall('completion_read');if(c&&Array.isArray(c.missing)&&c.missing.length>0&&c.confirmed!==true){firstReview=true;await showProfile(c);}else showHome();}catch(_){showHome();}}
+ try{const {completion:c}=await profileCall('completion_read');if(shouldShowFirstProfile(c)){firstReview=true;await showProfile(c);}else showHome();}catch(_){showHome();}}
    }catch(e){message.textContent=e.message||'確認に失敗しました';}finally{refresh.disabled=false;}};
    refresh.onclick=check;await check();return;
   }
