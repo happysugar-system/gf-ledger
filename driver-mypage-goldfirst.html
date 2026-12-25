@@ -3,6 +3,19 @@
 <title>GOLDFIRST｜マイページ</title>
 <style>[hidden]{display:none!important}body{font-family:system-ui,sans-serif;background:#f4f6f8;color:#17212b;margin:0;padding:24px}.panel{max-width:520px;margin:50px auto;background:white;border-radius:18px;padding:28px;box-shadow:0 5px 30px #16263b12}h1{font-size:23px}p{line-height:1.7}button{background:#06c755;color:white;border:0;border-radius:9px;padding:14px 20px;font-weight:700;width:100%;cursor:pointer}button:disabled{background:#a4acb2;cursor:not-allowed}.muted{color:#5d6772;font-size:14px}#status{white-space:pre-wrap}*{box-sizing:border-box}@media(max-width:600px){body{padding:0;background:#fff}.panel{max-width:none;width:100%;min-height:100dvh;margin:0;padding:22px 18px 32px;border-radius:0;box-shadow:none}h1{font-size:clamp(22px,6vw,28px);line-height:1.35;margin-top:12px}h2{font-size:21px}input{font-size:16px}#lineDriverExisting{overflow-wrap:anywhere}#lineDriverProgressPanel,#lineDriverVehiclesPanel{padding:14px!important}}
 /* GOLDFIRST driver portal — mobile-first */
+ /* Delivery dates: prominent, separate from temporary notices */
+ .gf-delivery-card{margin:0 0 18px;padding:16px;border:1px solid #c9a350;border-radius:17px;background:#fffdf8;color:#302719;box-shadow:0 4px 16px #4d3a0c0e}
+ .gf-delivery-card h3{font-size:18px;color:#59421b;margin:0 0 12px;font-weight:850}
+ .gf-delivery-date{padding:12px 13px;border:1px solid #e7dcc4;border-radius:12px;background:#fff;margin:8px 0}
+ .gf-delivery-date.is-primary{background:#efe0b7;border-color:#c9a350}
+ .gf-delivery-date.is-confirmed{background:#eaf4ee;border-color:#8ab59f;color:#174b38}
+ .gf-delivery-label{display:block;font-weight:750;font-size:13px;line-height:1.4;margin-bottom:4px}
+ .gf-delivery-value{display:block;font-size:clamp(19px,5.5vw,25px);line-height:1.35;font-weight:850;overflow-wrap:anywhere}
+ .gf-delivery-date.is-primary .gf-delivery-value{font-size:clamp(23px,6.4vw,29px)}
+ .gf-delivery-note{font-size:13px;color:#6d604c;line-height:1.6;margin:10px 0}
+ .gf-delivery-card button{min-height:44px;margin-top:5px}
+ .gf-delivery-status-updated{display:block;text-align:right;font-size:12px;font-weight:400;margin-top:8px;color:#6d604c;line-height:1.5}
+
 :root{color-scheme:light;--gf-ink:#151516;--gf-dark:#191919;--gf-gold:#d6ac55;--gf-gold-light:#f4dfa3;--gf-paper:#f7f4ed;--gf-line:#e8dfca;--gf-muted:#706757}
 [hidden]{display:none!important}
 body{margin:0;padding:0;background:#121212;color:var(--gf-ink);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP",system-ui,sans-serif;font-size:15px;line-height:1.55}
@@ -64,6 +77,7 @@ input,select,textarea{max-width:100%;font:inherit;font-size:16px;color:#171717;b
 
 <section id="lineDriverStatus" hidden><h2 id="lineDriverHeading">登録状況を確認中</h2><p id="lineDriverMessage"></p><button id="lineDriverRefresh" type="button">登録状況を再確認</button><div id="lineDriverOnboarding" hidden><h3>マイページの初期設定</h3><p>マイページをご利用いただきありがとうございます。</p><p>今後の車両に関するお手続きや各種ご案内を、よりスムーズにご利用いただけるよう、お客様情報の確認・設定をお願いいたします。</p><button id="lineDriverSetup" type="button">お客様情報を確認・設定する</button></div><div id="lineDriverProfile" hidden><h3>お客様情報の確認・設定</h3><p class="muted">今後のお手続きやご案内をスムーズに行うため、お客様情報のご登録をお願いいたします。</p><div id="gfFirstProfileIntro" class="gf-completion-banner" hidden><h3>マイページへようこそ！</h3><p>今後のご案内をスムーズにお届けするため、お客様情報をご確認ください。すでに確認できている情報は入力済みです。補足が必要な項目だけご入力ください。</p></div><div id="lineDriverExisting"></div><form id="lineDriverProfileForm"><label style="display:block;margin-top:12px">フリガナ（必須・全角カタカナ）<input id="lineDriverKana" required maxlength="80" autocomplete="off" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">電話番号（必須）<input id="lineDriverPhone" type="tel" inputmode="tel" required maxlength="20" autocomplete="tel" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">メールアドレス<input id="lineDriverEmail" type="email" maxlength="254" autocomplete="email" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><p class="muted">紹介元・所属会社名がない場合は「なし」と入力してください。</p><label style="display:block;margin-top:12px">紹介元<input id="lineDriverReferral" maxlength="100" placeholder="なければ「なし」" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">所属会社名<input id="lineDriverCompany" maxlength="100" placeholder="なければ「なし」" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">緊急連絡先のお名前<input id="lineDriverEmergencyName" maxlength="80" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">緊急連絡先の電話番号<input id="lineDriverEmergencyPhone" inputmode="tel" maxlength="20" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">稼働エリア<input id="lineDriverArea" maxlength="100" placeholder="例：千葉県" style="display:block;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">緊急連絡先メールアドレス<input id="lineDriverEmergencyEmail" type="email" maxlength="254" style="display:block;width:100%;padding:12px;margin-top:6px"></label><button id="lineDriverProfileSave" type="submit" style="margin-top:24px">確認・更新内容を保存する</button></form><button id="gfConfirmProfile" type="button" hidden style="margin-top:16px">確認してマイページへ</button><p id="lineDriverProfileMessage" role="status"></p><button id="lineContactProfileOpen" type="button" style="margin:12px 0">電話番号・メールアドレスを変更する</button><button id="lineDriverProfileBack" type="button" style="background:#e7eeeb;color:#214b42">戻る</button></div><div id="lineContactPanel" hidden><h3>電話番号・メールアドレスの変更</h3><p class="muted">連絡先を変更します。ログイン方法は変わりません。</p><form id="lineContactForm"><label style="display:block;margin-top:12px">電話番号<input id="lineContactPhone" type="tel" required maxlength="20" autocomplete="tel" style="display:block;width:100%;padding:12px;margin-top:6px"></label><label style="display:block;margin-top:12px">メールアドレス<input id="lineContactEmail" type="email" maxlength="254" autocomplete="email" style="display:block;width:100%;padding:12px;margin-top:6px"></label><button id="lineContactSave" style="margin-top:20px" type="submit">連絡先を保存する</button></form><p id="lineContactMessage" role="status"></p><button id="lineContactReload" type="button" style="margin-top:12px">最新の連絡先を読み込む</button><button id="lineContactBack" type="button" style="margin-top:12px;background:#e7eeeb;color:#214b42">マイページに戻る</button></div><div id="lineDriverHome" hidden><div id="gfHomeDashboard">
 <div class="gf-welcome"><h2>マイページ</h2><p id="lineDriverWelcome"></p></div>
+<section id="gfDeliveryHome" class="gf-delivery-card" aria-live="polite" hidden></section>
 <aside id="lineDriverNotice" class="gf-notice" aria-label="お知らせ" aria-live="polite"><div class="gf-notice-top"><span class="gf-notice-icon" aria-hidden="true">!</span><strong>大切なお知らせ</strong></div><div class="gf-notice-body"><div id="gfPersonalNotice"></div><div id="lineDriverNoticeText">お知らせを確認しています…</div></div></aside>
 <section class="gf-completion-banner" id="gfCompletionBanner" hidden aria-live="polite"><h3>お客様情報の確認・更新のお願い</h3><p id="gfCompletionDescription">登録情報を確認しています…</p><strong id="gfCompletionProgress"></strong><progress id="gfCompletionBar" max="100" value="0"></progress><button id="gfCompletionOpen" type="button">お客様情報を確認・更新する</button></section><h3 class="gf-section-title">車両について</h3>
 <div class="gf-tiles">
@@ -285,6 +299,40 @@ async function init(){
      reason.textContent=request.reason?'再提出理由：'+request.reason:'免許証を撮影してください。';camera.disabled=false;
    }catch(e){reason.textContent=e.message;instruction.hidden=true;viewport.hidden=true;capture.hidden=true;camera.hidden=true;}finally{hideLoading();busy=false;back.disabled=false;}
  }
+
+ function gfScheduleDate(value){
+  if(typeof value!=='string')return null;
+  const m=/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(value.trim());if(!m)return null;
+  const iso=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  const date=new Date(iso+'T00:00:00Z');if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso)return null;
+  return {iso,text:Number(m[1])+'年'+Number(m[2])+'月'+Number(m[3])+'日（'+'日月火水木金土'[date.getUTCDay()]+'）'};
+ }
+ function gfDeliveryCardState(application,nowMs=Date.now()){
+  if(!application)return null;
+  const p=application.vehicle_progress||{};
+  const planned=gfScheduleDate(p.delivery_available_date),confirmed=gfScheduleDate(p.delivery_confirmed_date),actual=gfScheduleDate(p.stage_dates?.['納車完了']);
+  const stages=[application.stage,p.stage].map(s=>String(s||'').trim());
+  const cancelled=[...stages,String(application.reception_status||'').trim()].some(s=>['取消','取消済み','受付取消','依頼取消','キャンセル','キャンセル済み'].includes(s));
+  const ended=cancelled||stages.some(s=>['納車完了','返却済み','返却完了'].includes(s))||!!(actual&&nowMs>=Date.parse(actual.iso+'T00:00:00+09:00'));
+  return {planned,confirmed,actual,ended,cancelled,showHome:!ended&&!!(planned||confirmed)};
+ }
+ function gfRenderDeliveryCard(host,application,isHome=false){
+  host.replaceChildren();
+  const state=gfDeliveryCardState(application);
+  if(!state||(isHome&&!state.showHome)){host.hidden=true;return;}
+  host.hidden=false;
+  const heading=document.createElement('h3');heading.textContent='納車日程';host.append(heading);
+  const add=(label,date,primary=false,confirmed=false)=>{
+   const row=document.createElement('div');row.className='gf-delivery-date'+(primary?' is-primary':'')+(confirmed?' is-confirmed':'');
+   const title=document.createElement('span');title.className='gf-delivery-label';title.textContent=label;
+   const value=document.createElement('strong');value.className='gf-delivery-value';value.textContent=date?.text||'未定';row.append(title,value);host.append(row);
+  };
+  if(state.ended&&state.actual)add('納車完了日',state.actual,true,true);
+  if(state.confirmed){add('納車確定日',state.confirmed,!state.ended,true);add('納車予定日',state.planned);}
+  else{add('納車予定日',state.planned,!state.ended);add('納車確定日',null);}
+  if(!state.ended){const note=document.createElement('p');note.className='gf-delivery-note';note.textContent=state.confirmed?'納車日が確定しています。日程が変更された場合は最新の情報を表示します。':state.planned?'納車予定日は目安です。確定日が決まり次第、こちらに表示します。':'納車日程が決まり次第、こちらに表示します。';host.append(note);}
+  if(isHome){const button=document.createElement('button');button.type='button';button.textContent='車両のお申込み状況を見る ›';button.onclick=()=>document.getElementById('lineDriverProgressOpen').click();host.append(button);}
+ }
  const GF_DELIVERY_NOTICE_DAYS=7;
  function gfDeliveryNoticeState(application,nowMs=Date.now()){
   const progress=application?.vehicle_progress;
@@ -357,7 +405,8 @@ async function init(){
    const result=await readDriverVehicles();if(request!==noticeRequest)return;
    const personal=document.getElementById('gfPersonalNotice');personal.replaceChildren();
    const application=result.application,requests=Array.isArray(application?.document_resubmissions)?application.document_resubmissions:[];
-   const {actual,expiresAt,showDelivered,showContract,contract,date}=gfDeliveryNoticeState(application);
+   gfRenderDeliveryCard(document.getElementById('gfDeliveryHome'),application,true);
+   const {actual,expiresAt,showDelivered,showContract,contract}=gfDeliveryNoticeState(application);
    if(showContract){const item=document.createElement('div');item.style.fontWeight='700';item.textContent=contract==='送信済み'?'車両の契約書を送信しました。メールをご確認ください。':'車両のご契約が完了しました。';personal.append(item);}
    const labels={driver_license:'免許証',residence_certificate:'住民票'};
    const pending=requests.filter(key=>Object.hasOwn(labels,key)).map(key=>labels[key]);
@@ -368,10 +417,7 @@ async function init(){
     const completed=document.createElement('div');completed.textContent='納車完了日：'+actual.replace(/-/g,'/');personal.append(completed);
     noticeExpiryTimer=setTimeout(()=>{if(request===noticeRequest&&!home.hidden)void refreshDriverNotices();},Math.max(0,expiresAt-Date.now()+20));
    }
-   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
-   const showDate=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today;
-   if(showDate){const item=document.createElement('div');item.textContent=(application.vehicle_progress.delivery_confirmed_date?'納車確定日：':'納車予定日：')+date.replace(/-/g,'/');personal.append(item);}
-   if(personal.children.length&&(!cameraPilot||requests.includes('residence_certificate')||showDelivered||showDate||showContract)){const link=document.createElement('button');link.type='button';link.textContent='申込状況を確認する';link.onclick=()=>document.getElementById('lineDriverProgressOpen').click();personal.append(link);}
+   if(personal.children.length&&(!cameraPilot||requests.includes('residence_certificate')||showDelivered||showContract)){const link=document.createElement('button');link.type='button';link.textContent='申込状況を確認する';link.onclick=()=>document.getElementById('lineDriverProgressOpen').click();personal.append(link);}
    // Only expose general submission controls after the server confirms both upload and approval are configured.
    if(pending.length&&application?.receipt_id)void (async()=>{
     try{
@@ -397,6 +443,7 @@ async function init(){
   let retry=document.getElementById('driverDataRetry');
   if(!retry){retry=document.createElement('button');retry.id='driverDataRetry';retry.style.cssText='margin:12px 0;background:#52665e';document.getElementById('gfHomeDashboard').append(retry);retry.onclick=()=>void refreshDriverNotices();}
   const errors=results.filter(x=>x.status==='rejected').map(x=>x.reason?.message||'通信エラー');if(results[0].status==='rejected')out.textContent='お知らせを取得できませんでした。再取得してください。';
+  if(results[1].status==='rejected'){const delivery=document.getElementById('gfDeliveryHome');delivery.replaceChildren();delivery.hidden=true;}
   const personal=document.getElementById('gfPersonalNotice');
   box.hidden=!(personal.children.length||out.children.length||out.textContent.trim());
   retry.hidden=errors.length===0;
@@ -413,7 +460,7 @@ async function init(){
   try{
    const result=await readDriverVehicles();
    const a=result.application;
-   if(!a){msg.textContent='現在のお申込みはありません。';return;}
+   if(!a){gfRenderDeliveryCard(document.getElementById('gfDeliveryHome'),null,true);msg.textContent='現在のお申込みはありません。';return;}
    msg.textContent='';
    const assigned=(result.vehicles||[]).find(v=>v.vehicle_id===a.vehicle_progress?.vehicle_id);
    const hasAssigned=Boolean(a.vehicle_progress?.vehicle_id);
@@ -421,6 +468,8 @@ async function init(){
    const stage=a.stage==='返却済み'?'返却済み':actualDelivery?'納車完了':a.stage==='名義変更'?'名義変更中':a.stage==='引渡可能'?'名義変更済み':a.stage==='車両手配済み'?(hasAssigned?'名義変更前':'車両準備中'):a.stage==='契約締結'?'車両準備中':a.stage;
    const status=document.createElement('div');status.style.cssText='background:#e9f3ee;color:#176b55;border-radius:10px;padding:14px;font-weight:700;margin-bottom:12px';status.textContent='現在：'+(stage||'確認中');out.append(status);
    if(assigned){const plate=document.createElement('div');plate.style.cssText='margin-top:6px;font-size:15px';plate.textContent='割当車番：'+(assigned.full_vehicle_number||assigned.vehicle_number||'未登録');status.append(plate);}
+   const deliveryCard=document.createElement('section');deliveryCard.className='gf-delivery-card';gfRenderDeliveryCard(deliveryCard,a);out.append(deliveryCard);
+   gfRenderDeliveryCard(document.getElementById('gfDeliveryHome'),a,true);
    const steps=['申込受付','契約締結','車両準備中','名義変更前','名義変更中','名義変更済み','納車完了'];
    if(stage==='返却済み')steps.push('返却済み');
    const current=Math.max(0,steps.indexOf(stage));
@@ -461,15 +510,10 @@ async function init(){
    const updated=displayDate(progressUpdatedAt);
    if(updated){
      const date=document.createElement('small');
-     date.style.cssText='float:right;font-weight:400';
+     date.className='gf-delivery-status-updated';
      date.textContent='更新日 '+updated+' '+new Date(progressUpdatedAt).toLocaleTimeString('ja-JP',
        {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tokyo'});
      status.append(date);
-   }
-   for(const [label,key] of [['納車予定日','delivery_available_date'],['納車確定日','delivery_confirmed_date']]){
-     const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0ef;padding:10px 0;font-size:14px';
-     const name=document.createElement('span');name.textContent=label;
-     const val=document.createElement('strong');const rawDate=a.vehicle_progress?.[key]||'';const matched=/^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate);val.textContent=matched?(Number(matched[1])+'年'+Number(matched[2])+'月'+Number(matched[3])+'日'):(rawDate||'未定');val.style.cssText='text-align:right;overflow-wrap:anywhere';row.append(name,val);info.append(row);
    }
    const note=document.createElement('p');note.className='muted';note.textContent='車両進捗はスタッフが登録した内容を表示します。未登録の場合は申込・契約情報のみから表示しています。';out.append(note);
   }catch(e){msg.textContent=e.message||'取得できませんでした';}
